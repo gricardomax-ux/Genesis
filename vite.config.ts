@@ -1,0 +1,44 @@
+/// <reference types="vitest/config" />
+import { defineConfig } from 'vite';
+import { VitePWA } from 'vite-plugin-pwa';
+
+// O GitHub Pages publica o site em https://<usuario>.github.io/genesis/,
+// então todos os caminhos precisam partir de /genesis/.
+const base = '/genesis/';
+
+export default defineConfig({
+  base,
+  worker: { format: 'es' },
+  build: { target: 'es2022', chunkSizeWarningLimit: 1500 },
+  plugins: [
+    VitePWA({
+      // "prompt": o novo service worker espera o jogador tocar em "atualizar".
+      registerType: 'prompt',
+      includeAssets: ['icons/*.png'],
+      manifest: {
+        name: 'Gênesis',
+        short_name: 'Gênesis',
+        description: 'Simulador de civilização pré-histórica em que você é Deus.',
+        lang: 'pt-BR',
+        start_url: base,
+        scope: base,
+        display: 'fullscreen',
+        orientation: 'any',
+        background_color: '#1d1510',
+        theme_color: '#2a1d14',
+        icons: [
+          { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+          { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' },
+          { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        ],
+      },
+      workbox: {
+        globPatterns: ['**/*.{js,css,html,png,svg,woff2}'],
+        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+      },
+    }),
+  ],
+  test: {
+    include: ['tests/**/*.test.ts'],
+  },
+});

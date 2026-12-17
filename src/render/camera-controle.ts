@@ -1,0 +1,221 @@
+import * as THREE from 'three';
+
+/**
+ * Câmera do "Modo Deus".
+ * Celular: 1 dedo arrasta; pinça dá zoom; 2 dedos girando giram; 2 dedos para cima/baixo inclinam.
+ * PC: botão esquerdo arrasta, direito gira/inclina, roda dá zoom, WASD/setas movem, Q/E giram, R/F inclinam.
+ * A câmera mira um ponto no chão (alvo) e orbita em volta dele.
+ */
+export interface OpcoesCamera {
+  /** Metade do lado do mapa, em metros (limite do alvo). */
+  limite: number;
+  /** Altura do terreno em (x, z). */
+  altura: (x: number, z: number) => number;
+  /** Chamado quando o jogador dá um toque rápido (sem arrastar). */
+  aoTocar?: (xTela: number, yTela: number) => void;
+}
+
+const DIST_MIN = 12;
+const DIST_MAX = 1100;
+const INCL_MIN = 0.22; // rad acima do horizonte
+const INCL_MAX = 1.45;
+
+interface Ponteiro {
+  x: number;
+  y: number;
+  x0: number;
+  y0: number;
+  t0: number;
+}
+
+export class CameraControle {
+  // Estado desejado (o que o jogador pediu) e estado suavizado (o que é desenhado).
+  private alvo = new THREE.Vector3();
+  private dist = 520;
+  private giro = 0.7;
+  private incl = 0.85;
+  private alvoS = new THREE.Vector3();
+  private distS = 520;
+  private giroS = 0.7;
+  private inclS = 0.85;
+  private alturaAlvo = 0;
+
+  private ponteiros = new Map<number, Ponteiro>();
+  private gesto: { dist: number; angulo: number; meioY: number } | null = null;
+  private teclas = new Set<string>();
+  private botaoMouse = -1;
+
+  /** Quando definido, a câmera segue esta posição suavemente. */
+  seguir: (() => THREE.Vector3 | null) | null = null;
+
+  constructor(
+    private readonly camera: THREE.PerspectiveCamera,
+    private readonly el: HTMLElement,
+    private readonly op: OpcoesCamera,
+  ) {
+    el.style.touchAction = 'none';
+    el.addEventListener('pointerdown', this.aoApertar);
+    el.addEventListener('pointermove', this.aoMover);
+    el.addEventListener('pointerup', this.aoSoltar);
+    el.addEventListener('pointercancel', this.aoSoltar);
+    el.addEventListener('wheel', this.aoRolar, { passive: false });
+    el.addEventListener('contextmenu', (e) => e.preventDefault());
+    window.addEventListener('keydown', (e) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      this.teclas.add(e.key.toLowerCase());
+    });
+    window.addEventListener('keyup', (e) => this.teclas.delete(e.key.toLowerCase()));
+    window.addEventListener('blur', () => this.teclas.clear());
+  }
+
+  /** Posiciona a câmera de uma vez (sem suavizar). */
+  posicionar(x: number, z: number, dist = this.dist): void {
+    this.alvo.set(x, 0, z);
+    this.alvoS.copy(this.alvo);
+    this.dist = this.distS = dist;
+    this.giroS = this.giro;
+    this.inclS = this.incl;
+  }
+
+  private aoApertar = (e: PointerEvent) => {
+    this.el.setPointerCapture(e.pointerId);
+    this.ponteiros.set(e.pointerId, {
+      x: e.clientX,
+      y: e.clientY,
+      x0: e.clientX,
+      y0: e.clientY,
+      t0: performance.now(),
+    });
+    if (e.pointerType === 'mouse') this.botaoMouse = e.button;
+    this.gesto = null;
+  };
+
+  private aoMover = (e: PointerEvent) => {
+    const p = this.ponteiros.get(e.pointerId);
+    if (!p) return;
+    const dx = e.clientX - p.x;
+    const dy = e.clientY - p.y;
+    p.x = e.clientX;
+    p.y = e.clientY;
+
+    if (this.ponteiros.size === 1) {
+      if (e.pointerType === 'mouse' && this.botaoMouse === 2) {
+        this.girar(dx * 0.006, dy * 0.005);
+      } else {
+        this.arrastar(dx, dy);
+      }
+      return;
+    }
+    if (this.ponteiros.size === 2) {
+      const [a, b] = [...this.ponteiros.values()];
+      const dist = Math.hypot(a.x - b.x, a.y - b.y);
+      const angulo = Math.atan2(b.y - a.y, b.x - a.x);
+      const meioY = (a.y + b.y) / 2;
+      if (this.gesto) {
+        // Pinça: zoom proporcional.
+        if (dist > 10) this.dist *= this.gesto.dist / dist;
+        // Rotação dos dois dedos.
+        let da = angulo - this.gesto.angulo;
+        if (da > Math.PI) da -= Math.PI * 2;
+        if (da < -Math.PI) da += Math.PI * 2;
+        this.giro -= da;
+        // Dois dedos para cima/baixo: inclinação.
+        this.incl += (meioY - this.gesto.meioY) * 0.004;
+        this.limitar();
+      }
+      this.gesto = { dist, angulo, meioY };
+    }
+  };
+
+  private aoSoltar = (e: PointerEvent) => {
+    const p = this.ponteiros.get(e.pointerId);
+    this.ponteiros.delete(e.pointerId);
+    this.gesto = null;
+    if (!p) return;
+    const moveu = Math.hypot(e.clientX - p.x0, e.clientY - p.y0);
+    const duracao = performance.now() - p.t0;
+    if (this.ponteiros.size === 0 && moveu < 10 && duracao < 350 && e.type === 'pointerup') {
+      this.op.aoTocar?.(e.clientX, e.clientY);
+    }
+  };
+
+  private aoRolar = (e: WheelEvent) => {
+    e.preventDefault();
+    this.dist *= Math.exp(e.deltaY * 0.0012);
+    this.limitar();
+  };
+
+  /** Move o alvo no plano do chão, na direção relativa à câmera. */
+  private arrastar(dx: number, dy: number): void {
+    // Escala: quanto mais longe, mais o arrasto anda (em metros por pixel).
+    const altura = this.el.clientHeight || 800;
+    const escala = (2 * this.dist * Math.tan((this.camera.fov * Math.PI) / 360)) / altura;
+    const sin = Math.sin(this.giro);
+    const cos = Math.cos(this.giro);
+    // Arrastar para a direita move o mundo para a direita (alvo vai para a esquerda).
+    // Perto do horizonte o chão aparece "achatado": compensa (com limite).
+    const achatamento = 1 / Math.max(0.5, Math.sin(this.incl));
+    this.alvo.x += (-dx * cos - dy * sin * achatamento) * escala;
+    this.alvo.z += (dx * sin - dy * cos * achatamento) * escala;
+    this.seguir = null;
+    this.limitar();
+  }
+
+  private girar(dGiro: number, dIncl: number): void {
+    this.giro -= dGiro;
+    this.incl += dIncl;
+    this.limitar();
+  }
+
+  private limitar(): void {
+    this.dist = Math.min(DIST_MAX, Math.max(DIST_MIN, this.dist));
+    this.incl = Math.min(INCL_MAX, Math.max(INCL_MIN, this.incl));
+    const l = this.op.limite;
+    this.alvo.x = Math.min(l, Math.max(-l, this.alvo.x));
+    this.alvo.z = Math.min(l, Math.max(-l, this.alvo.z));
+  }
+
+  /** Atualiza a câmera a cada quadro. dt em segundos. */
+  atualizar(dt: number): void {
+    // Teclado.
+    // Velocidade em "pixels de arrasto" por segundo: anda proporcional ao zoom.
+    const vel = 700 * dt;
+    const k = this.teclas;
+    if (k.has('w') || k.has('arrowup')) this.arrastar(0, vel);
+    if (k.has('s') || k.has('arrowdown')) this.arrastar(0, -vel);
+    if (k.has('a') || k.has('arrowleft')) this.arrastar(vel, 0);
+    if (k.has('d') || k.has('arrowright')) this.arrastar(-vel, 0);
+    if (k.has('q')) this.girar(-1.5 * dt, 0);
+    if (k.has('e')) this.girar(1.5 * dt, 0);
+    if (k.has('r')) this.girar(0, 0.8 * dt);
+    if (k.has('f')) this.girar(0, -0.8 * dt);
+    if (k.has('+') || k.has('=')) this.dist *= 1 - dt;
+    if (k.has('-')) this.dist *= 1 + dt;
+    this.limitar();
+
+    if (this.seguir) {
+      const p = this.seguir();
+      if (p) this.alvo.set(p.x, 0, p.z);
+      else this.seguir = null;
+    }
+
+    // Suavização exponencial (independente do fps).
+    const f = 1 - Math.exp(-dt * 10);
+    this.alvoS.lerp(this.alvo, f);
+    this.distS += (this.dist - this.distS) * f;
+    this.giroS += (this.giro - this.giroS) * f;
+    this.inclS += (this.incl - this.inclS) * f;
+    const hAlvo = Math.max(0, this.op.altura(this.alvoS.x, this.alvoS.z));
+    this.alturaAlvo += (hAlvo - this.alturaAlvo) * f;
+
+    const horiz = this.distS * Math.cos(this.inclS);
+    const cx = this.alvoS.x + Math.sin(this.giroS) * horiz;
+    const cz = this.alvoS.z + Math.cos(this.giroS) * horiz;
+    let cy = this.alturaAlvo + this.distS * Math.sin(this.inclS);
+    // Nunca atravessa o chão (nem a água).
+    const chao = Math.max(0, this.op.altura(cx, cz)) + 4;
+    if (cy < chao) cy = chao;
+    this.camera.position.set(cx, cy, cz);
+    this.camera.lookAt(this.alvoS.x, this.alturaAlvo, this.alvoS.z);
+  }
+}

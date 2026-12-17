@@ -1,0 +1,46 @@
+/** Tipos compartilhados entre a simulação (worker) e a interface. */
+
+export type TipoTerreno = 'ilha' | 'vale' | 'litoral';
+
+export interface ConfigMundo {
+  nome: string;
+  semente: string;
+  tipoTerreno: TipoTerreno;
+  /** 0 a 1: quanto recurso o mapa tem. */
+  abundancia: number;
+}
+
+/** Biomas de cada célula do terreno. */
+export const enum Bioma {
+  Mar = 0,
+  AguaDoce = 1,
+  Praia = 2,
+  Campo = 3,
+  Floresta = 4,
+  Morro = 5,
+  Rocha = 6,
+}
+
+/** Terreno como grade regular de N x N vértices. */
+export interface DadosTerreno {
+  /** Vértices por lado. */
+  n: number;
+  /** Tamanho do lado em metros. */
+  tamanho: number;
+  /** Altura de cada vértice em metros (o mar fica em 0). */
+  alturas: Float32Array;
+  /** Bioma de cada vértice. */
+  biomas: Uint8Array;
+  /** Nível da água doce no vértice, ou NaN se não houver rio/lago. */
+  aguaDoce: Float32Array;
+}
+
+/** Elementos fixos do cenário gerados junto com o terreno. */
+export interface DadosCenario {
+  /** Árvores: [x, z, escala, tipo] por árvore. tipo 0 = comum, 1 = frutífera, 2 = pinheiro. */
+  arvores: Float32Array;
+  /** Pedras: [x, z, escala, rotação] por pedra. */
+  pedras: Float32Array;
+  /** Arbustos: [x, z, escala, temFruta] por arbusto. */
+  arbustos: Float32Array;
+}
