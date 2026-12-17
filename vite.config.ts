@@ -4,7 +4,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 
 // O GitHub Pages publica o site em https://<usuario>.github.io/genesis/,
 // então todos os caminhos precisam partir de /genesis/.
-const base = '/genesis/';
+const base = '/Genesis/';
 
 export default defineConfig({
   base,

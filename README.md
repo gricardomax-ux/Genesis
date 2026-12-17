@@ -2,7 +2,7 @@
 
 Simulador de civilização pré-histórica para celular em que você é Deus. Sandbox puro: sem vitória nem derrota, só observar e brincar.
 
-**Jogar:** https://gricardomax-ux.github.io/genesis/
+**Jogar:** https://gricardomax-ux.github.io/Genesis/
 
 No Android, abra o link no Chrome e use **⋮ → Adicionar à tela inicial** (ou "Instalar app"). Depois do primeiro acesso o jogo funciona offline e avisa quando houver versão nova.
 
@@ -17,7 +17,7 @@ No Android, abra o link no Chrome e use **⋮ → Adicionar à tela inicial** (o
 
 ```bash
 npm install
-npm run dev      # servidor local em http://localhost:5173/genesis/
+npm run dev      # servidor local em http://localhost:5173/Genesis/
 npm test         # testes (Vitest)
 npm run lint     # ESLint
 npm run build    # build de produção em dist/
