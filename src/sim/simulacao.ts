@@ -1,28 +1,44 @@
 import { Rng } from '../shared/rng';
 import { dataDoTempo, SEGUNDOS_POR_ANO, SEGUNDOS_POR_DIA } from '../shared/calendario';
 import type { ConfigMundo, DadosCenario, DadosTerreno } from '../shared/tipos';
-import type { DetalhesPessoa } from '../shared/protocolo';
+import type { DetalhesPessoa, EventoVisto, RelacaoVista } from '../shared/protocolo';
 import { CAMPOS_APARENCIA, CAMPOS_QUADRO, TICK_DT, TICKS_ENTRE_DECISOES } from './constantes';
 import { GradeEstatica } from './espacial';
+import { GradeDinamica } from './espacial-dinamico';
 import { gerarCenario, gerarTerreno } from './mundo/terreno';
 import { Navegacao } from './mundo/navegacao';
 import { CampoFluxo } from './mundo/campo-fluxo';
-import { FORRAGEIO_ESTACAO, Recursos } from './mundo/recursos';
-import { Acao, Fase, Pessoas, Visual } from './pessoas/pessoas';
+import { Recursos } from './mundo/recursos';
+import { Animais } from './mundo/animais';
+import { Construcoes, TipoConstrucao } from './mundo/construcoes';
+import {
+  Acao,
+  Fase,
+  MAX_CRENCAS,
+  MAX_RELACOES,
+  N_ACOES,
+  NECESSIDADES,
+  Pessoas,
+  Visual,
+} from './pessoas/pessoas';
 import { GeradorNomes } from './pessoas/nomes';
 import { cabeloPorIdade, escalaPorIdade, gerarAparencia } from './pessoas/aparencia';
-import { ALVO_CAMPO, decidir, iniciarAcao } from './ia/decisao';
+import { gerarTracos, herdarTracos, N_TRACOS, T, TRACOS_DE_CRIACAO } from './pessoas/tracos';
+import { C, CRENCAS_BASICAS, RegistroCrencas } from './cultura/crencas';
+import { CHANCE_INICIAL, CONHECIMENTOS, K, N_CONHECIMENTOS } from './cultura/conhecimentos';
+import { Diario, type TipoEvento } from './social/diario';
+import {
+  ajustarRelacaoGrupos,
+  criarGrupo,
+  elegerLideres,
+  type Grupo,
+  recontarMembros,
+  saoAliados,
+} from './social/grupos';
+import { Contexto } from './ia/contexto';
+import { ACOES } from './ia/acoes';
+import { Modo, alvoValido, fazerAqui, terminar } from './ia/util';
 import { passo, passoFluxo, ResultadoPasso } from './ia/movimento';
-import { gerarPensamento, NOME_ACAO } from './ia/pensamento';
-
-/** Um bando: grupo familiar com um acampamento onde dorme. */
-export interface Bando {
-  nome: string;
-  x: number;
-  z: number;
-  /** Caminho até o acampamento a partir de qualquer ponto (recalculado se o acampamento mudar). */
-  campo: CampoFluxo | null;
-}
 
 /** Taxas das necessidades, em pontos por dia de jogo. */
 const TAXA = {
@@ -33,7 +49,37 @@ const TAXA = {
   saudeFome: 30,
   saudeSede: 70,
   saudeExaustao: 10,
+  saudeFrio: 12,
   saudeRecupera: 12,
+};
+
+/** Temperatura ambiente (0 a 100) por estação. */
+const CALOR_ESTACAO: Record<string, number> = { Primavera: 70, Verão: 90, Outono: 60, Inverno: 25 };
+
+/** Duração da gravidez, em dias de jogo (o ano tem 40 dias). */
+const DIAS_GRAVIDEZ = 24;
+/** Intervalo mínimo entre partos, em dias. */
+const INTERVALO_PARTOS = 14;
+
+/** Ações em que a pessoa corre. */
+const CORRENDO = new Set<number>([
+  Acao.Fugir,
+  Acao.Brigar,
+  Acao.Matar,
+  Acao.Proteger,
+  Acao.Cacar,
+  Acao.Vingar,
+]);
+
+/** Crença inicial média de cada grupo (antes da variação). */
+const CRENCA_BASE: Partial<Record<C, number>> = {
+  [C.Espiritos]: 0.35,
+  [C.EnterrarMortos]: 0.1,
+  [C.DividirComida]: 0.3,
+  [C.RespeitarVelhos]: 0.3,
+  [C.TriboPrimeiro]: 0.2,
+  [C.FogoSagrado]: 0.1,
+  [C.CasalParaVida]: 0.2,
 };
 
 /**
@@ -51,7 +97,24 @@ export class Simulacao {
   readonly recursos: Recursos;
   readonly pessoas = new Pessoas();
   readonly nomes: GeradorNomes;
-  readonly bandos: Bando[] = [];
+  readonly grupos: Grupo[] = [];
+  /** Índices dos membros vivos de cada grupo. */
+  readonly membros: number[][] = [];
+  /** Relação entre grupos (-1 a 1), chave "a:b" com a < b. */
+  readonly relGrupos = new Map<string, number>();
+  readonly animais: Animais;
+  readonly construcoes = new Construcoes();
+  readonly diario = new Diario();
+  readonly crencas = new RegistroCrencas();
+  readonly gradePessoas: GradeDinamica;
+  readonly gradePedras: GradeEstatica;
+  /** Entradas de cavernas alcançáveis: [x, z, rotação] por caverna. */
+  readonly cavernas: Float32Array;
+  /** Buffer temporário para consultas espaciais. */
+  readonly bufTemp = new Int32Array(256);
+  readonly contexto = new Contexto();
+  readonly maldade: number;
+  readonly diversidade: number;
 
   tick = 0;
   tempo = 0;
@@ -59,12 +122,29 @@ export class Simulacao {
   hora = 7;
   estacao = 'Primavera';
   mortes = 0;
-  private ultimoCrescimento = 0;
+  nascimentos = 0;
   /** Versão da aparência: muda quando alguém nasce, morre ou cresce. */
   versaoAparencia = 0;
 
+  private ultimoCrescimento = 0;
+  /** Ticks entre decisões no passo atual (menos ticks quando cada tick vale mais tempo). */
+  private intervaloDecisao = TICKS_ENTRE_DECISOES;
+  decisoes = 0;
+  private dtAnimais = 0;
+  private dtConstrucoes = 0;
+  private readonly calorAlvo = new Float32Array(this.pessoas.cap).fill(70);
+  private readonly vizinhosPerto = new Uint8Array(this.pessoas.cap);
+  private readonly ultimoParto = new Float32Array(this.pessoas.cap).fill(-1e9);
+  private readonly pontos = new Float64Array(N_ACOES);
+  private readonly nomesMortos = new Map<number, string>();
+  private readonly descobertos = new Set<number>();
+  /** Fogueiras acesas (índices), recalculado a cada segundo de jogo. */
+  private readonly fogos: number[] = [];
+
   constructor(readonly config: ConfigMundo) {
     this.rng = new Rng(config.semente + ':sim');
+    this.maldade = config.maldade ?? 0.5;
+    this.diversidade = config.diversidade ?? 0.5;
     this.terreno = gerarTerreno(config);
     this.cenario = gerarCenario(this.terreno, config);
     this.nav = new Navegacao(this.terreno);
@@ -72,86 +152,226 @@ export class Simulacao {
     this.campoAgua = new CampoFluxo(this.nav, this.nav.aguaX, this.nav.aguaZ);
     this.recursos = new Recursos(this.cenario, this.terreno.tamanho, config.abundancia);
     this.nomes = new GeradorNomes(new Rng(config.semente + ':nomes'));
+    this.animais = new Animais(this.nav, new Rng(config.semente + ':animais'), config.abundancia);
+    this.gradePessoas = new GradeDinamica(this.terreno.tamanho, 16, this.pessoas.cap);
+    const pd = this.cenario.pedras;
+    const px: number[] = [];
+    const pz: number[] = [];
+    for (let k = 0; k < pd.length; k += 4) {
+      px.push(pd[k]);
+      pz.push(pd[k + 1]);
+    }
+    this.gradePedras = new GradeEstatica(
+      new Float32Array(px),
+      new Float32Array(pz),
+      this.terreno.tamanho,
+      40,
+    );
+    this.cavernas = this.ajustarCavernas(this.cenario.cavernas);
     this.criarPopulacaoInicial(config.populacao);
     this.atualizarRelogio();
+    this.gradePessoas.reconstruir(this.pessoas.usados, this.pessoas.vivo, this.pessoas.x, this.pessoas.z);
   }
 
-  /** Espalha a população em pequenos bandos familiares perto de água doce. */
+  /** Garante que a entrada de cada caverna fica num ponto onde dá para andar. */
+  private ajustarCavernas(cav: Float32Array): Float32Array {
+    const out: number[] = [];
+    for (let k = 0; k < cav.length; k += 3) {
+      const rot = cav[k + 2];
+      for (let d = 0; d <= 24; d += 2) {
+        const x = cav[k] + Math.sin(rot) * d;
+        const z = cav[k + 1] + Math.cos(rot) * d;
+        if (this.nav.passavel(x, z) && this.campoAgua.distanciaEm(x, z) < Infinity) {
+          out.push(x, z, rot);
+          break;
+        }
+      }
+    }
+    return new Float32Array(out);
+  }
+
+  // ---------------------------------------------------------------------------
+  // População inicial
+  // ---------------------------------------------------------------------------
+
+  /** Espalha a população em bandos com famílias, cultura, conhecimentos e relações. */
   private criarPopulacaoInicial(total: number): void {
     const rng = this.rng;
-    const nBandos = Math.max(3, Math.round(total / 22));
+    const p = this.pessoas;
+    const nGrupos = Math.max(2, Math.round(total / 28));
     const meio = this.terreno.tamanho / 2;
     const acampamentos: [number, number][] = [];
-    for (let b = 0; b < nBandos; b++) {
-      let melhor: [number, number] | null = null;
+    for (let b = 0; b < nGrupos; b++) {
       for (let t = 0; t < 300; t++) {
         const x = rng.entre(-meio * 0.85, meio * 0.85);
         const z = rng.entre(-meio * 0.85, meio * 0.85);
         if (!this.nav.passavel(x, z) || this.nav.altura(x, z) < 1.5 || this.nav.altura(x, z) > 40) continue;
-        // Precisa de água alcançável a pé por perto.
         if (this.campoAgua.distanciaEm(x, z) > 180) continue;
-        // Longe dos outros acampamentos (exigência vai relaxando).
-        const distMin = Math.max(40, 190 - t);
+        const distMin = Math.max(40, 220 - t);
         if (acampamentos.some(([ax, az]) => Math.hypot(ax - x, az - z) < distMin)) continue;
-        melhor = [x, z];
+        acampamentos.push([x, z]);
         break;
       }
-      if (!melhor) continue;
-      acampamentos.push(melhor);
     }
     if (acampamentos.length === 0) acampamentos.push([0, 0]);
 
-    for (let b = 0; b < acampamentos.length; b++) {
-      const [bx, bz] = acampamentos[b];
-      this.bandos.push({ nome: '', x: bx, z: bz, campo: new CampoFluxo(this.nav, [bx], [bz]) });
-    }
-    // Distribui as pessoas entre os bandos.
-    const tons = acampamentos.map(() => rng.entre(0, 5));
-    let maisVelho: number[] = acampamentos.map(() => -1);
-    for (let k = 0; k < total; k++) {
-      const b = k % acampamentos.length;
-      const [bx, bz] = acampamentos[b];
-      const r = rng.real();
-      const idade = r < 0.25 ? rng.entre(1, 14) : r < 0.85 ? rng.entre(15, 40) : rng.entre(41, 62);
-      const sexo = rng.chance(0.5) ? 1 : 0;
-      let x = bx;
-      let z = bz;
-      for (let t = 0; t < 10; t++) {
-        const tx = bx + rng.entre(-18, 18);
-        const tz = bz + rng.entre(-18, 18);
-        if (this.nav.passavel(tx, tz)) {
-          x = tx;
-          z = tz;
-          break;
+    const tamanhos = acampamentos.map(() => 0);
+    for (let k = 0; k < total; k++) tamanhos[k % acampamentos.length]++;
+
+    for (let g = 0; g < acampamentos.length; g++) {
+      const [gx, gz] = acampamentos[g];
+      criarGrupo(this, '', gx, gz);
+      const tom = rng.entre(0, 5);
+      // Cultura do grupo: cada crença básica com uma média própria.
+      const cultura = CRENCAS_BASICAS.map((c) => (CRENCA_BASE[c.id as C] ?? 0) + rng.normal() * 0.3);
+      cultura[C.Deus] = 0;
+      // Conhecimentos que o grupo já tem.
+      const saberes: number[] = [];
+      for (let k = 0; k < N_CONHECIMENTOS; k++) {
+        const ch = CHANCE_INICIAL[k as K] ?? 0;
+        if (rng.chance(ch)) saberes.push(k);
+      }
+      const novos: number[] = [];
+      const criar = (sexo: number, idade: number): number => {
+        let x = gx;
+        let z = gz;
+        for (let t = 0; t < 10; t++) {
+          const tx = gx + rng.entre(-18, 18);
+          const tz = gz + rng.entre(-18, 18);
+          if (this.nav.passavel(tx, tz)) {
+            x = tx;
+            z = tz;
+            break;
+          }
+        }
+        const i = p.criar({
+          nome: this.nomes.gerar(sexo === 0),
+          sexo,
+          idade,
+          bando: g,
+          x,
+          z,
+          aparencia: gerarAparencia(rng, tom),
+        });
+        if (i < 0) return -1;
+        p.rumo[i] = rng.entre(-Math.PI, Math.PI);
+        gerarTracos(rng, this.maldade, this.diversidade, p.tracos, i * N_TRACOS);
+        for (const c of CRENCAS_BASICAS) {
+          const v = cultura[c.id] + rng.normal() * 0.25 * (0.5 + this.diversidade);
+          if (Math.abs(v) > 0.12) p.definirCrenca(i, c.id, v);
+        }
+        novos.push(i);
+        return i;
+      };
+
+      let restante = tamanhos[g];
+      while (restante > 0) {
+        if (restante >= 2 && rng.chance(0.72)) {
+          // Família: mulher, talvez um parceiro, e filhos.
+          const idadeM = rng.entre(18, 40);
+          const mae = criar(0, idadeM);
+          restante--;
+          let pai = -1;
+          if (restante > 0 && rng.chance(0.8)) {
+            pai = criar(1, Math.max(17, idadeM + rng.entre(-4, 7)));
+            restante--;
+            if (pai >= 0 && mae >= 0) {
+              p.parceiro[mae] = p.uid[pai];
+              p.parceiro[pai] = p.uid[mae];
+              p.ajustarRelacao(mae, p.uid[pai], 0.6 + rng.entre(-0.3, 0.3), 0.5, 0.3);
+              p.ajustarRelacao(pai, p.uid[mae], 0.6 + rng.entre(-0.3, 0.3), 0.5, 0.3);
+            }
+          }
+          const maxFilhos = Math.min(4, Math.floor((idadeM - 16) / 3));
+          const nFilhos = Math.min(restante, rng.inteiro(0, Math.max(0, maxFilhos)));
+          for (let f = 0; f < nFilhos && mae >= 0; f++) {
+            const idade = rng.entre(0.3, Math.min(15, idadeM - 16));
+            const filho = criar(rng.chance(0.5) ? 1 : 0, idade);
+            restante--;
+            if (filho < 0) continue;
+            herdarTracos(rng, p.tracos, mae * N_TRACOS, pai >= 0 ? pai * N_TRACOS : -1, filho * N_TRACOS);
+            this.ligarFamilia(mae, pai, filho);
+          }
+          if (mae >= 0 && pai >= 0 && rng.chance(0.1) && idadeM < 38) {
+            p.gravidez[mae] = rng.entre(2, DIAS_GRAVIDEZ);
+            p.paiBebe[mae] = p.uid[pai];
+          }
+        } else {
+          const r = rng.real();
+          criar(rng.chance(0.5) ? 1 : 0, r < 0.6 ? rng.entre(15, 35) : rng.entre(36, 66));
+          restante--;
         }
       }
-      const i = this.pessoas.criar({
-        nome: this.nomes.gerar(sexo === 0),
-        sexo,
-        idade,
-        bando: b,
-        x,
-        z,
-        aparencia: gerarAparencia(rng, tons[b]),
-      });
-      if (i >= 0) {
-        this.pessoas.velocidade[i] = this.velocidadePorIdade(idade);
-        this.pessoas.rumo[i] = rng.entre(-Math.PI, Math.PI);
-        if (maisVelho[b] < 0 || idade > this.pessoas.idade[maisVelho[b]]) maisVelho[b] = i;
+
+      // Conhecimentos e ferramentas.
+      for (const i of novos) {
+        const idade = p.idade[i];
+        for (const k of saberes) if (idade >= 10 && rng.chance(idade >= 16 ? 0.85 : 0.4)) p.aprender(i, k);
+        if (idade >= 16 && rng.chance(0.03)) p.aprender(i, rng.inteiro(0, 6));
+        if (p.sabe(i, K.Ferramenta) && idade >= 12 && rng.chance(0.6))
+          p.ferramenta[i] = p.sabe(i, K.Lanca) ? 2 : 1;
+        this.calorAlvo[i] = 70;
+      }
+
+      // Relações dentro do grupo: cada um conhece alguns outros.
+      for (const i of novos) {
+        for (let r = 0; r < 7; r++) {
+          const j = novos[rng.inteiro(0, novos.length - 1)];
+          if (j === i || p.relacao(i, p.uid[j]) >= 0) continue;
+          const afinidade = 1 - Math.abs(p.traco(i, T.Amabilidade) - p.traco(j, T.Amabilidade));
+          const afeto = rng.normal() * 0.22 + 0.12 + (afinidade - 0.7) * 0.4;
+          const respeito = 0.15 + Math.min(0.4, Math.max(0, p.idade[j] - p.idade[i]) / 60);
+          p.ajustarRelacao(i, p.uid[j], afeto, afeto * 0.6, respeito - 0.2);
+        }
       }
     }
-    // Cada bando leva o nome do seu membro mais velho.
-    this.bandos.forEach((bando, b) => {
-      bando.nome = maisVelho[b] >= 0 ? `Bando de ${this.pessoas.nomes[maisVelho[b]]}` : `Bando ${b + 1}`;
-    });
-    maisVelho = [];
+
+    recontarMembros(this);
+    // Relações iniciais entre grupos.
+    for (let a = 0; a < this.grupos.length; a++)
+      for (let b = a + 1; b < this.grupos.length; b++) ajustarRelacaoGrupos(this, a, b, rng.normal() * 0.15);
+    elegerLideres(this);
+    // Cada grupo leva o nome do líder (ou do mais velho).
+    for (const g of this.grupos) {
+      let ref = p.indiceDoUid(g.lider);
+      if (ref < 0) for (const i of this.membros[g.id]) if (ref < 0 || p.idade[i] > p.idade[ref]) ref = i;
+      g.nome = ref >= 0 ? `Bando de ${p.nomes[ref]}` : `Bando ${g.id + 1}`;
+    }
+    this.diario.eventos.length = 0;
+    for (const k of Object.keys(this.diario.contagem)) this.diario.contagem[k as TipoEvento] = 0;
+    for (let i = 0; i < p.usados; i++)
+      if (p.vivo[i]) p.registrar(i, `Ano 1: faz parte do ${this.grupos[p.bando[i]].nome}.`);
+    for (let k = 0; k < N_CONHECIMENTOS; k++)
+      for (let i = 0; i < p.usados; i++) if (p.sabe(i, k)) this.descobertos.add(k);
   }
 
-  private velocidadePorIdade(idade: number): number {
-    if (idade < 6) return 1.3;
-    if (idade < 14) return 1.8;
-    if (idade > 55) return 1.5;
-    return 2.1;
+  /** Liga mãe, pai e filho (uids, listas de filhos e afeto). */
+  private ligarFamilia(mae: number, pai: number, filho: number): void {
+    const p = this.pessoas;
+    p.mae[filho] = p.uid[mae];
+    p.filhos[mae].push(p.uid[filho]);
+    p.ajustarRelacao(mae, p.uid[filho], 0.8, 0.6, 0);
+    p.ajustarRelacao(filho, p.uid[mae], 0.8, 0.8, 0.5);
+    if (pai >= 0) {
+      p.pai[filho] = p.uid[pai];
+      p.filhos[pai].push(p.uid[filho]);
+      p.ajustarRelacao(pai, p.uid[filho], 0.65, 0.5, 0);
+      p.ajustarRelacao(filho, p.uid[pai], 0.65, 0.7, 0.5);
+    }
+    // Irmãos se conhecem.
+    for (const u of p.filhos[mae]) {
+      const irmao = p.indiceDoUid(u);
+      if (irmao < 0 || irmao === filho) continue;
+      p.ajustarRelacao(filho, u, 0.45, 0.4, 0.1);
+      p.ajustarRelacao(irmao, p.uid[filho], 0.45, 0.4, 0);
+    }
+  }
+
+  private velocidadeBase(i: number): number {
+    const p = this.pessoas;
+    const idade = p.idade[i];
+    const v = idade < 6 ? 1.3 : idade < 14 ? 1.8 : idade > 55 ? 1.5 : 2.1;
+    return v * (p.saude[i] < 30 ? 0.6 : 1);
   }
 
   private atualizarRelogio(): void {
@@ -161,6 +381,26 @@ export class Simulacao {
     this.estacao = d.estacao;
   }
 
+  /** Data curta para históricos: "Ano 2, Verão". */
+  dataCurta(): string {
+    const d = dataDoTempo(this.tempo);
+    return `Ano ${d.ano}, ${d.estacao}`;
+  }
+
+  evento(tipo: TipoEvento, texto: string, uids: number[] = []): void {
+    this.diario.registrar(this.tempo, tipo, texto, uids);
+  }
+
+  nomeDoMorto(uid: number): string {
+    const i = this.pessoas.indiceDoUid(uid);
+    if (i >= 0) return this.pessoas.nomes[i];
+    return this.nomesMortos.get(uid) ?? 'alguém';
+  }
+
+  // ---------------------------------------------------------------------------
+  // Passo da simulação
+  // ---------------------------------------------------------------------------
+
   /**
    * Avança a simulação em um tick de TICK_DT × escala segundos de jogo.
    * Escala 1 é o normal; em velocidades muito altas e no "pular 1 ano" usamos passos maiores
@@ -169,175 +409,769 @@ export class Simulacao {
   passo(escala = 1): void {
     const dt = TICK_DT * escala;
     const antes = this.tempo;
+    this.intervaloDecisao = Math.max(2, Math.ceil(TICKS_ENTRE_DECISOES / escala));
     this.tick++;
     this.tempo += dt;
-    // Coisas lentas uma vez por segundo de jogo.
+    const p = this.pessoas;
+    if (escala >= 4 || this.tick % 3 === 0) this.gradePessoas.reconstruir(p.usados, p.vivo, p.x, p.z);
+
+    this.dtAnimais += dt;
+    if (this.tick % 5 === 0) {
+      this.animais.atualizar(this.dtAnimais, this.gradePessoas, p.x, p.z);
+      this.dtAnimais = 0;
+    }
+    this.dtConstrucoes += dt;
     if (Math.floor(this.tempo) !== Math.floor(antes)) {
       this.atualizarRelogio();
       this.recursos.crescer((this.tempo - this.ultimoCrescimento) / SEGUNDOS_POR_DIA, this.estacao);
       this.ultimoCrescimento = this.tempo;
+      this.construcoes.atualizar(this.dtConstrucoes, SEGUNDOS_POR_DIA);
+      this.dtConstrucoes = 0;
+      this.listarFogos();
     }
-    // Aparência (crescimento das crianças) muda a cada dia.
     if (Math.floor(this.tempo / SEGUNDOS_POR_DIA) !== Math.floor(antes / SEGUNDOS_POR_DIA))
-      this.versaoAparencia++;
+      this.rotinaDiaria();
 
-    const p = this.pessoas;
     const porDia = dt / SEGUNDOS_POR_DIA;
     for (let i = 0; i < p.usados; i++) {
       if (!p.vivo[i]) continue;
-      this.atualizarNecessidades(i, porDia);
-      if (!p.vivo[i]) continue;
+      this.necessidadesRapidas(i, porDia, dt);
+      if ((this.tick + i) % 10 === 0) {
+        this.necessidadesLentas(i, porDia * 10);
+        if (!p.vivo[i]) continue;
+      }
       this.executar(i, dt);
     }
   }
 
-  private atualizarNecessidades(i: number, porDia: number): void {
+  /** Necessidades rápidas: a cada tick. */
+  private necessidadesRapidas(i: number, porDia: number, dt: number): void {
     const p = this.pessoas;
     const dormindo = p.acao[i] === Acao.Dormir && p.fase[i] === Fase.Fazendo;
-    p.idade[i] += (porDia * SEGUNDOS_POR_DIA) / SEGUNDOS_POR_ANO;
-    p.comida[i] = Math.max(0, p.comida[i] - TAXA.comida * porDia * (dormindo ? 0.5 : 1));
-    p.agua[i] = Math.max(0, p.agua[i] - TAXA.agua * porDia * (dormindo ? 0.5 : 1));
+    const fator = (dormindo ? 0.5 : 1) * (p.idade[i] < 3 ? 0.6 : 1) * porDia;
+    p.idade[i] += dt / SEGUNDOS_POR_ANO;
+    p.comida[i] = Math.max(0, p.comida[i] - TAXA.comida * fator);
+    p.agua[i] = Math.max(0, p.agua[i] - TAXA.agua * fator);
     if (dormindo) p.energia[i] = Math.min(100, p.energia[i] + TAXA.energiaDormindo * porDia);
     else p.energia[i] = Math.max(0, p.energia[i] - TAXA.energiaAcordado * porDia);
+  }
+
+  /** Necessidades lentas, emoções e saúde: a cada 10 ticks (porDia já vem multiplicado). */
+  private necessidadesLentas(i: number, porDia: number): void {
+    const p = this.pessoas;
+    const dormindo = p.acao[i] === Acao.Dormir && p.fase[i] === Fase.Fazendo;
+    const idade = p.idade[i];
+    let alvo = (CALOR_ESTACAO[this.estacao] ?? 60) - (this.ehNoite ? 25 : 0);
+    if (p.sabe(i, K.Roupa)) alvo += 20;
+    if (dormindo) {
+      const g = this.grupos[p.bando[i]];
+      if (g && Math.abs(g.x - p.x[i]) < 30 && Math.abs(g.z - p.z[i]) < 30) {
+        if (this.construcoes.contar(TipoConstrucao.Cabana, p.x[i], p.z[i], 6) > 0) alvo += 40;
+        else if (this.construcoes.contar(TipoConstrucao.Abrigo, p.x[i], p.z[i], 6) > 0) alvo += 25;
+      }
+      alvo += 8; // dormir junto dos outros aquece
+    }
+    if (this.fogoAcesoPerto(p.x[i], p.z[i], 7) >= 0) alvo = Math.max(alvo, 95);
+    this.calorAlvo[i] = Math.min(100, alvo);
+    this.vizinhosPerto[i] = Math.min(255, this.gradePessoas.consultar(p.x[i], p.z[i], 10, this.bufTemp) - 1);
+    const velCalor = (p.sabe(i, K.Roupa) ? 20 : 40) * porDia * 4;
+    p.calor[i] += Math.max(-velCalor, Math.min(velCalor * 2, this.calorAlvo[i] - p.calor[i]));
+
+    const adulto = idade >= 16;
+    p.companhia[i] = Math.max(
+      0,
+      Math.min(100, p.companhia[i] + (this.vizinhosPerto[i] > 0 ? 50 : -40) * porDia),
+    );
+    if (adulto && idade < 55)
+      p.reproducao[i] = Math.max(0, p.reproducao[i] - 30 * (0.3 + p.traco(i, T.Libido)) * porDia);
+    // Status tende ao respeito que a pessoa tem (líderes e pais de família ficam mais altos).
+    const piso =
+      (this.grupos[p.bando[i]]?.lider === p.uid[i] ? 60 : 20) + Math.min(20, p.filhos[i].length * 5);
+    p.status[i] = Math.max(Math.min(p.status[i], piso), p.status[i] - 5 * porDia);
+    p.sentido[i] = Math.max(0, p.sentido[i] - 8 * (0.2 + p.traco(i, T.Fe)) * porDia);
+    p.curiosidade[i] = Math.max(0, p.curiosidade[i] - 14 * (0.2 + p.traco(i, T.Curiosidade)) * porDia);
+    p.seguranca[i] = Math.min(100, p.seguranca[i] + 15 * porDia);
+
+    // Emoções voltam ao normal com o tempo.
+    const k = porDia * 3;
+    p.medo[i] = Math.max(0, p.medo[i] - k * 0.5);
+    p.raiva[i] = Math.max(0, p.raiva[i] - k * 0.3 * (1.2 - p.traco(i, T.Rancor)));
+    p.tristeza[i] = Math.max(0, p.tristeza[i] - k * 0.05);
+    const bem =
+      (p.comida[i] + p.agua[i] + p.energia[i] + p.saude[i] + p.calor[i] + p.companhia[i] + p.sentido[i]) /
+      700;
+    const alvoFel = Math.max(
+      0,
+      Math.min(1, bem * 1.1 - p.tristeza[i] * 0.6 - p.medo[i] * 0.3 - p.traco(i, T.Neuroticismo) * 0.15),
+    );
+    p.felicidade[i] += (alvoFel - p.felicidade[i]) * Math.min(1, k);
 
     let saude = p.saude[i];
     if (p.comida[i] <= 0) saude -= TAXA.saudeFome * porDia;
     if (p.agua[i] <= 0) saude -= TAXA.saudeSede * porDia;
     if (p.energia[i] <= 0) saude -= TAXA.saudeExaustao * porDia;
-    if (p.comida[i] > 35 && p.agua[i] > 35 && p.energia[i] > 20) saude += TAXA.saudeRecupera * porDia;
+    if (p.calor[i] < 15) saude -= TAXA.saudeFrio * porDia;
+    if (p.comida[i] > 35 && p.agua[i] > 35 && p.energia[i] > 20 && p.calor[i] > 25)
+      saude += TAXA.saudeRecupera * porDia;
     p.saude[i] = Math.min(100, saude);
     if (p.saude[i] <= 0) {
-      const causa = p.agua[i] <= 0 ? 'sede' : p.comida[i] <= 0 ? 'fome' : 'exaustão';
-      p.matar(i, causa);
-      this.mortes++;
-      this.versaoAparencia++;
+      const causa =
+        p.agua[i] <= 0
+          ? 'de sede'
+          : p.comida[i] <= 0
+            ? 'de fome'
+            : p.calor[i] < 15
+              ? 'de frio'
+              : p.energia[i] <= 0
+                ? 'de exaustão'
+                : 'de doença';
+      this.morrer(i, causa);
     }
   }
 
   /** Executa a ação atual de uma pessoa e decide uma nova quando for a hora. */
   private executar(i: number, dt: number): void {
     const p = this.pessoas;
-    // Interrupção por urgência: sede ou fome crítica no meio de outra coisa.
-    if ((this.tick + i) % TICKS_ENTRE_DECISOES === 0 && p.fase[i] !== Fase.Livre) {
+    // Interrupção por urgência: sede, fome ou frio críticos no meio de outra coisa.
+    if ((this.tick + i) % this.intervaloDecisao === 0 && p.fase[i] !== Fase.Livre) {
       const acao = p.acao[i];
+      const luta = acao === Acao.Brigar || acao === Acao.Matar || acao === Acao.Fugir;
       const urgenteAgua = p.agua[i] < 15 && acao !== Acao.Beber;
       const urgenteComida =
         p.comida[i] < 12 && acao !== Acao.Comer && acao !== Acao.Forragear && acao !== Acao.Beber;
-      if (urgenteAgua || urgenteComida) p.fase[i] = Fase.Livre;
+      const urgenteFrio =
+        p.calor[i] < 12 && acao !== Acao.Aquecer && acao !== Acao.Dormir && acao !== Acao.FazerFogo;
+      if (!luta && (urgenteAgua || urgenteComida || urgenteFrio)) terminar(this, i);
     }
     if (p.fase[i] === Fase.Livre) {
       if (this.tick >= p.proximaDecisao[i]) {
-        decidir(this, i);
-        p.proximaDecisao[i] = this.tick + TICKS_ENTRE_DECISOES;
+        this.decidir(i);
+        this.decisoes++;
+        p.proximaDecisao[i] = this.tick + this.intervaloDecisao;
       } else {
         p.visual[i] = Visual.Parado;
         return;
       }
     }
-
-    if (p.fase[i] === Fase.Indo) {
-      let r: ResultadoPasso;
-      if (p.alvoRecurso[i] === ALVO_CAMPO) {
-        const campo = p.acao[i] === Acao.Beber ? this.campoAgua : this.bandos[p.bando[i]].campo;
-        const raio = p.acao[i] === Acao.Beber ? 0.5 : p.timer[i];
-        r = campo ? passoFluxo(p, this.nav, campo, i, dt, raio) : ResultadoPasso.Chegou;
-      } else {
-        r = passo(p, this.nav, i, dt);
-      }
-      p.visual[i] = Visual.Andando;
-      if (r === ResultadoPasso.Chegou) this.chegou(i);
-      else if (r === ResultadoPasso.Travado) {
-        // Não conseguiu chegar: lembra do lugar para tentar outro.
-        p.falhaX[i] = p.alvoX[i];
-        p.falhaZ[i] = p.alvoZ[i];
-        p.fase[i] = Fase.Livre;
-      }
-      return;
-    }
-    this.fazer(i, dt);
+    if (p.fase[i] === Fase.Indo) this.mover(i, dt);
+    else if (p.fase[i] === Fase.Fazendo) ACOES[p.acao[i]].fazer(this, i, dt);
   }
 
-  /** Chegou ao destino: começa a fazer a ação. */
-  private chegou(i: number): void {
+  /** Anda em direção ao alvo da ação atual. */
+  private mover(i: number, dt: number): void {
     const p = this.pessoas;
-    p.fase[i] = Fase.Fazendo;
-    p.visual[i] = Visual.Parado;
-    switch (p.acao[i]) {
-      case Acao.Comer:
-        p.timer[i] = 3;
+    const correndo = CORRENDO.has(p.acao[i]);
+    p.velocidade[i] = this.velocidadeBase(i) * (correndo ? 1.7 : 1);
+    let r: ResultadoPasso;
+    switch (p.modo[i]) {
+      case Modo.CampoAgua:
+        r = passoFluxo(p, this.nav, this.campoAgua, i, dt, p.raio[i]);
         break;
-      case Acao.Forragear:
-        p.timer[i] = this.rng.entre(12, 20);
+      case Modo.CampoGrupo: {
+        const campo = this.grupos[p.bando[i]]?.campo;
+        r = campo ? passoFluxo(p, this.nav, campo, i, dt, p.raio[i]) : ResultadoPasso.Chegou;
         break;
-      case Acao.Beber:
-        p.timer[i] = 0;
+      }
+      case Modo.Pessoa: {
+        const j = alvoValido(this, i);
+        if (j < 0) return terminar(this, i);
+        p.alvoX[i] = p.x[j];
+        p.alvoZ[i] = p.z[j];
+        if (Math.hypot(p.x[j] - p.x[i], p.z[j] - p.z[i]) > 450) return terminar(this, i);
+        r = passo(p, this.nav, i, dt, p.raio[i]);
         break;
-      case Acao.Dormir:
-        p.timer[i] = 0;
+      }
+      case Modo.Animal: {
+        const a = p.alvoRecurso[i];
+        p.timer[i] -= dt;
+        if (a < 0 || !this.animais.vivo[a] || p.timer[i] <= 0) return terminar(this, i);
+        p.alvoX[i] = this.animais.x[a];
+        p.alvoZ[i] = this.animais.z[a];
+        r = passo(p, this.nav, i, dt, p.raio[i]);
         break;
-      case Acao.Vagar:
-        p.fase[i] = Fase.Livre;
-        break;
+      }
       default:
-        p.timer[i] = this.rng.entre(8, 25);
+        r = passo(p, this.nav, i, dt, p.raio[i]);
     }
-    // Já mostra a postura da ação no mesmo tick em que chega.
-    const a = p.acao[i];
-    if (a === Acao.Dormir) p.visual[i] = Visual.Dormindo;
-    else if (a === Acao.Comer || a === Acao.Forragear || a === Acao.Beber) p.visual[i] = Visual.Agachado;
+    p.visual[i] = correndo ? Visual.Correndo : Visual.Andando;
+    if (r === ResultadoPasso.Chegou) {
+      const def = ACOES[p.acao[i]];
+      p.visual[i] = Visual.Parado;
+      if (def.chegar) def.chegar(this, i);
+      else fazerAqui(this, i, this.rng.entre(8, 20));
+      // Já mostra a postura no mesmo tick em que chega.
+      if (p.fase[i] === Fase.Fazendo) {
+        const a = p.acao[i];
+        if (a === Acao.Dormir) p.visual[i] = Visual.Dormindo;
+        else if (a === Acao.Comer || a === Acao.Beber || a === Acao.Forragear) p.visual[i] = Visual.Agachado;
+      }
+    } else if (r === ResultadoPasso.Travado) {
+      // Não conseguiu chegar: lembra do lugar para tentar outro.
+      p.falhaX[i] = p.alvoX[i];
+      p.falhaZ[i] = p.alvoZ[i];
+      terminar(this, i);
+    }
   }
 
-  private fazer(i: number, dt: number): void {
+  /**
+   * IA por utilidade: pontua todas as ações possíveis e sorteia uma com softmax.
+   * Pessoas impulsivas escolhem de forma mais aleatória; as outras, quase sempre a melhor.
+   */
+  private decidir(i: number): void {
     const p = this.pessoas;
-    switch (p.acao[i]) {
-      case Acao.Comer: {
-        p.visual[i] = Visual.Agachado;
-        p.timer[i] -= dt;
-        if (p.timer[i] > 0) return;
-        const f = p.alvoRecurso[i];
-        if (f >= 0 && this.recursos.frutos[f] >= 1) {
-          this.recursos.frutos[f] -= 1;
-          p.comida[i] = Math.min(100, p.comida[i] + 13);
-          p.timer[i] = 3;
-          if (p.comida[i] >= 95) p.fase[i] = Fase.Livre;
-        } else if (p.comida[i] < 70) {
-          // Acabou a fruta e ainda tem fome: coleta raízes por perto.
-          iniciarAcao(this, i, Acao.Forragear);
-        } else {
-          p.fase[i] = Fase.Livre;
+    const c = this.contexto;
+    c.calcular(this, i);
+    const pts = this.pontos;
+    const idade = p.idade[i];
+    const conformismo = p.traco(i, T.Conformismo);
+    const o = i * N_ACOES;
+    let max = -Infinity;
+    for (let a = 0; a < N_ACOES; a++) {
+      const def = ACOES[a];
+      if (idade < def.idadeMin) {
+        pts[a] = -Infinity;
+        continue;
+      }
+      let u = def.pontuar(this, i, c);
+      if (u === -Infinity || Number.isNaN(u)) {
+        pts[a] = -Infinity;
+        continue;
+      }
+      u += p.pesoAcao[o + a];
+      if (def.imitavel && c.acoes[a] > 0) u += Math.min(4, c.acoes[a]) * 0.04 * (0.3 + conformismo);
+      pts[a] = u;
+      if (u > max) max = u;
+    }
+    const temperatura = 0.08 + p.traco(i, T.Impulsividade) * 0.2;
+    for (let tentativa = 0; tentativa < 3; tentativa++) {
+      if (max === -Infinity) break;
+      let soma = 0;
+      for (let a = 0; a < N_ACOES; a++)
+        soma += pts[a] === -Infinity ? 0 : Math.exp((pts[a] - max) / temperatura);
+      let r = this.rng.real() * soma;
+      let escolhida = -1;
+      for (let a = 0; a < N_ACOES; a++) {
+        if (pts[a] === -Infinity) continue;
+        r -= Math.exp((pts[a] - max) / temperatura);
+        if (r <= 0) {
+          escolhida = a;
+          break;
         }
-        return;
       }
-      case Acao.Forragear: {
-        p.visual[i] = Visual.Agachado;
-        p.timer[i] -= dt;
-        if (p.timer[i] <= 0) {
-          p.comida[i] = Math.min(100, p.comida[i] + 22 * (FORRAGEIO_ESTACAO[this.estacao] ?? 1));
-          p.fase[i] = Fase.Livre;
-        }
-        return;
-      }
-      case Acao.Beber: {
-        p.visual[i] = Visual.Agachado;
-        p.agua[i] = Math.min(100, p.agua[i] + 30 * dt);
-        if (p.agua[i] >= 100) p.fase[i] = Fase.Livre;
-        return;
-      }
-      case Acao.Dormir: {
-        p.visual[i] = Visual.Dormindo;
-        const dia = this.hora >= 6 && this.hora < 20;
-        const descansado = p.energia[i] >= (dia ? 90 : 100);
-        const emergencia = p.agua[i] < 12 || p.comida[i] < 8;
-        if ((descansado && dia) || emergencia || (dia && p.energia[i] >= 100)) p.fase[i] = Fase.Livre;
-        return;
-      }
-      default: {
-        p.visual[i] = Visual.Parado;
-        p.timer[i] -= dt;
-        if (p.timer[i] <= 0) p.fase[i] = Fase.Livre;
+      if (escolhida < 0) break;
+      if (this.comecar(i, escolhida)) return;
+      pts[escolhida] = -Infinity;
+      max = -Infinity;
+      for (let a = 0; a < N_ACOES; a++) if (pts[a] > max) max = pts[a];
+    }
+    this.comecar(i, Acao.Descansar);
+  }
+
+  /** Tenta começar uma ação (o contexto já deve estar calculado para i). */
+  private comecar(i: number, a: number): boolean {
+    const p = this.pessoas;
+    p.acao[i] = a;
+    p.alvoPessoa[i] = -1;
+    p.alvoUid[i] = 0;
+    p.alvoRecurso[i] = -1;
+    p.fase[i] = Fase.Livre;
+    const ok = ACOES[a].iniciar(this, i, this.contexto);
+    if (!ok) p.fase[i] = Fase.Livre;
+    else if (
+      p.fase[i] === Fase.Livre &&
+      p.acao[i] === a &&
+      a !== Acao.AbandonarFilho &&
+      a !== Acao.TrairAlianca
+    ) {
+      // A ação terminou na hora (ex.: algo instantâneo); tudo bem.
+    }
+    return ok;
+  }
+
+  /** Começa uma ação escolhida por outro motivo (ex.: seguir o líder). */
+  iniciarAcao(i: number, a: number): boolean {
+    const p = this.pessoas;
+    if (p.idade[i] < ACOES[a].idadeMin) return false;
+    this.contexto.calcular(this, i);
+    return this.comecar(i, a);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Ajudantes usados pelas ações
+  // ---------------------------------------------------------------------------
+
+  /** Pilha de comida do grupo (perto do acampamento); cria se `criar`. */
+  pilhaDoGrupo(g: number, criar: boolean): number {
+    const grupo = this.grupos[g];
+    if (!grupo) return -1;
+    const k = this.construcoes.maisProxima(
+      TipoConstrucao.Pilha,
+      grupo.x,
+      grupo.z,
+      40,
+      (c) => this.construcoes.grupo[c] === g,
+    );
+    if (k >= 0 || !criar) return k;
+    const x = grupo.x + 3;
+    const z = grupo.z - 3;
+    return this.construcoes.criar(
+      TipoConstrucao.Pilha,
+      this.nav.passavel(x, z) ? x : grupo.x,
+      this.nav.passavel(x, z) ? z : grupo.z,
+      g,
+      0,
+    );
+  }
+
+  /** Pilha de outro grupo (não aliado) por perto, com comida. */
+  pilhaAlheiaPerto(i: number): number {
+    const p = this.pessoas;
+    const g = p.bando[i];
+    return this.construcoes.maisProxima(
+      TipoConstrucao.Pilha,
+      p.x[i],
+      p.z[i],
+      150,
+      (c) =>
+        this.construcoes.grupo[c] !== g &&
+        this.construcoes.valor[c] > 20 &&
+        !saoAliados(this, g, this.construcoes.grupo[c]),
+    );
+  }
+
+  /** Fogueira do grupo perto do acampamento (acesa, ou qualquer uma se `incluirApagada`). */
+  fogueiraDoGrupo(g: number, incluirApagada = false): number {
+    const grupo = this.grupos[g];
+    if (!grupo) return -1;
+    return this.construcoes.maisProxima(
+      TipoConstrucao.Fogueira,
+      grupo.x,
+      grupo.z,
+      30,
+      (c) => this.construcoes.grupo[c] === g && (incluirApagada || this.construcoes.valor[c] > 0),
+    );
+  }
+
+  fogoAcesoPerto(x: number, z: number, raio: number): number {
+    const c = this.construcoes;
+    let melhor = -1;
+    let d2m = raio * raio;
+    for (const k of this.fogos) {
+      if (!c.ativo[k] || c.valor[k] <= 0) continue;
+      const d2 = (c.x[k] - x) ** 2 + (c.z[k] - z) ** 2;
+      if (d2 < d2m) {
+        d2m = d2;
+        melhor = k;
       }
     }
+    return melhor;
   }
+
+  /** Recalcula a lista de fogueiras acesas (uma vez por segundo de jogo). */
+  private listarFogos(): void {
+    const c = this.construcoes;
+    this.fogos.length = 0;
+    for (let k = 0; k < c.usados; k++)
+      if (c.ativo[k] && c.tipo[k] === TipoConstrucao.Fogueira && c.valor[k] > 0) this.fogos.push(k);
+  }
+
+  /** O que o grupo precisa construir agora (abrigo, cabana ou cerca), ou -1. */
+  obraNecessaria(g: number, i: number): number {
+    const grupo = this.grupos[g];
+    const p = this.pessoas;
+    const c = this.construcoes;
+    const abrigos = c.contar(TipoConstrucao.Abrigo, grupo.x, grupo.z, 40);
+    const cabanas = c.contar(TipoConstrucao.Cabana, grupo.x, grupo.z, 40);
+    const vagas = abrigos * 4 + cabanas * 6;
+    if (vagas < this.membros[g].length && abrigos + cabanas < 14) {
+      return p.sabe(i, K.Cabana) ? TipoConstrucao.Cabana : TipoConstrucao.Abrigo;
+    }
+    if (p.crenca(i, C.NaturezaTemDono) > 0.4 && c.contar(TipoConstrucao.Cerca, grupo.x, grupo.z, 20) === 0)
+      return TipoConstrucao.Cerca;
+    return -1;
+  }
+
+  /** Filho (ou criança sob cuidado) que mais precisa de i agora, ou -1. */
+  filhoQuePrecisa(i: number): number {
+    const p = this.pessoas;
+    let melhor = -1;
+    let maior = 0;
+    for (const u of p.filhos[i]) {
+      const f = p.indiceDoUid(u);
+      if (f < 0 || p.idade[f] >= 10 || p.abandonado[f]) continue;
+      const longe = p.idade[f] < 4 && Math.hypot(p.x[f] - p.x[i], p.z[f] - p.z[i]) > 25 ? 0.5 : 0;
+      const fome = p.comida[f] < 55 ? 1 - p.comida[f] / 55 : 0;
+      const n = fome + longe;
+      if (n > maior) {
+        maior = n;
+        melhor = f;
+      }
+    }
+    return melhor;
+  }
+
+  /** i aprende um conhecimento (registra no histórico e no diário se for inédito no mundo). */
+  aprenderConhecimento(i: number, k: number, motivo: string): void {
+    const p = this.pessoas;
+    if (p.sabe(i, k)) return;
+    p.aprender(i, k);
+    const nome = CONHECIMENTOS[k]?.nome ?? '?';
+    p.registrar(i, `${this.dataCurta()}: ${motivo} (${nome.toLowerCase()}).`);
+    if (!this.descobertos.has(k)) {
+      this.descobertos.add(k);
+      this.evento('descoberta', `${p.nomes[i]} foi a primeira pessoa a conhecer: ${nome}.`, [p.uid[i]]);
+    }
+  }
+
+  /** Efeitos de uma conversa entre i e j. */
+  aoConversar(i: number, j: number): void {
+    const p = this.pessoas;
+    for (const k of [i, j]) {
+      p.companhia[k] = Math.min(100, p.companhia[k] + 30);
+      p.sentido[k] = Math.min(100, p.sentido[k] + 6); // pertencer também dá sentido
+      p.curiosidade[k] = Math.min(100, p.curiosidade[k] + 8); // novidades da conversa
+    }
+    // Afinidade: personalidades e crenças parecidas se dão melhor.
+    let dif = 0;
+    for (const t of [T.Amabilidade, T.Extroversao, T.Abertura, T.Fe, T.Agressividade])
+      dif += Math.abs(p.traco(i, t) - p.traco(j, t));
+    let crencas = 0;
+    for (const c of [C.Espiritos, C.DividirComida, C.ForteManda, C.ViolenciaResolve])
+      crencas += Math.abs(p.crenca(i, c) - p.crenca(j, c));
+    const afinidade = 1 - dif / 5 - crencas / 16;
+    const base = (afinidade - 0.72) * 0.25;
+    p.ajustarRelacao(
+      i,
+      p.uid[j],
+      base + p.traco(j, T.Amabilidade) * 0.04 - p.traco(j, T.Narcisismo) * 0.03,
+      0.02,
+    );
+    p.ajustarRelacao(
+      j,
+      p.uid[i],
+      base + p.traco(i, T.Amabilidade) * 0.04 - p.traco(i, T.Narcisismo) * 0.03,
+      0.02,
+    );
+    // Influência: uma crença forte de um passa um pouco para o outro.
+    const [fala, ouve] = this.rng.chance(0.5) ? [i, j] : [j, i];
+    const o = fala * MAX_CRENCAS;
+    const k = this.rng.inteiro(0, MAX_CRENCAS - 1);
+    const id = p.crencaId[o + k];
+    if (id >= 0 && Math.abs(p.crencaForca[o + k]) > 0.3) {
+      const r = p.relacao(ouve, p.uid[fala]);
+      const confia = r >= 0 ? Math.max(0, p.relConfianca[r]) + p.relRespeito[r] * 0.5 : 0.1;
+      const aberto =
+        (p.traco(ouve, T.Sugestionabilidade) + p.traco(ouve, T.Conformismo)) / 2 -
+        p.traco(ouve, T.Teimosia) * 0.4;
+      const compat = this.crencas.compatibilidade(id, (c) => p.crenca(ouve, c));
+      const peso = Math.max(0, 0.08 * confia * (0.3 + aberto) * (1 + compat * 0.5));
+      const atual = p.crenca(ouve, id);
+      p.definirCrenca(ouve, id, atual + (p.crencaForca[o + k] - atual) * peso);
+    }
+    // Fofoca: más lembranças sobre alguém mancham a reputação dessa pessoa.
+    for (const m of p.memorias[fala]) {
+      if (
+        m.uid &&
+        m.uid !== p.uid[ouve] &&
+        m.forca > 0.5 &&
+        (m.tipo === 'roubou' || m.tipo === 'machucou' || m.tipo === 'morte')
+      ) {
+        p.ajustarRelacao(ouve, m.uid, -0.06, -0.06);
+        break;
+      }
+    }
+    // Felicidade contagia.
+    const media = (p.felicidade[i] + p.felicidade[j]) / 2;
+    p.felicidade[i] += (media - p.felicidade[i]) * 0.2;
+    p.felicidade[j] += (media - p.felicidade[j]) * 0.2;
+  }
+
+  /** Tenta engravidar a mulher (chance depende de idade, saúde e fome). */
+  tentarEngravidar(mulher: number, homem: number): void {
+    const p = this.pessoas;
+    if (p.gravidez[mulher] > 0 || p.idade[mulher] < 16 || p.idade[mulher] > 42 || p.idade[homem] < 16) return;
+    if (this.tempo - this.ultimoParto[mulher] < INTERVALO_PARTOS * SEGUNDOS_POR_DIA) return;
+    const fome = p.comida[mulher] > 40 ? 1 : 0.35;
+    const lotado = p.vivos > p.cap - 40 ? 0 : 1;
+    if (this.rng.chance(0.22 * (p.saude[mulher] / 100) * fome * lotado)) {
+      p.gravidez[mulher] = DIAS_GRAVIDEZ;
+      p.paiBebe[mulher] = p.uid[homem];
+      p.registrar(mulher, `${this.dataCurta()}: ficou grávida de ${p.nomes[homem]}.`);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Vida e morte
+  // ---------------------------------------------------------------------------
+
+  /** Mata a pessoa i (com causa e, se houver, o assassino). */
+  morrer(i: number, causa: string, assassino = -1): void {
+    const p = this.pessoas;
+    if (!p.vivo[i]) return;
+    const uid = p.uid[i];
+    const nome = p.nomes[i];
+    const idade = Math.floor(p.idade[i]);
+    p.matar(i, causa);
+    this.nomesMortos.set(uid, nome);
+    this.mortes++;
+    this.versaoAparencia++;
+    this.construcoes.criar(
+      TipoConstrucao.Corpo,
+      p.x[i],
+      p.z[i],
+      p.bando[i],
+      3 * SEGUNDOS_POR_DIA,
+      p.rumo[i],
+      uid,
+    );
+    const g = this.grupos[p.bando[i]];
+    if (g && g.lider === uid) g.lider = 0;
+    this.evento(
+      assassino >= 0 ? 'violencia' : 'morte',
+      `${nome} (${idade} anos) morreu ${causa}.`,
+      assassino >= 0 ? [uid, p.uid[assassino]] : [uid],
+    );
+    if (assassino >= 0) {
+      p.registrar(assassino, `${this.dataCurta()}: matou ${nome}.`);
+      if (p.bando[assassino] !== p.bando[i])
+        ajustarRelacaoGrupos(this, p.bando[assassino], p.bando[i], -0.25);
+    }
+    // Luto: quem amava sente; se foi assassinato, quer justiça.
+    for (let j = 0; j < p.usados; j++) {
+      if (!p.vivo[j] || j === assassino) continue;
+      const familia = p.ehFamilia(j, uid);
+      const af = familia ? 0.8 : p.afeto(j, uid);
+      if (p.parceiro[j] === uid) p.parceiro[j] = 0;
+      if (af < 0.3) continue;
+      p.tristeza[j] = Math.min(1, p.tristeza[j] + af * 0.7);
+      if (assassino >= 0) {
+        p.raiva[j] = Math.min(1, p.raiva[j] + af * 0.6);
+        p.ajustarRelacao(j, p.uid[assassino], -af * 0.8, -af * 0.6);
+        p.lembrar(j, {
+          tipo: 'morte',
+          texto: `${p.nomes[assassino]} matou ${nome}.`,
+          uid: p.uid[assassino],
+          forca: Math.min(1, af + 0.2),
+          tempo: this.tempo,
+        });
+      } else {
+        p.lembrar(j, { tipo: 'morte', texto: `${nome} morreu ${causa}.`, forca: af, tempo: this.tempo });
+      }
+      if (familia) p.registrar(j, `${this.dataCurta()}: perdeu ${nome}.`);
+    }
+    recontarMembros(this);
+  }
+
+  /** Parto: nasce um bebê da mãe m. */
+  private nascer(m: number): void {
+    const p = this.pessoas;
+    const rng = this.rng;
+    const pai = p.indiceDoUid(p.paiBebe[m]);
+    const nomePai = pai >= 0 ? p.nomes[pai] : (this.nomesMortos.get(p.paiBebe[m]) ?? '');
+    p.gravidez[m] = 0;
+    this.ultimoParto[m] = this.tempo;
+    const sexo = rng.chance(0.5) ? 1 : 0;
+    const apar = gerarAparencia(rng, 2.5);
+    const am = p.aparencias[m];
+    const ap = pai >= 0 ? p.aparencias[pai] : null;
+    if (am) {
+      const outro = ap ?? am;
+      apar.pele = [0, 1, 2].map((c) => (am.pele[c] + outro.pele[c]) / 2 + rng.entre(-0.02, 0.02)) as [
+        number,
+        number,
+        number,
+      ];
+      apar.cabelo = (rng.chance(0.5) ? am : outro).cabelo;
+    }
+    const b = p.criar({
+      nome: this.nomes.gerar(sexo === 0),
+      sexo,
+      idade: 0,
+      bando: p.bando[m],
+      x: p.x[m],
+      z: p.z[m],
+      aparencia: apar,
+    });
+    if (b < 0) return;
+    herdarTracos(rng, p.tracos, m * N_TRACOS, pai >= 0 ? pai * N_TRACOS : -1, b * N_TRACOS);
+    if (pai < 0) p.pai[b] = p.paiBebe[m];
+    this.ligarFamilia(m, pai, b);
+    if (pai < 0 && p.paiBebe[m]) p.pai[b] = p.paiBebe[m];
+    // Crenças dos pais passam para o filho, mais fracas.
+    const o = m * MAX_CRENCAS;
+    for (let k = 0; k < MAX_CRENCAS; k++) {
+      const id = p.crencaId[o + k];
+      if (id < 0) continue;
+      const v = (p.crencaForca[o + k] + (pai >= 0 ? p.crenca(pai, id) : p.crencaForca[o + k])) / 2;
+      if (Math.abs(v) > 0.15) p.definirCrenca(b, id, v * 0.7);
+    }
+    p.comida[b] = p.agua[b] = 85;
+    p.calor[b] = 85;
+    this.calorAlvo[b] = 70;
+    this.ultimoParto[b] = -1e9;
+    this.nascimentos++;
+    this.versaoAparencia++;
+    const filho = sexo === 0 ? 'filha' : 'filho';
+    this.evento(
+      'nascimento',
+      `${p.nomes[b]} nasceu, ${filho} de ${p.nomes[m]}${nomePai ? ` e ${nomePai}` : ''}.`,
+      [p.uid[b], p.uid[m]],
+    );
+    p.registrar(
+      b,
+      `${this.dataCurta()}: nasceu, ${filho} de ${p.nomes[m]}${nomePai ? ` e ${nomePai}` : ''}.`,
+    );
+    p.registrar(m, `${this.dataCurta()}: deu à luz ${p.nomes[b]}.`);
+    p.lembrar(m, {
+      tipo: 'filho',
+      texto: `Meu bebê ${p.nomes[b]} nasceu.`,
+      uid: p.uid[b],
+      forca: 0.9,
+      tempo: this.tempo,
+    });
+    p.felicidade[m] = Math.min(1, p.felicidade[m] + 0.3);
+    if (pai >= 0) {
+      p.registrar(
+        pai,
+        `${this.dataCurta()}: nasceu ${sexo === 0 ? 'sua filha' : 'seu filho'} ${p.nomes[b]}.`,
+      );
+      p.felicidade[pai] = Math.min(1, p.felicidade[pai] + 0.2);
+    }
+    recontarMembros(this);
+    // O parto é perigoso.
+    const risco = 0.012 + (p.saude[m] < 50 ? 0.03 : 0) + (p.idade[m] > 38 ? 0.02 : 0);
+    if (rng.chance(risco)) this.morrer(m, 'no parto');
+  }
+
+  /** Uma vez por dia: envelhecimento, doenças, partos, líderes, memórias, adoções. */
+  private rotinaDiaria(): void {
+    const p = this.pessoas;
+    const rng = this.rng;
+    this.versaoAparencia++;
+    this.animais.diario(this.estacao, SEGUNDOS_POR_DIA);
+    const inverno = this.estacao === 'Inverno';
+    for (let i = 0; i < p.usados; i++) {
+      if (!p.vivo[i]) continue;
+      const idade = p.idade[i];
+      // Velhice: risco cresce exponencialmente depois dos 40.
+      if (idade > 40 && rng.chance(0.0005 * Math.exp((idade - 40) / 6))) {
+        this.morrer(i, 'de velhice');
+        continue;
+      }
+      // Doenças.
+      const chanceDoenca = (inverno ? 0.004 : 0.002) + (idade < 3 ? 0.002 : 0) + (idade > 55 ? 0.002 : 0);
+      if (rng.chance(chanceDoenca)) {
+        p.saude[i] -= rng.entre(20, 60);
+        p.registrar(i, `${this.dataCurta()}: ficou doente.`);
+        if (p.saude[i] <= 0) {
+          this.morrer(i, 'de doença');
+          continue;
+        }
+      }
+      if (p.gravidez[i] > 0) {
+        p.gravidez[i] -= 1;
+        if (p.gravidez[i] <= 0) this.nascer(i);
+      }
+      // Memórias se apagam; relações esfriam devagar.
+      const mem = p.memorias[i];
+      for (let k = mem.length - 1; k >= 0; k--) {
+        mem[k].forca *= mem[k].tipo === 'morte' ? 0.97 : 0.93;
+        if (mem[k].forca < 0.08) mem.splice(k, 1);
+      }
+      const o = i * MAX_RELACOES;
+      for (let k = 0; k < MAX_RELACOES; k++) {
+        if (!p.relUid[o + k]) continue;
+        p.relAfeto[o + k] *= 0.992;
+        p.relMedo[o + k] *= 0.9;
+      }
+      // Crianças ficam parecidas com quem as cria.
+      if (idade < 12) {
+        const m = p.indiceDoUid(p.mae[i]);
+        if (m >= 0 && !p.abandonado[i])
+          for (const t of TRACOS_DE_CRIACAO) {
+            const a = i * N_TRACOS + t;
+            p.tracos[a] += (p.tracos[m * N_TRACOS + t] - p.tracos[a]) * 0.01;
+          }
+      }
+      // Casais que se odeiam se separam.
+      if (p.parceiro[i]) {
+        const par = p.indiceDoUid(p.parceiro[i]);
+        if (par < 0) p.parceiro[i] = 0;
+        else if (p.afeto(i, p.parceiro[i]) < -0.3) {
+          p.parceiro[i] = 0;
+          p.parceiro[par] = 0;
+          this.evento('casal', `${p.nomes[i]} e ${p.nomes[par]} se separaram.`, [p.uid[i], p.uid[par]]);
+          p.registrar(i, `${this.dataCurta()}: separou-se de ${p.nomes[par]}.`);
+          p.registrar(par, `${this.dataCurta()}: separou-se de ${p.nomes[i]}.`);
+        }
+      }
+    }
+    this.adotarOrfaos();
+    recontarMembros(this);
+    for (const g of this.grupos) {
+      if (g.ativo && this.membros[g.id].length === 0) {
+        g.ativo = false;
+        for (const outro of this.grupos) outro.aliados = outro.aliados.filter((a) => a !== g.id);
+        this.evento('grupo', `O ${g.nome} deixou de existir.`);
+      }
+    }
+    elegerLideres(this);
+  }
+
+  /** Crianças sem ninguém (órfãs ou abandonadas) são acolhidas por alguém do grupo. */
+  private adotarOrfaos(): void {
+    const p = this.pessoas;
+    for (let f = 0; f < p.usados; f++) {
+      if (!p.vivo[f] || p.idade[f] >= 10) continue;
+      const temCuidador = !p.abandonado[f] && (p.indiceDoUid(p.mae[f]) >= 0 || p.indiceDoUid(p.pai[f]) >= 0);
+      if (temCuidador) continue;
+      // Já foi adotada por alguém vivo?
+      let adotada = false;
+      for (const j of this.membros[p.bando[f]])
+        if (
+          j !== f &&
+          !adotada &&
+          p.filhos[j].includes(p.uid[f]) &&
+          p.uid[j] !== p.mae[f] &&
+          p.uid[j] !== p.pai[f]
+        )
+          adotada = true;
+      if (adotada && !p.abandonado[f]) continue;
+      let melhor = -1;
+      let maior = -Infinity;
+      for (const j of this.membros[p.bando[f]]) {
+        if (p.idade[j] < 16 || j === f || (p.uid[j] === p.mae[f] && p.abandonado[f])) continue;
+        const v =
+          p.traco(j, T.Protecao) +
+          p.traco(j, T.Empatia) +
+          p.afeto(j, p.uid[f]) +
+          (p.ehFamilia(j, p.mae[f]) ? 0.5 : 0) -
+          p.traco(j, T.Egoismo);
+        if (v > maior) {
+          maior = v;
+          melhor = j;
+        }
+      }
+      if (melhor < 0 || maior < 0.8) continue;
+      p.filhos[melhor].push(p.uid[f]);
+      p.abandonado[f] = 0;
+      p.ajustarRelacao(melhor, p.uid[f], 0.4, 0.3);
+      p.ajustarRelacao(f, p.uid[melhor], 0.5, 0.5, 0.3);
+      this.evento('outro', `${p.nomes[melhor]} acolheu ${p.nomes[f]}, que estava sem família.`, [
+        p.uid[melhor],
+        p.uid[f],
+      ]);
+      p.registrar(
+        f,
+        `${this.dataCurta()}: foi ${p.sexo[f] === 0 ? 'acolhida' : 'acolhido'} por ${p.nomes[melhor]}.`,
+      );
+      p.registrar(melhor, `${this.dataCurta()}: acolheu ${p.nomes[f]}.`);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Dados para a tela
+  // ---------------------------------------------------------------------------
 
   /** Fotografia das posições para a tela: [x, z, rumo, visual] por espaço (-1 = vazio). */
   quadro(): Float32Array {
@@ -373,36 +1207,124 @@ export class Simulacao {
     return { dados: out, uids };
   }
 
+  gruposAtivos(): number {
+    let n = 0;
+    for (const g of this.grupos) if (g.ativo) n++;
+    return n;
+  }
+
+  eventosNovos(): EventoVisto[] {
+    return this.diario.novos().map((e) => ({ tempo: e.tempo, tipo: e.tipo, texto: e.texto, uids: e.uids }));
+  }
+
   /** Detalhes de uma pessoa para o painel (pedido sob demanda pela tela). */
   detalhes(uid: number): DetalhesPessoa | null {
     const p = this.pessoas;
     const i = p.indiceDoUid(uid);
     if (i < 0) return null;
-    const fazendo = p.fase[i] === Fase.Fazendo ? 1 : 0;
+    const indo = p.fase[i] === Fase.Indo;
+    const def = ACOES[p.acao[i]];
+    const j = alvoValido(this, i);
+    const g = this.grupos[p.bando[i]];
+    const liderIdx = g ? p.indiceDoUid(g.lider) : -1;
+    const fem = p.sexo[i] === 0;
+
+    const relacoes: RelacaoVista[] = [];
+    const o = i * MAX_RELACOES;
+    for (let k = 0; k < MAX_RELACOES; k++) {
+      const u = p.relUid[o + k];
+      if (!u) continue;
+      const jj = p.indiceDoUid(u);
+      const fj = jj >= 0 ? p.sexo[jj] === 0 : false;
+      let papel = '';
+      if (u === p.mae[i]) papel = 'Mãe';
+      else if (u === p.pai[i]) papel = 'Pai';
+      else if (u === p.parceiro[i]) papel = fj ? 'Parceira' : 'Parceiro';
+      else if (p.filhos[i].includes(u))
+        papel =
+          jj >= 0 && p.mae[jj] !== p.uid[i] && p.pai[jj] !== p.uid[i]
+            ? fj
+              ? 'Acolhida'
+              : 'Acolhido'
+            : fj
+              ? 'Filha'
+              : 'Filho';
+      else if (g && u === g.lider) papel = 'Líder';
+      relacoes.push({
+        uid: u,
+        nome: jj >= 0 ? p.nomes[jj] : (this.nomesMortos.get(u) ?? '?'),
+        papel,
+        afeto: p.relAfeto[o + k],
+        confianca: p.relConfianca[o + k],
+        respeito: p.relRespeito[o + k],
+        medo: p.relMedo[o + k],
+        vivo: jj >= 0,
+      });
+    }
+    relacoes.sort((a, b) => (b.papel ? 1 : 0) - (a.papel ? 1 : 0) || Math.abs(b.afeto) - Math.abs(a.afeto));
+
+    const crencas: { texto: string; forca: number }[] = [];
+    const oc = i * MAX_CRENCAS;
+    for (let k = 0; k < MAX_CRENCAS; k++) {
+      const id = p.crencaId[oc + k];
+      if (id >= 0 && Math.abs(p.crencaForca[oc + k]) > 0.05)
+        crencas.push({ texto: this.crencas.texto(id), forca: p.crencaForca[oc + k] });
+    }
+    crencas.sort((a, b) => Math.abs(b.forca) - Math.abs(a.forca));
+
+    const conhecimentos: string[] = [];
+    for (let k = 0; k < N_CONHECIMENTOS; k++) if (p.sabe(i, k)) conhecimentos.push(CONHECIMENTOS[k].nome);
+
+    const tracos: number[] = [];
+    for (let t = 0; t < N_TRACOS; t++) tracos.push(p.traco(i, t));
+
+    const parceiro = p.indiceDoUid(p.parceiro[i]);
+    let filhos = 0;
+    for (const u of p.filhos[i]) if (p.indiceDoUid(u) >= 0) filhos++;
+
     return {
       uid,
       indice: i,
       nome: p.nomes[i],
-      sexo: p.sexo[i] === 0 ? 'Mulher' : 'Homem',
+      sexo: fem ? 'Mulher' : 'Homem',
       idade: Math.floor(p.idade[i]),
-      bando: this.bandos[p.bando[i]]?.nome ?? '',
-      acao: NOME_ACAO[p.acao[i]]?.[fazendo] ?? '',
-      pensamento: gerarPensamento({
-        acao: p.acao[i],
-        fase: p.fase[i],
-        uid,
-        comida: p.comida[i],
-        agua: p.agua[i],
-        energia: p.energia[i],
-        saude: p.saude[i],
-        feminino: p.sexo[i] === 0,
-      }),
-      necessidades: {
-        comida: p.comida[i],
-        agua: p.agua[i],
-        energia: p.energia[i],
-        saude: p.saude[i],
-      },
+      bando: g?.nome ?? '',
+      lider: !!g && g.lider === uid,
+      liderNome: liderIdx >= 0 ? p.nomes[liderIdx] : '',
+      acao: p.fase[i] === Fase.Livre ? 'Pensando no que fazer' : def.nome[indo ? 0 : 1],
+      pensamento: this.pensamento(i, indo, j >= 0 ? p.nomes[j] : ''),
+      necessidades: NECESSIDADES.map((n) => p[n][i]),
+      emocoes: { felicidade: p.felicidade[i], medo: p.medo[i], raiva: p.raiva[i], tristeza: p.tristeza[i] },
+      tracos,
+      crencas,
+      conhecimentos,
+      relacoes,
+      memorias: [...p.memorias[i]]
+        .sort((a, b) => b.tempo - a.tempo)
+        .map((m) => {
+          const d = dataDoTempo(m.tempo);
+          return { texto: m.texto, forca: m.forca, quando: `Ano ${d.ano}, ${d.estacao}` };
+        }),
+      historico: [...p.historico[i]].reverse(),
+      parceiro: parceiro >= 0 ? p.nomes[parceiro] : '',
+      filhos,
+      gravida: p.gravidez[i] > 0,
+      carregando: Math.round(p.carregando[i]),
+      ferramenta: p.ferramenta[i] === 2 ? 'Lança' : p.ferramenta[i] === 1 ? 'Ferramenta de pedra' : 'Nenhuma',
     };
+  }
+
+  /** Pensamento atual em primeira pessoa (necessidades urgentes falam mais alto). */
+  private pensamento(i: number, indo: boolean, alvo: string): string {
+    const p = this.pessoas;
+    const a = p.acao[i];
+    if (p.fase[i] === Fase.Livre) return 'Hmm... o que eu faço agora?';
+    if (p.saude[i] < 25 && a !== Acao.Dormir)
+      return `Estou muito ${p.sexo[i] === 0 ? 'fraca' : 'fraco'}... não sei se aguento.`;
+    if (p.tristeza[i] > 0.6 && a !== Acao.Dormir && a !== Acao.Comer && a !== Acao.Beber) {
+      const luto = p.memorias[i].find((m) => m.tipo === 'morte');
+      if (luto) return `${luto.texto} Não consigo parar de pensar nisso.`;
+    }
+    return ACOES[a].pensar(this, i, indo, alvo);
   }
 }

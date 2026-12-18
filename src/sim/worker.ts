@@ -15,6 +15,7 @@ declare const self: DedicatedWorkerGlobalScope;
 const ORCAMENTO_MS = 12;
 const INTERVALO_QUADRO_MS = 33;
 const INTERVALO_FRUTOS_MS = 700;
+const INTERVALO_CONSTRUCOES_MS = 1500;
 /** No "pular 1 ano", cada tick vale 10 ticks normais. */
 const ESCALA_PULO = 10;
 
@@ -24,6 +25,8 @@ let acumulado = 0;
 let ultimo = performance.now();
 let ultimoQuadro = 0;
 let ultimoFrutos = 0;
+let ultimoConstrucoes = 0;
+let versaoConstrucoesEnviada = -1;
 let versaoAparenciaEnviada = -1;
 let ticksPulo = 0; // ticks restantes de "pular 1 ano"
 let ticksPuloTotal = 0;
@@ -47,8 +50,32 @@ function enviarQuadro(agora: number): void {
     transf.push(frutos.buffer);
     ultimoFrutos = agora;
   }
+  const animais = sim.animais.quadro();
+  transf.push(animais.buffer);
+  let construcoes: Float32Array | undefined;
+  if (
+    sim.construcoes.versao !== versaoConstrucoesEnviada ||
+    agora - ultimoConstrucoes > INTERVALO_CONSTRUCOES_MS
+  ) {
+    construcoes = sim.construcoes.quadro();
+    transf.push(construcoes.buffer);
+    versaoConstrucoesEnviada = sim.construcoes.versao;
+    ultimoConstrucoes = agora;
+  }
+  const eventos = sim.eventosNovos();
   enviar(
-    { tipo: 'quadro', tempo: sim.tempo, posicoes, populacao: sim.pessoas.vivos, mortes: sim.mortes, frutos },
+    {
+      tipo: 'quadro',
+      tempo: sim.tempo,
+      posicoes,
+      populacao: sim.pessoas.vivos,
+      mortes: sim.mortes,
+      frutos,
+      animais,
+      construcoes,
+      eventos: eventos.length ? eventos.slice(-30) : undefined,
+      grupos: sim.gruposAtivos(),
+    },
     transf,
   );
   ultimoQuadro = agora;
@@ -114,6 +141,7 @@ self.onmessage = (ev: MessageEvent<MsgParaSim>) => {
           arvores: c.arvores.slice(),
           pedras: c.pedras.slice(),
           arbustos: c.arbustos.slice(),
+          cavernas: sim.cavernas.slice(),
         };
         enviar({ tipo: 'mundoPronto', config: msg.config, terreno: t, cenario }, [
           t.alturas.buffer,
@@ -122,11 +150,14 @@ self.onmessage = (ev: MessageEvent<MsgParaSim>) => {
           cenario.arvores.buffer,
           cenario.pedras.buffer,
           cenario.arbustos.buffer,
+          cenario.cavernas.buffer,
         ]);
         versaoAparenciaEnviada = -1;
         acumulado = 0;
         ticksPulo = 0;
         ultimoFrutos = 0;
+        versaoConstrucoesEnviada = -1;
+        sim.eventosNovos();
         enviarQuadro(performance.now());
         break;
       }

@@ -20,7 +20,7 @@ export const FORRAGEIO_ESTACAO: Record<string, number> = {
   Primavera: 1,
   Verão: 1,
   Outono: 0.9,
-  Inverno: 0.5,
+  Inverno: 0.7,
 };
 
 /**

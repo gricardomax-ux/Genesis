@@ -10,6 +10,10 @@ export interface ConfigMundo {
   abundancia: number;
   /** População inicial (50 a 800). */
   populacao: number;
+  /** 0 a 1: quão maus tendem a ser os traços (padrão 0,5). */
+  maldade?: number;
+  /** 0 a 1: o quanto as pessoas variam entre si (padrão 0,5). */
+  diversidade?: number;
 }
 
 /** Biomas de cada célula do terreno. */
@@ -45,4 +49,6 @@ export interface DadosCenario {
   pedras: Float32Array;
   /** Arbustos: [x, z, escala, temFruta] por arbusto. */
   arbustos: Float32Array;
+  /** Entradas de cavernas: [x, z, rotação (para onde a entrada olha)] por caverna. */
+  cavernas: Float32Array;
 }

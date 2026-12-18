@@ -94,15 +94,27 @@ export function passoFluxo(
   const prox = campo.proximoPonto(x, z);
   if (!prox) return ResultadoPasso.Travado;
   const prox2 = campo.proximoPonto(prox[0], prox[1]) ?? prox;
-  const tx = (prox[0] + prox2[0]) / 2;
-  const tz = (prox[1] + prox2[1]) / 2;
-  const dx = tx - x;
-  const dz = tz - z;
-  const dd = Math.sqrt(dx * dx + dz * dz);
-  if (dd < 0.01) return ResultadoPasso.Chegou;
+  let tx = (prox[0] + prox2[0]) / 2;
+  let tz = (prox[1] + prox2[1]) / 2;
   let fator = nav.fatorVelocidade(x, z);
   if (fator === 0) fator = 0.5;
-  const avanco = Math.min(dd, p.velocidade[i] * fator * dt);
+  const v = p.velocidade[i] * fator * dt;
+  // Suavizar o caminho pode cortar um canto de água: aí vai direto ao próximo vértice.
+  let dx = tx - x;
+  let dz = tz - z;
+  let dd = Math.sqrt(dx * dx + dz * dz);
+  if (dd > 0.01) {
+    const a = Math.min(dd, v);
+    if (!nav.passavel(x + (dx / dd) * a, z + (dz / dd) * a)) {
+      tx = prox[0];
+      tz = prox[1];
+      dx = tx - x;
+      dz = tz - z;
+      dd = Math.sqrt(dx * dx + dz * dz);
+    }
+  }
+  if (dd < 0.01) return ResultadoPasso.Chegou;
+  const avanco = Math.min(dd, v);
   p.x[i] = x + (dx / dd) * avanco;
   p.z[i] = z + (dz / dd) * avanco;
   p.alvoX[i] = tx;

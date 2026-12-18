@@ -1,0 +1,719 @@
+import type { Simulacao } from '../../simulacao';
+import { Acao, Fase, Visual } from '../../pessoas/pessoas';
+import { T } from '../../pessoas/tracos';
+import { K } from '../../cultura/conhecimentos';
+import { C } from '../../cultura/crencas';
+import { Bioma } from '../../../shared/tipos';
+import { TipoConstrucao } from '../../mundo/construcoes';
+import { ANIMAIS, TipoAnimal } from '../../mundo/animais';
+import { FORRAGEIO_ESTACAO } from '../../mundo/recursos';
+import { type DefAcao, falta, frase, IMPOSSIVEL } from './tipos';
+import {
+  fazerAqui,
+  irAoAnimal,
+  irPara,
+  irParaAcampamento,
+  irParaAgua,
+  Modo,
+  pontoPerto,
+  terminar,
+} from '../util';
+
+const RAIO_FRUTA = 130;
+
+/** Procura fruta perto, evitando onde já ficou travado. */
+function frutaPerto(s: Simulacao, i: number, raio = RAIO_FRUTA): number {
+  const p = s.pessoas;
+  const fx = p.falhaX[i];
+  const fz = p.falhaZ[i];
+  return s.recursos.grade.maisProximo(
+    p.x[i],
+    p.z[i],
+    raio,
+    (k) => s.recursos.frutos[k] >= 1 && (s.recursos.x[k] - fx) ** 2 + (s.recursos.z[k] - fz) ** 2 > 900,
+  );
+}
+
+function irAFruta(s: Simulacao, i: number, f: number): void {
+  const a = s.rng.entre(0, Math.PI * 2);
+  s.pessoas.alvoRecurso[i] = f;
+  irPara(s, i, s.recursos.x[f] + Math.sin(a) * 1.8, s.recursos.z[f] + Math.cos(a) * 1.8);
+}
+
+/** Colhe uma fruta da fonte f; retorna os pontos de comida obtidos (0 se acabou). */
+function colherFruta(s: Simulacao, f: number): number {
+  if (f < 0 || s.recursos.frutos[f] < 1) return 0;
+  s.recursos.frutos[f] -= 1;
+  return 13;
+}
+
+export const descansar: DefAcao = {
+  nome: ['Descansando', 'Descansando'],
+  idadeMin: 0,
+  pontuar: (s, i) => 0.12 + s.pessoas.traco(i, T.Preguica) * 0.25 + (s.ehNoite ? 0.05 : 0),
+  iniciar: (s, i) => {
+    fazerAqui(s, i, s.rng.entre(8, 30));
+    return true;
+  },
+  fazer: (s, i, dt) => {
+    const p = s.pessoas;
+    p.visual[i] = Visual.Parado;
+    p.timer[i] -= dt;
+    if (p.timer[i] <= 0) terminar(s, i);
+  },
+  pensar: (s, i) =>
+    frase(s, i, [
+      'Que dia tranquilo.',
+      'Só quero descansar um pouco.',
+      'O vento está bom hoje.',
+      'Fico olhando o céu.',
+    ]),
+};
+
+export const explorar: DefAcao = {
+  nome: ['Explorando', 'Explorando'],
+  idadeMin: 0,
+  pontuar: (s, i) => {
+    const p = s.pessoas;
+    if (s.ehNoite) return 0.02;
+    return 0.1 + falta(p.curiosidade[i]) * 0.6 * p.traco(i, T.Curiosidade) + p.traco(i, T.Abertura) * 0.08;
+  },
+  iniciar: (s, i) => {
+    const p = s.pessoas;
+    // Crianças pequenas ficam perto da mãe.
+    if (p.idade[i] < 5) {
+      const m = p.indiceDoUid(p.mae[i]);
+      if (m >= 0) {
+        irPara(s, i, p.x[m] + s.rng.entre(-4, 4), p.z[m] + s.rng.entre(-4, 4));
+        return true;
+      }
+    }
+    const g = s.grupos[p.bando[i]];
+    const curioso = p.traco(i, T.Curiosidade);
+    const longe = 40 + curioso * 140;
+    const pt = pontoPerto(s, p.x[i], p.z[i], 20, longe);
+    if (!pt) return false;
+    // Os menos curiosos são puxados de volta para o acampamento.
+    const puxao = 0.4 * (1 - curioso);
+    irPara(s, i, pt[0] + (g.x - pt[0]) * puxao, pt[1] + (g.z - pt[1]) * puxao);
+    return true;
+  },
+  chegar: (s, i) => {
+    const p = s.pessoas;
+    p.curiosidade[i] = Math.min(100, p.curiosidade[i] + 25);
+    // Lembra de lugares com muita fruta.
+    const f = s.recursos.grade.maisProximo(p.x[i], p.z[i], 40, (k) => s.recursos.frutos[k] >= 6);
+    if (f >= 0 && s.rng.chance(0.3))
+      p.lembrar(i, {
+        tipo: 'comida',
+        texto: 'Achei um lugar com muitas frutas.',
+        x: s.recursos.x[f],
+        z: s.recursos.z[f],
+        forca: 0.6,
+        tempo: s.tempo,
+      });
+    terminar(s, i);
+  },
+  fazer: (s, i) => terminar(s, i),
+  pensar: (s, i) =>
+    frase(s, i, [
+      'Vou dar uma volta por aí.',
+      'O que será que tem pra lá?',
+      'Vou ver o que encontro.',
+      'Preciso andar um pouco.',
+    ]),
+};
+
+export const comer: DefAcao = {
+  nome: ['Indo comer', 'Comendo'],
+  idadeMin: 0,
+  pontuar: (s, i) => {
+    const c = s.pessoas.comida[i];
+    const f = falta(c);
+    return f * f * 2 + (c < 25 ? 1.2 : 0) - (c > 85 ? 1 : 0);
+  },
+  iniciar: (s, i) => {
+    const p = s.pessoas;
+    p.alvoRecurso[i] = -1;
+    if (p.carregando[i] > 3) {
+      fazerAqui(s, i, 3);
+      return true;
+    }
+    const pilha = s.pilhaDoGrupo(p.bando[i], false);
+    if (pilha >= 0 && s.construcoes.valor[pilha] > 5) {
+      const d = Math.hypot(s.construcoes.x[pilha] - p.x[i], s.construcoes.z[pilha] - p.z[i]);
+      if (d < 220) {
+        p.alvoRecurso[i] = -10 - pilha; // marca: comer da pilha
+        irPara(
+          s,
+          i,
+          s.construcoes.x[pilha] + s.rng.entre(-2, 2),
+          s.construcoes.z[pilha] + s.rng.entre(-2, 2),
+        );
+        return true;
+      }
+    }
+    const f = frutaPerto(s, i, p.idade[i] < 6 ? 40 : RAIO_FRUTA);
+    if (f >= 0) {
+      irAFruta(s, i, f);
+      return true;
+    }
+    p.acao[i] = Acao.Forragear;
+    return forragear.iniciar(s, i, s.contexto);
+  },
+  chegar: (s, i) => fazerAqui(s, i, 3),
+  fazer: (s, i, dt) => {
+    const p = s.pessoas;
+    p.visual[i] = Visual.Agachado;
+    p.timer[i] -= dt;
+    if (p.timer[i] > 0) return;
+    p.timer[i] = 3;
+    let ganho = 0;
+    const r = p.alvoRecurso[i];
+    if (p.carregando[i] > 0) {
+      ganho = Math.min(15, p.carregando[i]);
+      p.carregando[i] -= ganho;
+    } else if (r <= -10) {
+      const pilha = -10 - r;
+      if (s.construcoes.ativo[pilha] && s.construcoes.valor[pilha] > 1) {
+        ganho = Math.min(15, s.construcoes.valor[pilha]);
+        s.construcoes.valor[pilha] -= ganho;
+      }
+    } else ganho = colherFruta(s, r);
+    if (ganho > 0) {
+      p.comida[i] = Math.min(100, p.comida[i] + ganho);
+      if (p.comida[i] >= 95) terminar(s, i);
+    } else if (p.comida[i] < 70) {
+      p.acao[i] = Acao.Forragear;
+      forragear.iniciar(s, i, s.contexto);
+    } else terminar(s, i);
+  },
+  pensar: (s, i, indo) => {
+    const p = s.pessoas;
+    if (!indo) return frase(s, i, ['Hmm, que bom comer.', 'Isso mata a fome.', 'Comida boa.']);
+    if (p.alvoRecurso[i] <= -10) return 'Estou com fome. Vou pegar comida na pilha do acampamento.';
+    return frase(s, i, [
+      'Estou com fome. Aquela árvore deve ter frutas.',
+      'Minha barriga ronca... vou buscar frutas.',
+    ]);
+  },
+};
+
+export const forragear: DefAcao = {
+  nome: ['Indo procurar raízes', 'Coletando raízes'],
+  idadeMin: 0,
+  pontuar: () => IMPOSSIVEL, // só entra como alternativa ao Comer
+  iniciar: (s, i) => {
+    const p = s.pessoas;
+    p.acao[i] = Acao.Forragear;
+    for (let t = 0; t < 12; t++) {
+      const pt = pontoPerto(s, p.x[i], p.z[i], 6, 40);
+      if (!pt) continue;
+      const b = s.nav.bioma(pt[0], pt[1]);
+      if (b === Bioma.Campo || b === Bioma.Floresta) {
+        irPara(s, i, pt[0], pt[1]);
+        return true;
+      }
+    }
+    fazerAqui(s, i, s.rng.entre(12, 20));
+    return true;
+  },
+  chegar: (s, i) => fazerAqui(s, i, s.rng.entre(12, 20)),
+  fazer: (s, i, dt) => {
+    const p = s.pessoas;
+    p.visual[i] = Visual.Agachado;
+    p.timer[i] -= dt;
+    if (p.timer[i] > 0) return;
+    const rend = (FORRAGEIO_ESTACAO[s.estacao] ?? 1) * (p.idade[i] < 6 ? 0.5 : 1);
+    p.comida[i] = Math.min(100, p.comida[i] + 22 * rend);
+    terminar(s, i);
+  },
+  pensar: (_s, _i, indo) =>
+    indo
+      ? 'Não acho frutas por perto... vou procurar raízes.'
+      : 'Cavando raízes... não é muito, mas enche a barriga.',
+};
+
+export const beber: DefAcao = {
+  nome: ['Indo beber água', 'Bebendo água'],
+  idadeMin: 0,
+  pontuar: (s, i) => {
+    const a = s.pessoas.agua[i];
+    const f = falta(a);
+    return f * f * 2.2 + (a < 30 ? 1.5 : 0) - (a > 85 ? 1 : 0);
+  },
+  iniciar: (s, i) => {
+    const p = s.pessoas;
+    if (s.campoAgua.distanciaEm(p.x[i], p.z[i]) === Infinity) return false;
+    irParaAgua(s, i);
+    return true;
+  },
+  chegar: (s, i) => fazerAqui(s, i, 0),
+  fazer: (s, i, dt) => {
+    const p = s.pessoas;
+    p.visual[i] = Visual.Agachado;
+    p.agua[i] = Math.min(100, p.agua[i] + 30 * dt);
+    if (p.agua[i] >= 100) terminar(s, i);
+  },
+  pensar: (s, i, indo) =>
+    indo
+      ? frase(s, i, ['Estou com sede, vou até a água.', 'Minha boca está seca. Preciso beber.'])
+      : 'Água fresca...',
+};
+
+export const dormir: DefAcao = {
+  nome: ['Voltando para dormir', 'Dormindo'],
+  idadeMin: 0,
+  imitavel: true,
+  pontuar: (s, i) => {
+    const p = s.pessoas;
+    const e = p.energia[i];
+    // Com sede, fome ou frio extremos, não dá para dormir (a não ser desmaiando de cansaço).
+    if (e > 5 && (p.agua[i] < 14 || p.comida[i] < 10 || p.calor[i] < 10)) return IMPOSSIVEL;
+    const f = falta(e);
+    return s.ehNoite ? 0.45 + f * 1.6 : f * f * f * 1.6 + (e < 12 ? 2 : 0);
+  },
+  iniciar: (s, i) => {
+    const p = s.pessoas;
+    const g = s.grupos[p.bando[i]];
+    // Prefere dormir num abrigo do grupo.
+    const abrigo = s.construcoes.maisProxima(
+      TipoConstrucao.Abrigo,
+      g.x,
+      g.z,
+      30,
+      (k) => s.construcoes.grupo[k] === p.bando[i],
+    );
+    const cabana = s.construcoes.maisProxima(
+      TipoConstrucao.Cabana,
+      g.x,
+      g.z,
+      30,
+      (k) => s.construcoes.grupo[k] === p.bando[i],
+    );
+    const casa = cabana >= 0 ? cabana : abrigo;
+    if (casa >= 0 && Math.hypot(g.x - p.x[i], g.z - p.z[i]) < 600) {
+      irPara(
+        s,
+        i,
+        s.construcoes.x[casa] + s.rng.entre(-2.5, 2.5),
+        s.construcoes.z[casa] + s.rng.entre(-2.5, 2.5),
+        1.5,
+      );
+      return true;
+    }
+    if (!irParaAcampamento(s, i, s.rng.entre(2, 10))) fazerAqui(s, i, 0);
+    return true;
+  },
+  chegar: (s, i) => {
+    fazerAqui(s, i, 0);
+    s.pessoas.visual[i] = Visual.Dormindo;
+  },
+  fazer: (s, i) => {
+    const p = s.pessoas;
+    p.visual[i] = Visual.Dormindo;
+    const dia = s.hora >= 6 && s.hora < 20;
+    const descansado = p.energia[i] >= (dia ? 90 : 100);
+    const emergencia = p.agua[i] < 12 || p.comida[i] < 8 || p.calor[i] < 8;
+    if ((descansado && dia) || emergencia || (dia && p.energia[i] >= 100)) terminar(s, i);
+  },
+  pensar: (s, i, indo) =>
+    indo
+      ? s.pessoas.sexo[i] === 0
+        ? 'Estou cansada, vou dormir perto do meu grupo.'
+        : 'Estou cansado, vou dormir perto do meu grupo.'
+      : frase(s, i, ['Zzz...', 'Zzz... (sonhando)']),
+};
+
+export const coletar: DefAcao = {
+  nome: ['Indo colher frutas para guardar', 'Colhendo frutas'],
+  idadeMin: 6,
+  imitavel: true,
+  pontuar: (s, i) => {
+    const p = s.pessoas;
+    if (s.ehNoite || p.carregando[i] > 60) return IMPOSSIVEL;
+    const pilha = s.pilhaDoGrupo(p.bando[i], false);
+    const estoque = pilha >= 0 ? s.construcoes.valor[pilha] : 0;
+    const membros = s.membros[p.bando[i]].length;
+    if (estoque > membros * 70) return IMPOSSIVEL;
+    // Quem já passou um inverno (ou é precavido) junta comida no fim do ano.
+    const previdencia = p.traco(i, T.Conscienciosidade) * 0.5 + Math.min(1, p.idade[i] / 30) * 0.3;
+    return (
+      p.traco(i, T.Conscienciosidade) * 0.3 +
+      (s.estacao === 'Outono'
+        ? 0.25 + previdencia * 0.5
+        : s.estacao === 'Verão'
+          ? 0.1 + previdencia * 0.2
+          : 0) +
+      falta(p.comida[i]) * 0.15 -
+      p.traco(i, T.Preguica) * 0.25
+    );
+  },
+  iniciar: (s, i) => {
+    const f = frutaPerto(s, i, 160);
+    if (f < 0) return false;
+    irAFruta(s, i, f);
+    return true;
+  },
+  chegar: (s, i) => fazerAqui(s, i, 2.5),
+  fazer: (s, i, dt) => {
+    const p = s.pessoas;
+    p.visual[i] = Visual.Agachado;
+    p.timer[i] -= dt;
+    if (p.timer[i] > 0) return;
+    p.timer[i] = 2.5;
+    const g = colherFruta(s, p.alvoRecurso[i]);
+    p.carregando[i] += g;
+    if (g === 0 || p.carregando[i] >= 80) terminar(s, i);
+  },
+  pensar: (_s, _i, indo) => (indo ? 'Vou juntar frutas para os dias difíceis.' : 'Mais uma... e mais uma...'),
+};
+
+export const cacar: DefAcao = {
+  nome: ['Caçando', 'Caçando'],
+  idadeMin: 13,
+  imitavel: true,
+  pontuar: (s, i, c) => {
+    const p = s.pessoas;
+    if (s.ehNoite || p.carregando[i] > 80) return IMPOSSIVEL;
+    const arma = p.ferramenta[i] === 2 ? 1.4 : p.ferramenta[i] === 1 ? 1 : 0.55;
+    const grupoCacando = c.acoes[Acao.Cacar] * 0.15 * (0.5 + p.traco(i, T.Conformismo));
+    return (
+      (falta(p.comida[i]) * 0.55 + 0.12 + falta(p.status[i]) * 0.15 + (s.estacao === 'Inverno' ? 0.2 : 0)) *
+        (0.5 + p.traco(i, T.Coragem)) *
+        arma +
+      grupoCacando -
+      p.traco(i, T.Preguica) * 0.2
+    );
+  },
+  iniciar: (s, i, c) => {
+    const p = s.pessoas;
+    // Com companhia, vale a pena tentar um mamute.
+    const companheiros = c.acoes[Acao.Cacar];
+    const a = s.animais.maisProximo(
+      p.x[i],
+      p.z[i],
+      350,
+      (k) => s.animais.tipo[k] !== TipoAnimal.Mamute || companheiros >= 3,
+    );
+    if (a < 0) return false;
+    p.timer[i] = 60; // tempo máximo de perseguição
+    irAoAnimal(s, i, a, 3);
+    return true;
+  },
+  chegar: (s, i) => {
+    s.pessoas.fase[i] = Fase.Fazendo;
+    s.pessoas.timer[i] = 2;
+  },
+  fazer: (s, i, dt) => {
+    const p = s.pessoas;
+    const a = p.alvoRecurso[i];
+    p.visual[i] = Visual.Lutando;
+    if (a < 0 || !s.animais.vivo[a]) return terminar(s, i);
+    // Se o animal fugiu para longe, volta a perseguir.
+    if (Math.hypot(s.animais.x[a] - p.x[i], s.animais.z[a] - p.z[i]) > 6) {
+      p.fase[i] = Fase.Indo;
+      p.modo[i] = Modo.Animal;
+      p.timer[i] = 20; // persegue mais um pouco
+      return;
+    }
+    p.timer[i] -= dt;
+    if (p.timer[i] > 0) return;
+    p.timer[i] = 2;
+    const def = ANIMAIS[s.animais.tipo[a]];
+    // Companheiros caçando o mesmo animal ajudam.
+    const ajudantes: number[] = [];
+    const n = s.gradePessoas.consultar(p.x[i], p.z[i], 10, s.bufTemp);
+    for (let k = 0; k < n; k++) {
+      const j = s.bufTemp[k];
+      if (j !== i && p.acao[j] === Acao.Cacar && p.alvoRecurso[j] === a) ajudantes.push(j);
+    }
+    const arma = p.ferramenta[i] === 2 ? 0.55 : p.ferramenta[i] === 1 ? 0.3 : 0.12;
+    const chance = (1 - def.dificuldade) * (0.25 + arma) * (1 + ajudantes.length * 0.6);
+    if (s.rng.chance(def.perigo * 0.35 * (1.1 - p.traco(i, T.Coragem) * 0.3))) {
+      p.saude[i] -= s.rng.entre(8, 25);
+      p.medo[i] = Math.min(1, p.medo[i] + 0.3);
+      if (p.saude[i] <= 0) return s.morrer(i, `ferido por um ${def.nome}`);
+    }
+    if (s.rng.chance(chance)) {
+      s.animais.matar(a);
+      const todos = [i, ...ajudantes];
+      const parte = def.carne / todos.length;
+      for (const j of todos) {
+        p.carregando[j] = Math.min(160, p.carregando[j] + parte);
+        p.status[j] = Math.min(100, p.status[j] + (s.animais.tipo[a] === TipoAnimal.Mamute ? 25 : 8));
+        for (const k of todos) if (k !== j) p.ajustarRelacao(j, p.uid[k], 0.05, 0.05, 0.03);
+        terminar(s, j);
+      }
+      // Ferramentas às vezes quebram.
+      if (p.ferramenta[i] > 0 && s.rng.chance(0.15)) p.ferramenta[i] = 0;
+      if (s.animais.tipo[a] === TipoAnimal.Mamute)
+        s.evento(
+          'outro',
+          `${p.nomes[i]} e companheiros abateram um mamute!`,
+          todos.map((j) => p.uid[j]),
+        );
+      return;
+    }
+  },
+  pensar: (s, i, indo) => {
+    const a = s.pessoas.alvoRecurso[i];
+    const nome = a >= 0 ? (ANIMAIS[s.animais.tipo[a]]?.nome ?? 'bicho') : 'bicho';
+    return indo ? `Vou caçar aquele ${nome}.` : 'Agora! Não deixa escapar!';
+  },
+};
+
+export const pescar: DefAcao = {
+  nome: ['Indo pescar', 'Pescando'],
+  idadeMin: 8,
+  imitavel: true,
+  pontuar: (s, i) => {
+    const p = s.pessoas;
+    if (s.ehNoite || p.carregando[i] > 60) return IMPOSSIVEL;
+    return falta(p.comida[i]) * 0.45 * (p.sabe(i, K.Pesca) ? 1.2 : 0.3) + (p.sabe(i, K.Pesca) ? 0.08 : 0);
+  },
+  iniciar: (s, i) => {
+    if (s.campoAgua.distanciaEm(s.pessoas.x[i], s.pessoas.z[i]) > 400) return false;
+    irParaAgua(s, i);
+    s.pessoas.alvoRecurso[i] = 3; // tentativas
+    return true;
+  },
+  chegar: (s, i) => fazerAqui(s, i, 12),
+  fazer: (s, i, dt) => {
+    const p = s.pessoas;
+    p.visual[i] = Visual.Agachado;
+    p.timer[i] -= dt;
+    if (p.timer[i] > 0) return;
+    if (s.rng.chance(p.sabe(i, K.Pesca) ? 0.55 : 0.15)) {
+      p.carregando[i] += 25;
+      return terminar(s, i);
+    }
+    p.alvoRecurso[i]--;
+    if (p.alvoRecurso[i] <= 0) terminar(s, i);
+    else p.timer[i] = 12;
+  },
+  pensar: (_s, _i, indo) => (indo ? 'Vou tentar pegar uns peixes.' : 'Paciência... o peixe vem.'),
+};
+
+export const fazerFogo: DefAcao = {
+  nome: ['Indo acender o fogo', 'Cuidando do fogo'],
+  idadeMin: 10,
+  pontuar: (s, i) => {
+    const p = s.pessoas;
+    if (!p.sabe(i, K.Fogo)) return IMPOSSIVEL;
+    const g = s.grupos[p.bando[i]];
+    if (Math.hypot(g.x - p.x[i], g.z - p.z[i]) > 250) return IMPOSSIVEL;
+    const f = s.fogueiraDoGrupo(p.bando[i]);
+    if (f >= 0 && s.construcoes.valor[f] > 200) return IMPOSSIVEL;
+    const anoitecendo = s.hora > 17 || s.hora < 6;
+    return (
+      (anoitecendo ? 0.55 : 0.12) +
+      falta(p.calor[i]) * 0.7 +
+      p.crenca(i, C.FogoSagrado) * 0.3 +
+      p.traco(i, T.Conscienciosidade) * 0.2 +
+      (s.estacao === 'Inverno' ? 0.2 : 0)
+    );
+  },
+  iniciar: (s, i) => {
+    const p = s.pessoas;
+    const g = s.grupos[p.bando[i]];
+    const f = s.fogueiraDoGrupo(p.bando[i], true);
+    const x = f >= 0 ? s.construcoes.x[f] : g.x;
+    const z = f >= 0 ? s.construcoes.z[f] : g.z;
+    irPara(s, i, x + 1.5, z + 1.5, 2);
+    return true;
+  },
+  chegar: (s, i) => fazerAqui(s, i, 10),
+  fazer: (s, i, dt) => {
+    const p = s.pessoas;
+    p.visual[i] = Visual.Agachado;
+    p.timer[i] -= dt;
+    if (p.timer[i] > 0) return;
+    const g = s.grupos[p.bando[i]];
+    let f = s.fogueiraDoGrupo(p.bando[i], true);
+    if (f < 0) f = s.construcoes.criar(TipoConstrucao.Fogueira, g.x, g.z, p.bando[i], 0);
+    if (f >= 0) {
+      const apagada = s.construcoes.valor[f] <= 0;
+      s.construcoes.valor[f] = Math.min(900, s.construcoes.valor[f] + 320);
+      if (apagada) s.construcoes.versao++;
+    }
+    p.status[i] = Math.min(100, p.status[i] + 3);
+    terminar(s, i);
+  },
+  pensar: (s, i, indo) =>
+    indo
+      ? 'A noite vem aí. Precisamos de fogo.'
+      : s.pessoas.crenca(i, C.FogoSagrado) > 0.4
+        ? 'O fogo sagrado não pode apagar.'
+        : 'Mais lenha no fogo.',
+};
+
+export const fazerFerramenta: DefAcao = {
+  nome: ['Indo buscar pedras', 'Lascando pedra'],
+  idadeMin: 10,
+  pontuar: (s, i) => {
+    const p = s.pessoas;
+    if (!p.sabe(i, K.Ferramenta) || s.ehNoite) return IMPOSSIVEL;
+    const meta = p.sabe(i, K.Lanca) ? 2 : 1;
+    if (p.ferramenta[i] >= meta) return IMPOSSIVEL;
+    return 0.3 + p.traco(i, T.Conscienciosidade) * 0.2 + p.traco(i, T.Coragem) * 0.1;
+  },
+  iniciar: (s, i) => {
+    const p = s.pessoas;
+    const k = s.gradePedras.maisProximo(p.x[i], p.z[i], 350);
+    if (k < 0) {
+      fazerAqui(s, i, 20); // usa pedras do chão mesmo
+      return true;
+    }
+    irPara(s, i, s.cenario.pedras[k * 4] + 1.5, s.cenario.pedras[k * 4 + 1] + 1.5, 2.5);
+    return true;
+  },
+  chegar: (s, i) => fazerAqui(s, i, 15),
+  fazer: (s, i, dt) => {
+    const p = s.pessoas;
+    p.visual[i] = Visual.Agachado;
+    p.timer[i] -= dt;
+    if (p.timer[i] > 0) return;
+    p.ferramenta[i] = p.sabe(i, K.Lanca) ? 2 : 1;
+    terminar(s, i);
+  },
+  pensar: (s, i, indo) =>
+    indo
+      ? 'Preciso de uma pedra boa para lascar.'
+      : s.pessoas.sabe(i, K.Lanca)
+        ? 'Uma ponta afiada para a lança...'
+        : 'Bate, bate... quase afiada.',
+};
+
+export const construir: DefAcao = {
+  nome: ['Indo construir', 'Construindo'],
+  idadeMin: 12,
+  imitavel: true,
+  pontuar: (s, i) => {
+    const p = s.pessoas;
+    if (!p.sabe(i, K.Abrigo) || s.ehNoite) return IMPOSSIVEL;
+    const g = s.grupos[p.bando[i]];
+    if (Math.hypot(g.x - p.x[i], g.z - p.z[i]) > 300) return IMPOSSIVEL;
+    const obra = s.obraNecessaria(p.bando[i], i);
+    if (obra < 0) return IMPOSSIVEL;
+    return (
+      0.25 +
+      p.traco(i, T.Conscienciosidade) * 0.35 +
+      falta(p.calor[i]) * 0.3 +
+      (s.estacao === 'Outono' ? 0.2 : 0) -
+      p.traco(i, T.Preguica) * 0.3
+    );
+  },
+  iniciar: (s, i) => {
+    const p = s.pessoas;
+    const g = s.grupos[p.bando[i]];
+    const obra = s.obraNecessaria(p.bando[i], i);
+    if (obra < 0) return false;
+    p.alvoRecurso[i] = obra;
+    const raio = obra === TipoConstrucao.Cerca ? 0 : s.rng.entre(7, 14);
+    const a = s.rng.entre(0, Math.PI * 2);
+    irPara(s, i, g.x + Math.sin(a) * raio, g.z + Math.cos(a) * raio, 1.5);
+    return true;
+  },
+  chegar: (s, i) => fazerAqui(s, i, 25),
+  fazer: (s, i, dt) => {
+    const p = s.pessoas;
+    p.visual[i] = Visual.Agachado;
+    p.timer[i] -= dt;
+    if (p.timer[i] > 0) return;
+    const tipo = p.alvoRecurso[i] as TipoConstrucao;
+    const g = s.grupos[p.bando[i]];
+    if (s.obraNecessaria(p.bando[i], i) === tipo) {
+      const x = tipo === TipoConstrucao.Cerca ? g.x : p.x[i];
+      const z = tipo === TipoConstrucao.Cerca ? g.z : p.z[i];
+      s.construcoes.criar(tipo, x, z, p.bando[i], 0, s.rng.entre(0, Math.PI * 2), p.uid[i]);
+      p.status[i] = Math.min(100, p.status[i] + 6);
+      p.registrar(
+        i,
+        `${s.dataCurta()}: construiu ${tipo === TipoConstrucao.Cabana ? 'uma cabana' : tipo === TipoConstrucao.Cerca ? 'uma cerca' : 'um abrigo'}.`,
+      );
+    }
+    terminar(s, i);
+  },
+  pensar: (s, i, indo) => {
+    const t = s.pessoas.alvoRecurso[i];
+    const o =
+      t === TipoConstrucao.Cabana
+        ? 'uma cabana'
+        : t === TipoConstrucao.Cerca
+          ? 'uma cerca: isso aqui é nosso'
+          : 'um abrigo';
+    return indo ? `Vamos precisar de ${o}.` : `Erguendo ${o}...`;
+  },
+};
+
+export const guardarComida: DefAcao = {
+  nome: ['Levando comida para a pilha', 'Guardando comida'],
+  idadeMin: 6,
+  imitavel: true,
+  pontuar: (s, i) => {
+    const p = s.pessoas;
+    if (p.carregando[i] < 30 || p.comida[i] < 40) return IMPOSSIVEL;
+    const g = s.grupos[p.bando[i]];
+    if (Math.hypot(g.x - p.x[i], g.z - p.z[i]) > 350) return IMPOSSIVEL;
+    return (
+      0.25 +
+      p.traco(i, T.Conscienciosidade) * 0.35 +
+      p.crenca(i, C.TriboPrimeiro) * 0.3 +
+      p.crenca(i, C.DividirComida) * 0.2 -
+      p.traco(i, T.Egoismo) * 0.45 -
+      p.traco(i, T.Ganancia) * 0.3
+    );
+  },
+  iniciar: (s, i) => {
+    const p = s.pessoas;
+    const pilha = s.pilhaDoGrupo(p.bando[i], true);
+    if (pilha < 0) return false;
+    irPara(s, i, s.construcoes.x[pilha] + 1, s.construcoes.z[pilha] + 1, 2);
+    return true;
+  },
+  chegar: (s, i) => fazerAqui(s, i, 3),
+  fazer: (s, i, dt) => {
+    const p = s.pessoas;
+    p.visual[i] = Visual.Agachado;
+    p.timer[i] -= dt;
+    if (p.timer[i] > 0) return;
+    const pilha = s.pilhaDoGrupo(p.bando[i], true);
+    if (pilha >= 0) {
+      const v = Math.max(0, p.carregando[i] - 10);
+      s.construcoes.valor[pilha] += v;
+      p.carregando[i] -= v;
+      p.status[i] = Math.min(100, p.status[i] + 2);
+    }
+    terminar(s, i);
+  },
+  pensar: (_s, _i, indo) => (indo ? 'Vou guardar isso para o grupo.' : 'Pronto, a pilha está crescendo.'),
+};
+
+export const aquecer: DefAcao = {
+  nome: ['Indo se aquecer no fogo', 'Se aquecendo no fogo'],
+  idadeMin: 0,
+  imitavel: true,
+  pontuar: (s, i) => {
+    const p = s.pessoas;
+    if (p.calor[i] > 60) return IMPOSSIVEL;
+    const f = s.fogoAcesoPerto(p.x[i], p.z[i], 180);
+    if (f < 0) return IMPOSSIVEL;
+    return Math.pow(falta(p.calor[i]), 1.5) * 1.6 + p.crenca(i, C.FogoSagrado) * 0.1;
+  },
+  iniciar: (s, i) => {
+    const p = s.pessoas;
+    const f = s.fogoAcesoPerto(p.x[i], p.z[i], 180);
+    if (f < 0) return false;
+    const a = s.rng.entre(0, Math.PI * 2);
+    irPara(s, i, s.construcoes.x[f] + Math.sin(a) * 2.5, s.construcoes.z[f] + Math.cos(a) * 2.5, 1);
+    return true;
+  },
+  chegar: (s, i) => fazerAqui(s, i, 0),
+  fazer: (s, i) => {
+    const p = s.pessoas;
+    p.visual[i] = Visual.Agachado;
+    if (p.calor[i] >= 90 || s.fogoAcesoPerto(p.x[i], p.z[i], 6) < 0) terminar(s, i);
+  },
+  pensar: (_s, _i, indo) => (indo ? 'Que frio! Vou para perto do fogo.' : 'Ah, o calor do fogo...'),
+};

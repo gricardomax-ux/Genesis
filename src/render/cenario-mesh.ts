@@ -4,7 +4,7 @@ import type { DadosCenario, DadosTerreno } from '../shared/tipos';
 import { alturaEm } from '../shared/terreno-util';
 
 /** Pinta uma geometria inteira de uma cor (atributo "color"), para juntar peças num só desenho. */
-function pintar(geo: THREE.BufferGeometry, cor: string): THREE.BufferGeometry {
+export function pintar(geo: THREE.BufferGeometry, cor: string): THREE.BufferGeometry {
   const g = geo.index ? geo.toNonIndexed() : geo;
   const c = new THREE.Color(cor);
   const n = g.getAttribute('position').count;
@@ -133,6 +133,37 @@ export class CenarioMesh {
         p.set(x, alturaEm(t, x, z) + e * 0.2, z);
         q.setFromAxisAngle(eixoY, c.pedras[i * 4 + 3]);
         s.set(e, e, e);
+        inst.setMatrixAt(i, m.compose(p, q, s));
+      }
+      inst.computeBoundingSphere();
+      this.grupo.add(inst);
+    }
+
+    // Cavernas: um morro de pedra com a boca escura virada para a entrada.
+    const nCav = c.cavernas.length / 3;
+    if (nCav > 0) {
+      const rocha = new THREE.DodecahedronGeometry(1, 0);
+      rocha.scale(7, 5, 6);
+      rocha.translate(0, 1.5, -4.5);
+      const boca = new THREE.CircleGeometry(2.6, 10, 0, Math.PI);
+      boca.translate(0, 0, 1.7);
+      const geo = mergeGeometries([pintar(rocha, '#7d776f'), pintar(boca, '#0d0b0a')])!;
+      const matCav = new THREE.MeshLambertMaterial({
+        vertexColors: true,
+        flatShading: true,
+        side: THREE.DoubleSide,
+      });
+      const inst = new THREE.InstancedMesh(geo, matCav, nCav);
+      for (let i = 0; i < nCav; i++) {
+        const x = c.cavernas[i * 3];
+        const z = c.cavernas[i * 3 + 1];
+        // A boca fica um pouco atrás do ponto de entrada (onde as pessoas param).
+        const rot = c.cavernas[i * 3 + 2];
+        const bx = x - Math.sin(rot) * 3;
+        const bz = z - Math.cos(rot) * 3;
+        p.set(bx, alturaEm(t, bx, bz) - 0.6, bz);
+        q.setFromAxisAngle(eixoY, rot);
+        s.set(1, 1, 1);
         inst.setMatrixAt(i, m.compose(p, q, s));
       }
       inst.computeBoundingSphere();

@@ -15,9 +15,12 @@ import { criarMeshTerreno } from './render/terreno-mesh';
 import { CenarioMesh } from './render/cenario-mesh';
 import { CameraControle } from './render/camera-controle';
 import { PessoasMesh } from './render/pessoas-mesh';
+import { AnimaisMesh } from './render/animais-mesh';
+import { ConstrucoesMesh } from './render/construcoes-mesh';
 import { Ceu } from './render/ceu';
 import { Hud, sementeAleatoria } from './ui/hud';
 import { PainelPessoa } from './ui/painel-pessoa';
+import { FeedEventos } from './ui/eventos';
 import { iniciarPwa } from './pwa';
 
 const canvas = document.getElementById('tela') as HTMLCanvasElement;
@@ -31,10 +34,15 @@ let grupoMundo: THREE.Group | null = null;
 let cenario: CenarioMesh | null = null;
 let mostrarFps = false;
 let tempoMundo = 0;
+let ultimasConstrucoes: Float32Array = new Float32Array(0);
 
 const altura = (x: number, z: number) => (terreno ? alturaEm(terreno, x, z) : 0);
 const pessoas = new PessoasMesh(MAX_PESSOAS, altura);
 cena.cena.add(pessoas.grupo);
+const animais = new AnimaisMesh(altura);
+cena.cena.add(animais.grupo);
+const construcoes = new ConstrucoesMesh(altura);
+cena.cena.add(construcoes.grupo);
 
 // Anel dourado sob a pessoa selecionada (a "luz divina" do Modo Deus).
 const anel = new THREE.Mesh(
@@ -58,8 +66,10 @@ const painel = new PainelPessoa({
     camera.seguir = ligado ? () => pessoas.posicaoDe(selecionado) : null;
   },
   fechar: () => desselecionar(),
+  selecionar: (uid) => selecionarUid(uid, false),
 });
-document.getElementById('ui')!.append(painel.el);
+const feed = new FeedEventos((uid) => selecionarUid(uid, true));
+document.getElementById('ui')!.append(feed.el, painel.el);
 
 const camera = new CameraControle(cena.camera, canvas, {
   limite: 800,
@@ -88,6 +98,21 @@ function tocar(x: number, y: number): void {
   enviar({ tipo: 'detalhes', uid: uidSelecionado });
 }
 
+/** Seleciona uma pessoa pelo uid (ex.: tocando numa relação ou num acontecimento). */
+function selecionarUid(uid: number, irAte: boolean): void {
+  const i = Array.prototype.indexOf.call(pessoas.uids, uid) as number;
+  if (i < 0) {
+    hud.mostrarAviso('Essa pessoa já morreu.');
+    return;
+  }
+  selecionado = i;
+  uidSelecionado = uid;
+  painel.abrir(uid);
+  enviar({ tipo: 'detalhes', uid });
+  const p = pessoas.posicaoDe(i);
+  if (p && irAte) camera.posicionar(p.x, p.z, 40);
+}
+
 function desselecionar(): void {
   selecionado = -1;
   uidSelecionado = 0;
@@ -103,6 +128,7 @@ setInterval(() => {
 
 function criarMundo(config: ConfigMundo): void {
   desselecionar();
+  feed.limpar();
   hud.mostrarCarregando(true);
   // Dá tempo da tela de carregamento aparecer antes do trabalho pesado.
   setTimeout(() => enviar({ tipo: 'criarMundo', config }), 50);
@@ -145,6 +171,12 @@ worker.onmessage = (ev: MessageEvent<MsgDaSim>) => {
       hud.atualizarTempo(msg.tempo);
       hud.atualizarPopulacao(msg.populacao);
       if (msg.frutos && cenario) cenario.atualizarFrutos(msg.frutos);
+      animais.atualizar(msg.animais);
+      if (msg.construcoes) {
+        construcoes.receber(msg.construcoes);
+        ultimasConstrucoes = msg.construcoes;
+      }
+      if (msg.eventos) feed.adicionar(msg.eventos);
       break;
     case 'aparencias':
       pessoas.receberAparencias(msg.dados, msg.uids);
@@ -188,6 +220,7 @@ function quadro(agora: number): void {
   const data = dataDoTempo(tempoMundo);
   ceu.atualizar(data.fracaoDia, data.fracaoAno);
   pessoas.atualizar(cena.camera, agora, agora / 1000);
+  construcoes.atualizar(agora / 1000, 1 - ceu.luzDia);
   const pos = pessoas.posicaoDe(selecionado);
   anel.visible = !!pos && uidSelecionado !== 0;
   if (pos) {
@@ -226,6 +259,18 @@ if (new URLSearchParams(location.search).has('debug')) {
         return true;
       },
       velocidade: (v: number) => enviar({ tipo: 'velocidade', valor: v }),
+      /** Aproxima a câmera da n-ésima construção do tipo dado. */
+      verConstrucao(tipo: number, n = 0, dist = 30) {
+        let k = 0;
+        for (let o = 0; o < ultimasConstrucoes.length; o += 6) {
+          if (ultimasConstrucoes[o] !== tipo) continue;
+          if (k++ === n) {
+            camera.posicionar(ultimasConstrucoes[o + 1], ultimasConstrucoes[o + 2], dist);
+            return true;
+          }
+        }
+        return false;
+      },
       tempo: () => tempoMundo,
     },
   });

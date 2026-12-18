@@ -289,5 +289,56 @@ export function gerarCenario(t: DadosTerreno, config: ConfigMundo): DadosCenario
     arvores: new Float32Array(arvores),
     pedras: new Float32Array(pedras),
     arbustos: new Float32Array(arbustos),
+    cavernas: gerarCavernas(t, config),
   };
+}
+
+/**
+ * Cavernas: entradas na base de encostas íngremes de morros e rochas.
+ * A entrada fica no pé da encosta, olhando morro abaixo.
+ */
+function gerarCavernas(t: DadosTerreno, config: ConfigMundo): Float32Array {
+  const rng = new Rng(config.semente + ':cavernas');
+  const out: number[] = [];
+  const celula = t.tamanho / (t.n - 1);
+  const alvo = 4 + rng.inteiro(0, 4);
+  for (let tent = 0; tent < 4000 && out.length < alvo * 3; tent++) {
+    const i = rng.inteiro(3, t.n - 4);
+    const j = rng.inteiro(3, t.n - 4);
+    const k = j * t.n + i;
+    const b = t.biomas[k] as Bioma;
+    if (b !== Bioma.Morro && b !== Bioma.Rocha) continue;
+    // Gradiente: direção morro abaixo.
+    const gx = t.alturas[k + 1] - t.alturas[k - 1];
+    const gz = t.alturas[k + t.n] - t.alturas[k - t.n];
+    const inclinacao = Math.hypot(gx, gz) / (2 * celula);
+    if (inclinacao < 0.35) continue;
+    // Anda morro abaixo até um terreno mais plano (pé da encosta).
+    let x = i * celula - t.tamanho / 2;
+    let z = j * celula - t.tamanho / 2;
+    const dx = -gx / Math.hypot(gx, gz);
+    const dz = -gz / Math.hypot(gx, gz);
+    let ok = false;
+    for (let passo = 0; passo < 12; passo++) {
+      x += dx * celula * 0.7;
+      z += dz * celula * 0.7;
+      const [ci, cj] = [Math.round((x + t.tamanho / 2) / celula), Math.round((z + t.tamanho / 2) / celula)];
+      if (ci < 2 || cj < 2 || ci > t.n - 3 || cj > t.n - 3) break;
+      const kk = cj * t.n + ci;
+      if (t.aguaDoce[kk] || t.alturas[kk] < 1) break;
+      const ix = t.alturas[kk + 1] - t.alturas[kk - 1];
+      const iz = t.alturas[kk + t.n] - t.alturas[kk - t.n];
+      if (Math.hypot(ix, iz) / (2 * celula) < 0.22) {
+        ok = true;
+        break;
+      }
+    }
+    if (!ok) continue;
+    // Não deixa duas cavernas muito perto.
+    let perto = false;
+    for (let c = 0; c < out.length; c += 3) if (Math.hypot(out[c] - x, out[c + 1] - z) < 150) perto = true;
+    if (perto) continue;
+    out.push(x, z, Math.atan2(dx, dz));
+  }
+  return new Float32Array(out);
 }

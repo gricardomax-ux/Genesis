@@ -29,7 +29,7 @@ describe('Simulação', () => {
   it('cria a população pedida, em bandos, em terra firme', () => {
     const s = new Simulacao(config(150));
     expect(s.pessoas.vivos).toBe(150);
-    expect(s.bandos.length).toBeGreaterThanOrEqual(3);
+    expect(s.grupos.length).toBeGreaterThanOrEqual(3);
     for (let i = 0; i < s.pessoas.usados; i++) {
       expect(s.nav.passavel(s.pessoas.x[i], s.pessoas.z[i])).toBe(true);
     }
@@ -82,6 +82,7 @@ describe('Simulação', () => {
     const d = s.detalhes(s.pessoas.uid[0])!;
     expect(d.nome.length).toBeGreaterThan(2);
     expect(d.pensamento.length).toBeGreaterThan(3);
-    expect(d.necessidades.saude).toBeGreaterThan(0);
+    expect(d.necessidades[3]).toBeGreaterThan(0);
+    expect(d.tracos.length).toBe(32);
   });
 });

@@ -1,5 +1,18 @@
 import type { ConfigMundo, DadosCenario, DadosTerreno } from './tipos';
 
+/** Uma relação mostrada no painel. */
+export interface RelacaoVista {
+  uid: number;
+  nome: string;
+  /** "Mãe", "Pai", "Parceira", "Filho"... ou vazio. */
+  papel: string;
+  afeto: number;
+  confianca: number;
+  respeito: number;
+  medo: number;
+  vivo: boolean;
+}
+
 /** Detalhes de uma pessoa, pedidos sob demanda pelo painel. */
 export interface DetalhesPessoa {
   uid: number;
@@ -8,9 +21,48 @@ export interface DetalhesPessoa {
   sexo: string;
   idade: number;
   bando: string;
+  lider: boolean;
+  liderNome: string;
   acao: string;
   pensamento: string;
-  necessidades: { comida: number; agua: number; energia: number; saude: number };
+  /** Necessidades (0 a 100) na ordem de NOMES_NECESSIDADES. */
+  necessidades: number[];
+  emocoes: { felicidade: number; medo: number; raiva: number; tristeza: number };
+  /** Traços (0 a 1) na ordem da lista de traços. */
+  tracos: number[];
+  crencas: { texto: string; forca: number }[];
+  conhecimentos: string[];
+  relacoes: RelacaoVista[];
+  memorias: { texto: string; forca: number; quando: string }[];
+  historico: string[];
+  parceiro: string;
+  filhos: number;
+  gravida: boolean;
+  carregando: number;
+  ferramenta: string;
+}
+
+/** Nomes das necessidades para a interface (mesma ordem de NECESSIDADES na simulação). */
+export const NOMES_NECESSIDADES = [
+  'Comida',
+  'Água',
+  'Energia',
+  'Saúde',
+  'Calor',
+  'Segurança',
+  'Companhia',
+  'Reprodução',
+  'Status',
+  'Sentido',
+  'Curiosidade',
+];
+
+/** Um acontecimento do diário enviado à tela. */
+export interface EventoVisto {
+  tempo: number;
+  tipo: string;
+  texto: string;
+  uids: number[];
 }
 
 /** Mensagens da interface para o worker da simulação. */
@@ -32,6 +84,14 @@ export type MsgDaSim =
       mortes: number;
       /** Nível de frutas (0 a 255) por fonte, enviado de vez em quando. */
       frutos?: Uint8Array;
+      /** [x, z, rumo, tipo] por animal vivo. */
+      animais: Float32Array;
+      /** Construções [tipo, x, z, valor, rot, grupo], enviadas de vez em quando. */
+      construcoes?: Float32Array;
+      /** Acontecimentos novos do diário. */
+      eventos?: EventoVisto[];
+      /** Quantos grupos ativos existem. */
+      grupos: number;
     }
   | { tipo: 'aparencias'; dados: Float32Array; uids: Uint32Array }
   | { tipo: 'detalhes'; detalhes: DetalhesPessoa | null; uid: number }

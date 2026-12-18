@@ -56,6 +56,9 @@ export class CampoFluxo {
         const u = nj * n + ni;
         const c = custo[u];
         if (c === Terreno.Bloqueado) continue;
+        // Diagonal não corta canto de terreno bloqueado (senão o caminho "pisa" no mar).
+        if (k >= 4 && (custo[vj * n + ni] === Terreno.Bloqueado || custo[nj * n + vi] === Terreno.Bloqueado))
+          continue;
         const nd = d + VIZ_D[k] * this.passo * CUSTO[c];
         if (nd < this.dist[u]) {
           this.dist[u] = nd;
@@ -86,6 +89,10 @@ export class CampoFluxo {
       const ni = vi + VIZ_DX[k];
       const nj = vj + VIZ_DZ[k];
       if (ni < 0 || nj < 0 || ni >= n || nj >= n) continue;
+      if (k >= 4) {
+        const custo = this.nav.custo;
+        if (custo[vj * n + ni] === Terreno.Bloqueado || custo[nj * n + vi] === Terreno.Bloqueado) continue;
+      }
       const d = this.dist[nj * n + ni];
       if (d < melhor) {
         melhor = d;

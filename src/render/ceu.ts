@@ -41,6 +41,8 @@ function amostrar(tabela: [number, string][], f: number, saida: THREE.Color): TH
  * na vegetação. Barato: só muda cores e intensidades das luzes.
  */
 export class Ceu {
+  /** Quanto é dia (0 = noite fechada, 1 = dia claro). */
+  luzDia = 1;
   private estrelas: THREE.Points;
   private corCeu = new THREE.Color();
   private corEstacao = new THREE.Color();
@@ -94,6 +96,7 @@ export class Ceu {
     const ang = (fracaoDia - 0.25) * Math.PI * 2;
     const elev = Math.sin(ang);
     const dia = Math.min(1, Math.max(0, elev * 3 + 0.15));
+    this.luzDia = dia;
     this.noite = 1 - Math.min(1, Math.max(0, elev * 4 + 0.4));
     if (elev > -0.05) {
       sol.position.set(Math.cos(ang) * 600, Math.max(0.05, elev) * 700, 260);

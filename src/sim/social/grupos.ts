@@ -1,0 +1,214 @@
+import type { Simulacao } from '../simulacao';
+import { CampoFluxo } from '../mundo/campo-fluxo';
+import { C } from '../cultura/crencas';
+import { T } from '../pessoas/tracos';
+
+/** Um grupo (bando/tribo) com acampamento, líder e alianças. */
+export interface Grupo {
+  id: number;
+  nome: string;
+  /** uid do líder (0 = sem líder). */
+  lider: number;
+  x: number;
+  z: number;
+  /** Caminho até o acampamento a partir de qualquer ponto. */
+  campo: CampoFluxo | null;
+  ativo: boolean;
+  aliados: number[];
+  fundado: number;
+  /** Cor do grupo para a camada "por grupo" (RGB 0 a 1). */
+  cor: [number, number, number];
+  /** Último tempo em que alguém saiu para fundar outro grupo (evita divisões em cascata). */
+  ultimaDivisao: number;
+}
+
+/** Paleta de cores bem distintas para os grupos. */
+const CORES: [number, number, number][] = [
+  [0.9, 0.3, 0.25],
+  [0.25, 0.55, 0.95],
+  [0.95, 0.8, 0.2],
+  [0.35, 0.8, 0.35],
+  [0.75, 0.35, 0.85],
+  [0.95, 0.55, 0.15],
+  [0.2, 0.8, 0.8],
+  [0.95, 0.45, 0.65],
+  [0.55, 0.4, 0.25],
+  [0.6, 0.85, 0.2],
+  [0.4, 0.4, 0.75],
+  [0.85, 0.85, 0.85],
+];
+
+export function criarGrupo(s: Simulacao, nome: string, x: number, z: number): number {
+  const id = s.grupos.length;
+  s.grupos.push({
+    id,
+    nome,
+    lider: 0,
+    x,
+    z,
+    campo: new CampoFluxo(s.nav, [x], [z]),
+    ativo: true,
+    aliados: [],
+    fundado: s.tempo,
+    cor: CORES[id % CORES.length],
+    ultimaDivisao: s.tempo,
+  });
+  s.membros.push([]);
+  return id;
+}
+
+/** Muda o acampamento do grupo (recalcula o caminho até ele). */
+export function mudarAcampamento(s: Simulacao, g: number, x: number, z: number): void {
+  const grupo = s.grupos[g];
+  grupo.x = x;
+  grupo.z = z;
+  grupo.campo = new CampoFluxo(s.nav, [x], [z]);
+}
+
+/** Relação entre dois grupos (-1 a 1). */
+export function relacaoGrupos(s: Simulacao, a: number, b: number): number {
+  if (a === b) return 1;
+  return s.relGrupos.get(a < b ? `${a}:${b}` : `${b}:${a}`) ?? 0;
+}
+
+export function ajustarRelacaoGrupos(s: Simulacao, a: number, b: number, delta: number): void {
+  if (a === b || a < 0 || b < 0) return;
+  const chave = a < b ? `${a}:${b}` : `${b}:${a}`;
+  s.relGrupos.set(chave, Math.max(-1, Math.min(1, (s.relGrupos.get(chave) ?? 0) + delta)));
+}
+
+export function saoAliados(s: Simulacao, a: number, b: number): boolean {
+  return s.grupos[a]?.aliados.includes(b) ?? false;
+}
+
+/** Recalcula a lista de membros de cada grupo. */
+export function recontarMembros(s: Simulacao): void {
+  for (const m of s.membros) m.length = 0;
+  const p = s.pessoas;
+  for (let i = 0; i < p.usados; i++) if (p.vivo[i]) s.membros[p.bando[i]]?.push(i);
+}
+
+/** Afeto médio de i pelos membros do seu grupo que ele conhece. */
+export function afetoPeloGrupo(s: Simulacao, i: number): number {
+  const p = s.pessoas;
+  let soma = 0;
+  let n = 0;
+  for (const j of s.membros[p.bando[i]]) {
+    if (j === i) continue;
+    const r = p.relacao(i, p.uid[j]);
+    if (r >= 0) {
+      soma += p.relAfeto[r];
+      n++;
+    }
+  }
+  return n === 0 ? 0 : soma / n;
+}
+
+/** Move a pessoa para outro grupo (e os filhos pequenos vão junto). */
+export function trocarDeGrupo(s: Simulacao, i: number, g: number): void {
+  const p = s.pessoas;
+  const antigo = p.bando[i];
+  p.bando[i] = g;
+  for (const uidFilho of p.filhos[i]) {
+    const f = p.indiceDoUid(uidFilho);
+    if (f >= 0 && p.idade[f] < 12 && p.bando[f] === antigo) p.bando[f] = g;
+  }
+  if (s.grupos[antigo]?.lider === p.uid[i]) s.grupos[antigo].lider = 0;
+  recontarMembros(s);
+}
+
+/**
+ * Eleição informal do líder (uma vez por dia): quem os membros mais respeitam,
+ * com peso para ambição e status. Se o grupo acredita que "o mais forte deve mandar",
+ * força e agressividade contam mais; se acredita em respeitar os velhos, a idade conta.
+ */
+export function elegerLideres(s: Simulacao): void {
+  const p = s.pessoas;
+  for (const g of s.grupos) {
+    if (!g.ativo) continue;
+    const membros = s.membros[g.id];
+    if (membros.length < 3) {
+      g.lider = 0;
+      continue;
+    }
+    let forte = 0;
+    let velhos = 0;
+    for (const i of membros) {
+      forte += p.crenca(i, C.ForteManda);
+      velhos += p.crenca(i, C.RespeitarVelhos);
+    }
+    forte /= membros.length;
+    velhos /= membros.length;
+    let melhor = -1;
+    let melhorPont = -Infinity;
+    for (const c of membros) {
+      if (p.idade[c] < 18) continue;
+      let respeito = 0;
+      let n = 0;
+      for (const j of membros) {
+        if (j === c) continue;
+        const r = p.relacao(j, p.uid[c]);
+        if (r >= 0) {
+          respeito += p.relRespeito[r] + p.relAfeto[r] * 0.3;
+          n++;
+        }
+      }
+      respeito = n ? respeito / n : 0;
+      let pont = respeito + p.status[c] / 200 + p.traco(c, T.Ambicao) * 0.3 + p.traco(c, T.Narcisismo) * 0.1;
+      pont += forte * (p.saude[c] / 100) * p.traco(c, T.Agressividade) * 0.5;
+      pont += velhos * Math.min(1, p.idade[c] / 50) * 0.4;
+      if (p.uid[c] === g.lider) pont += 0.1; // quem já lidera tem vantagem
+      if (pont > melhorPont) {
+        melhorPont = pont;
+        melhor = c;
+      }
+    }
+    if (melhor < 0) continue;
+    const novo = p.uid[melhor];
+    if (novo !== g.lider) {
+      g.lider = novo;
+      p.status[melhor] = Math.min(100, p.status[melhor] + 25);
+      p.registrar(melhor, `${s.dataCurta()}: virou líder do ${g.nome}.`);
+      s.diario.registrar(s.tempo, 'lider', `${p.nomes[melhor]} virou líder do ${g.nome}.`, [novo]);
+    }
+  }
+}
+
+/** Escolhe um bom lugar para um acampamento novo perto de (x, z). */
+export function escolherAcampamento(
+  s: Simulacao,
+  x: number,
+  z: number,
+  raioMin: number,
+  raioMax: number,
+  ignorarGrupo = -1,
+): [number, number] | null {
+  let melhor: [number, number] | null = null;
+  let melhorPont = -Infinity;
+  for (let t = 0; t < 30; t++) {
+    const a = s.rng.entre(0, Math.PI * 2);
+    const d = s.rng.entre(raioMin, raioMax);
+    const cx = x + Math.sin(a) * d;
+    const cz = z + Math.cos(a) * d;
+    if (!s.nav.passavel(cx, cz) || s.nav.altura(cx, cz) < 1.5) continue;
+    const agua = s.campoAgua.distanciaEm(cx, cz);
+    if (agua > 200) continue;
+    let frutas = 0;
+    for (let k = 0; k < s.recursos.quantidade; k++) {
+      const d2 = (s.recursos.x[k] - cx) ** 2 + (s.recursos.z[k] - cz) ** 2;
+      if (d2 < 140 * 140) frutas += s.recursos.frutos[k] + s.recursos.taxa[k];
+    }
+    let vizinhos = 0;
+    for (const g of s.grupos) {
+      if (!g.ativo || g.id === ignorarGrupo) continue;
+      const dg = Math.hypot(g.x - cx, g.z - cz);
+      if (dg < 120) vizinhos += (120 - dg) / 120;
+    }
+    const pont = frutas - agua * 0.1 - vizinhos * 40;
+    if (pont > melhorPont) {
+      melhorPont = pont;
+      melhor = [cx, cz];
+    }
+  }
+  return melhor;
+}
