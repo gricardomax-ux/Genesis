@@ -20,7 +20,7 @@ function variacao(i: number): number {
   return ((h >>> 0) % 1000) / 1000 - 0.5;
 }
 
-/** Cria a malha do terreno (sombreamento chapado) e a da água doce. */
+/** Cria a malha do terreno (sombreamento chapado) e a da água doce. O material do chão fica em `userData.material`. */
 export function criarMeshTerreno(t: DadosTerreno): THREE.Group {
   const grupo = new THREE.Group();
   const { n, tamanho, alturas, biomas } = t;
@@ -70,6 +70,7 @@ export function criarMeshTerreno(t: DadosTerreno): THREE.Group {
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'terreno';
   grupo.add(mesh);
+  grupo.userData.material = mat;
 
   const agua = criarMeshAguaDoce(t);
   if (agua) grupo.add(agua);

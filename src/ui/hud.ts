@@ -7,6 +7,7 @@ export const VELOCIDADES = [0, 1, 2, 5, 20, 100];
 
 export interface AcoesHud {
   mudarVelocidade: (v: number) => void;
+  pularAno: () => void;
   gerarMundo: (config: ConfigMundo) => void;
   alternarFps: (ligado: boolean) => void;
 }
@@ -32,12 +33,13 @@ export class Hud {
   private raiz: HTMLElement;
   private nome = el('div', 'nome', 'Gênesis');
   private data = el('div', 'data', '');
+  private populacao = el('span', 'populacao', '');
   private fps = el('div', 'fps', '');
   private aviso = el('div', 'aviso');
   private carregando = el(
     'div',
     'carregando',
-    '<div class="sol"></div><div class="titulo">GÊNESIS</div><div class="sub">Criando o mundo…</div>',
+    '<div class="sol"></div><div class="titulo">GÊNESIS</div><div class="sub">Criando o mundo…</div><div class="barra-progresso"><span></span></div>',
   );
   private botoesVel: HTMLButtonElement[] = [];
   private painelMenu = el('div', 'painel');
@@ -55,6 +57,7 @@ export class Hud {
   private montarTopo(): void {
     const topo = el('div', 'barra-topo');
     const info = el('div', 'info');
+    this.nome.append(this.populacao);
     info.append(this.nome, this.data);
     const tempo = el('div', 'tempo');
     for (const v of VELOCIDADES) {
@@ -67,6 +70,10 @@ export class Hud {
       this.botoesVel.push(b);
       tempo.append(b);
     }
+    const pular = el('button', '', '+1 ano') as HTMLButtonElement;
+    pular.setAttribute('aria-label', 'Pular 1 ano');
+    pular.onclick = () => this.acoes.pularAno();
+    tempo.append(pular);
     topo.append(info, tempo);
     this.raiz.append(topo);
     this.marcarVelocidade(1);
@@ -99,10 +106,12 @@ export class Hud {
       <h2>Mundo de teste</h2>
       <div class="linha"><label>Terreno</label><div class="grupo-botoes" data-tipos></div></div>
       <div class="linha"><label>Semente</label><input data-semente inputmode="text" maxlength="24" /><button data-sortear aria-label="Sortear semente">🎲</button></div>
+      <div class="linha"><label>População</label><input data-pop type="range" min="50" max="800" step="10" value="300" /><span data-pop-valor>300</span></div>
       <button class="principal" data-gerar>Gerar mundo</button>
       <h2 style="margin-top:20px">Configurações</h2>
       <div class="linha"><label>Mostrar fps</label><button data-fps>Desligado</button></div>
-      <p class="nota">Versão do marco 1: terreno, câmera e app instalável. As pessoas chegam no marco 2.<br/>
+      <p class="nota">Versão do marco 2: pessoas com fome, sede e sono, frutas que se renovam, dia e noite, estações.
+      Toque numa pessoa para ver o que ela pensa. A tela de criar universo completa chega no marco 7.<br/>
       Celular: 1 dedo move, pinça dá zoom, 2 dedos girando giram, 2 dedos para cima/baixo inclinam.<br/>
       PC: arraste com o botão esquerdo, gire com o direito, roda dá zoom, WASD, Q/E e R/F.</p>`;
     const semente = this.painelMenu.querySelector<HTMLInputElement>('[data-semente]')!;
@@ -119,6 +128,9 @@ export class Hud {
       botoesTipo.push(b);
       tipos.append(b);
     }
+    const pop = this.painelMenu.querySelector<HTMLInputElement>('[data-pop]')!;
+    const popValor = this.painelMenu.querySelector<HTMLElement>('[data-pop-valor]')!;
+    pop.oninput = () => (popValor.textContent = pop.value);
     this.painelMenu.querySelector<HTMLButtonElement>('[data-sortear]')!.onclick = () => {
       semente.value = sementeAleatoria();
     };
@@ -130,6 +142,7 @@ export class Hud {
         semente: s,
         tipoTerreno: tipo,
         abundancia: 0.5,
+        populacao: Number(pop.value),
       });
     };
     const botaoFps = this.painelMenu.querySelector<HTMLButtonElement>('[data-fps]')!;
@@ -153,7 +166,28 @@ export class Hud {
   }
 
   definirNome(nome: string): void {
-    this.nome.textContent = nome;
+    this.nome.firstChild?.remove();
+    this.nome.prepend(document.createTextNode(nome));
+  }
+
+  atualizarPopulacao(n: number): void {
+    this.populacao.textContent = `👥 ${n}`;
+  }
+
+  /** Barra de progresso do "pular 1 ano" (null esconde). */
+  mostrarProgresso(fracao: number | null): void {
+    const sub = this.carregando.querySelector<HTMLElement>('.sub')!;
+    const barra = this.carregando.querySelector<HTMLElement>('.barra-progresso span')!;
+    if (fracao === null) {
+      this.carregando.classList.remove('com-progresso');
+      this.mostrarCarregando(false);
+      sub.textContent = 'Criando o mundo…';
+      return;
+    }
+    this.mostrarCarregando(true);
+    this.carregando.classList.add('com-progresso');
+    sub.textContent = `Passando um ano… ${Math.round(fracao * 100)}%`;
+    barra.style.width = `${fracao * 100}%`;
   }
 
   atualizarTempo(segundos: number): void {

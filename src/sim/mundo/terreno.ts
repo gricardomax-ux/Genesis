@@ -115,11 +115,9 @@ function escavarLago(t: DadosTerreno, lago: { x: number; z: number; r: number; n
       const z = (j / (n - 1)) * tamanho - tamanho / 2;
       const d = Math.hypot(x - lago.x, z - lago.z);
       const k = j * n + i;
-      if (d < lago.r * 2.4) {
-        // Margem suave subindo a partir do nível do lago.
-        const margem = lago.nivel + 0.6 + 0.22 * Math.max(0, d - lago.r);
-        if (t.alturas[k] > margem) t.alturas[k] = margem;
-      }
+      // Margem suave subindo a partir do nível do lago (sem corte brusco).
+      const margem = lago.nivel + 0.6 + 0.3 * Math.max(0, d - lago.r);
+      if (t.alturas[k] > margem) t.alturas[k] = margem;
       if (d < lago.r) {
         const q = d / lago.r;
         t.alturas[k] = Math.min(t.alturas[k], lago.nivel - 4 * (1 - q * q) - 0.3);
@@ -207,8 +205,9 @@ function escavarRio(
       }
       const d = Math.sqrt(melhor);
       const largura = 7 + 9 * melhorS;
-      if (d > largura * 3) continue;
       const k = j * n + i;
+      // Margem com inclinação máxima de 0,35 a partir do rio, sem corte brusco
+      // (um corte criaria paredões que as pessoas não conseguem descer).
       const margem = melhorNivel + 0.5 + 0.35 * Math.max(0, d - largura);
       if (t.alturas[k] > margem) t.alturas[k] = margem;
       if (d < largura) {

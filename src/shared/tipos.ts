@@ -8,6 +8,8 @@ export interface ConfigMundo {
   tipoTerreno: TipoTerreno;
   /** 0 a 1: quanto recurso o mapa tem. */
   abundancia: number;
+  /** População inicial (50 a 800). */
+  populacao: number;
 }
 
 /** Biomas de cada célula do terreno. */

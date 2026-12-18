@@ -13,6 +13,9 @@ export class Cena {
   private readonly pixelRatioMax: number;
   private amostrasFps: number[] = [];
   private ultimoAjuste = 0;
+  /** Fração da altura da tela para "subir" a imagem (quando um painel cobre a parte de baixo). */
+  private deslocamento = 0;
+  private deslocamentoAlvo = 0;
 
   constructor(readonly canvas: HTMLCanvasElement) {
     const dpr = window.devicePixelRatio || 1;
@@ -47,7 +50,29 @@ export class Cena {
     const h = window.innerHeight;
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
+    this.aplicarDeslocamento();
+  }
+
+  /** Sobe a imagem uma fração da altura da tela, com transição suave (ver `animar`). */
+  definirDeslocamento(fracao: number): void {
+    this.deslocamentoAlvo = fracao;
+  }
+
+  private aplicarDeslocamento(): void {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    if (Math.abs(this.deslocamento) < 0.001) this.camera.clearViewOffset();
+    else this.camera.setViewOffset(w, h, 0, h * this.deslocamento, w, h);
     this.camera.updateProjectionMatrix();
+  }
+
+  /** Avança a transição do deslocamento. dt em segundos. */
+  animar(dt: number): void {
+    if (Math.abs(this.deslocamento - this.deslocamentoAlvo) < 0.001) return;
+    this.deslocamento += (this.deslocamentoAlvo - this.deslocamento) * (1 - Math.exp(-dt * 8));
+    if (Math.abs(this.deslocamento - this.deslocamentoAlvo) < 0.002)
+      this.deslocamento = this.deslocamentoAlvo;
+    this.aplicarDeslocamento();
   }
 
   /**

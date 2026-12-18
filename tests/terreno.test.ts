@@ -11,6 +11,7 @@ const config = (tipo: TipoTerreno, semente = 'teste'): ConfigMundo => ({
   semente,
   tipoTerreno: tipo,
   abundancia: 0.5,
+  populacao: 100,
 });
 
 function contarBiomas(biomas: Uint8Array): Record<number, number> {

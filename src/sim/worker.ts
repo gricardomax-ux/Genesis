@@ -1,61 +1,146 @@
 /// <reference lib="webworker" />
 /**
- * Worker da simulação. É a "fonte da verdade" do mundo.
- * No marco 1 ele gera o terreno e o cenário e mantém o relógio do mundo;
- * nos próximos marcos passa a simular as pessoas em ticks fixos.
+ * Worker da simulação: é a "fonte da verdade" do mundo.
+ * Roda ticks fixos (TICK_DT) na velocidade pedida e manda para a tela,
+ * no máximo ~30 vezes por segundo, só o necessário em arrays transferíveis.
  */
 import type { MsgDaSim, MsgParaSim } from '../shared/protocolo';
-import { gerarCenario, gerarTerreno } from './mundo/terreno';
+import { SEGUNDOS_POR_ANO } from '../shared/calendario';
+import { TICK_DT, TICKS_POR_SEGUNDO } from './constantes';
+import { Simulacao } from './simulacao';
 
 declare const self: DedicatedWorkerGlobalScope;
 
-/** Ticks de simulação por segundo de jogo em velocidade 1x. */
-const TICKS_POR_SEGUNDO = 10;
+/** Tempo máximo de cálculo por volta do laço (ms), para o worker continuar respondendo. */
+const ORCAMENTO_MS = 12;
+const INTERVALO_QUADRO_MS = 33;
+const INTERVALO_FRUTOS_MS = 700;
+/** No "pular 1 ano", cada tick vale 10 ticks normais. */
+const ESCALA_PULO = 10;
 
+let sim: Simulacao | null = null;
 let velocidade = 1;
-let tempo = 0; // segundos de jogo
-let intervalo: ReturnType<typeof setInterval> | null = null;
+let acumulado = 0;
+let ultimo = performance.now();
+let ultimoQuadro = 0;
+let ultimoFrutos = 0;
+let versaoAparenciaEnviada = -1;
+let ticksPulo = 0; // ticks restantes de "pular 1 ano"
+let ticksPuloTotal = 0;
 
 function enviar(msg: MsgDaSim, transferir: Transferable[] = []): void {
   self.postMessage(msg, transferir);
 }
 
-function iniciarRelogio(): void {
-  if (intervalo) clearInterval(intervalo);
-  let ultimo = performance.now();
-  intervalo = setInterval(() => {
-    const agora = performance.now();
-    tempo += ((agora - ultimo) / 1000) * velocidade;
-    ultimo = agora;
-    enviar({ tipo: 'quadro', tempo });
-  }, 1000 / TICKS_POR_SEGUNDO);
+function enviarQuadro(agora: number): void {
+  if (!sim) return;
+  if (sim.versaoAparencia !== versaoAparenciaEnviada) {
+    const { dados, uids } = sim.aparencias();
+    enviar({ tipo: 'aparencias', dados, uids }, [dados.buffer, uids.buffer]);
+    versaoAparenciaEnviada = sim.versaoAparencia;
+  }
+  const posicoes = sim.quadro();
+  const transf: Transferable[] = [posicoes.buffer];
+  let frutos: Uint8Array | undefined;
+  if (agora - ultimoFrutos > INTERVALO_FRUTOS_MS) {
+    frutos = sim.recursos.niveis();
+    transf.push(frutos.buffer);
+    ultimoFrutos = agora;
+  }
+  enviar(
+    { tipo: 'quadro', tempo: sim.tempo, posicoes, populacao: sim.pessoas.vivos, mortes: sim.mortes, frutos },
+    transf,
+  );
+  ultimoQuadro = agora;
 }
+
+/** Laço principal: roda os ticks devidos dentro do orçamento de tempo. */
+function laco(): void {
+  const agora = performance.now();
+  const decorrido = Math.min(0.25, (agora - ultimo) / 1000);
+  ultimo = agora;
+  if (!sim) return;
+  const fim = agora + ORCAMENTO_MS;
+
+  if (ticksPulo > 0) {
+    // Modo "pular 1 ano": roda o máximo possível, avisando o progresso.
+    let k = 0;
+    while (ticksPulo > 0) {
+      sim.passo(ESCALA_PULO);
+      ticksPulo--;
+      if (++k % 200 === 0 && performance.now() > fim) break;
+    }
+    enviar({ tipo: 'progresso', fracao: 1 - ticksPulo / ticksPuloTotal });
+    if (ticksPulo === 0) enviarQuadro(performance.now());
+    return;
+  }
+
+  // Acima de 20x, cada tick vale mais tempo (no máximo 200 ticks por segundo real).
+  const escala = Math.max(1, velocidade / 20);
+  const ticksPorSegundo = (velocidade * TICKS_POR_SEGUNDO) / escala;
+  acumulado += decorrido * ticksPorSegundo;
+  // Se ficou para trás demais, descarta (melhor desacelerar do que travar).
+  const maxPorVolta = Math.max(4, ticksPorSegundo * 0.25);
+  if (acumulado > maxPorVolta) acumulado = maxPorVolta;
+  let k = 0;
+  while (acumulado >= 1) {
+    sim.passo(escala);
+    acumulado--;
+    if (++k % 50 === 0 && performance.now() > fim) {
+      acumulado = 0;
+      break;
+    }
+  }
+  if (agora - ultimoQuadro >= INTERVALO_QUADRO_MS) enviarQuadro(agora);
+}
+
+setInterval(laco, 8);
 
 self.onmessage = (ev: MessageEvent<MsgParaSim>) => {
   const msg = ev.data;
   try {
-    if (msg.tipo === 'criarMundo') {
-      const terreno = gerarTerreno(msg.config);
-      const cenario = gerarCenario(terreno, msg.config);
-      // Copiamos os arrays para poder transferir sem perder a cópia do worker.
-      const t = {
-        ...terreno,
-        alturas: terreno.alturas.slice(),
-        biomas: terreno.biomas.slice(),
-        aguaDoce: terreno.aguaDoce.slice(),
-      };
-      enviar({ tipo: 'mundoPronto', config: msg.config, terreno: t, cenario }, [
-        t.alturas.buffer,
-        t.biomas.buffer,
-        t.aguaDoce.buffer,
-        cenario.arvores.buffer,
-        cenario.pedras.buffer,
-        cenario.arbustos.buffer,
-      ]);
-      tempo = 0;
-      iniciarRelogio();
-    } else if (msg.tipo === 'velocidade') {
-      velocidade = msg.valor;
+    switch (msg.tipo) {
+      case 'criarMundo': {
+        sim = new Simulacao(msg.config);
+        // Copia os arrays do terreno para transferir sem perder a cópia do worker.
+        const t = {
+          ...sim.terreno,
+          alturas: sim.terreno.alturas.slice(),
+          biomas: sim.terreno.biomas.slice(),
+          aguaDoce: sim.terreno.aguaDoce.slice(),
+        };
+        const c = sim.cenario;
+        const cenario = {
+          arvores: c.arvores.slice(),
+          pedras: c.pedras.slice(),
+          arbustos: c.arbustos.slice(),
+        };
+        enviar({ tipo: 'mundoPronto', config: msg.config, terreno: t, cenario }, [
+          t.alturas.buffer,
+          t.biomas.buffer,
+          t.aguaDoce.buffer,
+          cenario.arvores.buffer,
+          cenario.pedras.buffer,
+          cenario.arbustos.buffer,
+        ]);
+        versaoAparenciaEnviada = -1;
+        acumulado = 0;
+        ticksPulo = 0;
+        ultimoFrutos = 0;
+        enviarQuadro(performance.now());
+        break;
+      }
+      case 'velocidade':
+        velocidade = msg.valor;
+        break;
+      case 'pularAno':
+        if (sim && ticksPulo === 0) {
+          ticksPuloTotal = ticksPulo = Math.round(SEGUNDOS_POR_ANO / (TICK_DT * ESCALA_PULO));
+        }
+        break;
+      case 'detalhes':
+        if (sim) enviar({ tipo: 'detalhes', uid: msg.uid, detalhes: sim.detalhes(msg.uid) });
+        break;
     }
   } catch (e) {
     enviar({ tipo: 'erro', mensagem: e instanceof Error ? e.message : String(e) });

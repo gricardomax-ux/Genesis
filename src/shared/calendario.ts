@@ -20,6 +20,8 @@ export interface DataMundo {
   minuto: number;
   /** Fração do dia (0 = meia-noite, 0,5 = meio-dia). */
   fracaoDia: number;
+  /** Fração do ano (0 = início da primavera). */
+  fracaoAno: number;
 }
 
 export function dataDoTempo(segundos: number): DataMundo {
@@ -36,6 +38,7 @@ export function dataDoTempo(segundos: number): DataMundo {
     hora: Math.floor(minutosDia / 60),
     minuto: minutosDia % 60,
     fracaoDia,
+    fracaoAno: (total % SEGUNDOS_POR_ANO) / SEGUNDOS_POR_ANO,
   };
 }
 
