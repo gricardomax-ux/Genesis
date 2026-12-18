@@ -65,12 +65,30 @@ export interface EventoVisto {
   uids: number[];
 }
 
+/** Uma descoberta na linha do tempo da sociedade. */
+export interface DescobertaVista {
+  nome: string;
+  era: string;
+  tempo: number;
+  /** Já se sabia desde o início do mundo. */
+  inicio: boolean;
+  quem: string;
+  uid: number;
+  grupo: string;
+  /** Parte da população viva que conhece hoje (0 a 1). */
+  fracao: number;
+}
+
 /** Mensagens da interface para o worker da simulação. */
 export type MsgParaSim =
   | { tipo: 'criarMundo'; config: ConfigMundo }
   | { tipo: 'velocidade'; valor: number }
   | { tipo: 'pularAno' }
-  | { tipo: 'detalhes'; uid: number };
+  | { tipo: 'detalhes'; uid: number }
+  | { tipo: 'marcados'; uids: number[] }
+  | { tipo: 'descobertas' }
+  /** Só para testes automatizados (?debug): ensina um conhecimento a todos. */
+  | { tipo: 'debugEnsinar'; k: number };
 
 /** Mensagens do worker para a interface. */
 export type MsgDaSim =
@@ -95,5 +113,6 @@ export type MsgDaSim =
     }
   | { tipo: 'aparencias'; dados: Float32Array; uids: Uint32Array }
   | { tipo: 'detalhes'; detalhes: DetalhesPessoa | null; uid: number }
+  | { tipo: 'descobertas'; lista: DescobertaVista[]; era: string; populacao: number }
   | { tipo: 'progresso'; fracao: number }
   | { tipo: 'erro'; mensagem: string };

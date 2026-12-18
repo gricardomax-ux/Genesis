@@ -247,8 +247,10 @@ export const ensinar: DefAcao = {
     const p = s.pessoas;
     fazerAqui(s, i, 12);
     const j = alvoValido(s, i);
-    if (j >= 0 && (p.fase[j] === Fase.Livre || p.acao[j] === Acao.Descansar || p.acao[j] === Acao.Explorar))
+    if (j >= 0 && (p.fase[j] === Fase.Livre || p.acao[j] === Acao.Descansar || p.acao[j] === Acao.Explorar)) {
       envolver(s, j, Acao.Aprender, i, 12);
+      p.alvoRecurso[j] = p.alvoRecurso[i]; // o aluno presta atenção no mesmo conhecimento
+    }
   },
   fazer: (s, i, dt) => {
     const p = s.pessoas;

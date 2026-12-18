@@ -9,8 +9,10 @@ export const enum TipoConstrucao {
   Pilha = 6,
   Corpo = 7,
   Tumulo = 8,
+  Roca = 9,
+  Curral = 10,
 }
-export const N_TIPOS_CONSTRUCAO = 9;
+export const N_TIPOS_CONSTRUCAO = 11;
 
 export const NOMES_CONSTRUCAO = [
   'fogueira',
@@ -22,6 +24,8 @@ export const NOMES_CONSTRUCAO = [
   'pilha de comida',
   'corpo',
   'túmulo',
+  'roça',
+  'curral',
 ];
 
 const CAP = 1200;
@@ -42,6 +46,8 @@ export class Construcoes {
   readonly rot = new Float32Array(CAP);
   /** uid relacionado (dono do corpo, autor da pintura...). */
   readonly uid = new Uint32Array(CAP);
+  /** Valor extra: roça = último cuidado (tempo); pilha = 1 se guardada em potes de cerâmica. */
+  readonly aux = new Float32Array(CAP);
   usados = 0;
   /** Muda sempre que algo é criado ou removido (a tela só recebe a lista quando muda). */
   versao = 0;
@@ -65,6 +71,7 @@ export class Construcoes {
     this.valor[i] = valor;
     this.rot[i] = rot;
     this.uid[i] = uid;
+    this.aux[i] = 0;
     this.versao++;
     return i;
   }
@@ -121,7 +128,8 @@ export class Construcoes {
           if (this.valor[i] <= 0) this.remover(i);
           break;
         case TipoConstrucao.Pilha:
-          this.valor[i] *= 1 - (0.02 * dt) / segundosPorDia;
+          // Em potes de cerâmica a comida estraga bem mais devagar.
+          this.valor[i] *= 1 - ((this.aux[i] ? 0.006 : 0.02) * dt) / segundosPorDia;
           break;
       }
     }

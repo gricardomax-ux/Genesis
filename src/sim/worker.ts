@@ -30,6 +30,8 @@ let versaoConstrucoesEnviada = -1;
 let versaoAparenciaEnviada = -1;
 let ticksPulo = 0; // ticks restantes de "pular 1 ano"
 let ticksPuloTotal = 0;
+/** Marcados pelo jogador (guardados aqui também para valer no próximo mundo criado). */
+let marcados: number[] = [];
 
 function enviar(msg: MsgDaSim, transferir: Transferable[] = []): void {
   self.postMessage(msg, transferir);
@@ -129,6 +131,7 @@ self.onmessage = (ev: MessageEvent<MsgParaSim>) => {
     switch (msg.tipo) {
       case 'criarMundo': {
         sim = new Simulacao(msg.config);
+        for (const u of marcados) sim.marcados.add(u);
         // Copia os arrays do terreno para transferir sem perder a cópia do worker.
         const t = {
           ...sim.terreno,
@@ -171,6 +174,25 @@ self.onmessage = (ev: MessageEvent<MsgParaSim>) => {
         break;
       case 'detalhes':
         if (sim) enviar({ tipo: 'detalhes', uid: msg.uid, detalhes: sim.detalhes(msg.uid) });
+        break;
+      case 'marcados':
+        marcados = msg.uids;
+        if (sim) {
+          sim.marcados.clear();
+          for (const u of marcados) sim.marcados.add(u);
+        }
+        break;
+      case 'debugEnsinar':
+        if (sim) for (let i = 0; i < sim.pessoas.usados; i++) sim.aprenderConhecimento(i, msg.k, 'teste');
+        break;
+      case 'descobertas':
+        if (sim)
+          enviar({
+            tipo: 'descobertas',
+            lista: sim.descobertas(),
+            era: sim.era(),
+            populacao: sim.pessoas.vivos,
+          });
         break;
     }
   } catch (e) {

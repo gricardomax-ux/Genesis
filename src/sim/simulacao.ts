@@ -1,7 +1,7 @@
 import { Rng } from '../shared/rng';
 import { dataDoTempo, SEGUNDOS_POR_ANO, SEGUNDOS_POR_DIA } from '../shared/calendario';
 import type { ConfigMundo, DadosCenario, DadosTerreno } from '../shared/tipos';
-import type { DetalhesPessoa, EventoVisto, RelacaoVista } from '../shared/protocolo';
+import type { DescobertaVista, DetalhesPessoa, EventoVisto, RelacaoVista } from '../shared/protocolo';
 import { CAMPOS_APARENCIA, CAMPOS_QUADRO, TICK_DT, TICKS_ENTRE_DECISOES } from './constantes';
 import { GradeEstatica } from './espacial';
 import { GradeDinamica } from './espacial-dinamico';
@@ -38,6 +38,8 @@ import {
 import { Contexto } from './ia/contexto';
 import { ACOES } from './ia/acoes';
 import { Modo, alvoValido, fazerAqui, terminar } from './ia/util';
+import { eraAtual, observarVizinhos, podeAprender, tentarDescobertas } from './cultura/descobertas';
+import { influenciaDiaria } from './cultura/influencia';
 import { passo, passoFluxo, ResultadoPasso } from './ia/movimento';
 
 /** Taxas das necessidades, em pontos por dia de jogo. */
@@ -138,6 +140,19 @@ export class Simulacao {
   private readonly pontos = new Float64Array(N_ACOES);
   private readonly nomesMortos = new Map<number, string>();
   private readonly descobertos = new Set<number>();
+  /** Linha do tempo das descobertas (primeira vez de cada conhecimento no mundo). */
+  readonly linhaDoTempo: {
+    k: number;
+    tempo: number;
+    uid: number;
+    nome: string;
+    grupo: string;
+    inicio: boolean;
+  }[] = [];
+  /** Quantas pessoas a terra sustenta com o que a sociedade sabe hoje (recalculado todo dia). */
+  capacidadeTerra = 1;
+  /** Pessoas marcadas pelo jogador (uids): só elas geram notificações. */
+  readonly marcados = new Set<number>();
   /** Fogueiras acesas (índices), recalculado a cada segundo de jogo. */
   private readonly fogos: number[] = [];
 
@@ -169,6 +184,7 @@ export class Simulacao {
     );
     this.cavernas = this.ajustarCavernas(this.cenario.cavernas);
     this.criarPopulacaoInicial(config.populacao);
+    this.capacidadeTerra = Math.max(50, config.populacao) * 1.15;
     this.atualizarRelogio();
     this.gradePessoas.reconstruir(this.pessoas.usados, this.pessoas.vivo, this.pessoas.x, this.pessoas.z);
   }
@@ -342,7 +358,11 @@ export class Simulacao {
     for (let i = 0; i < p.usados; i++)
       if (p.vivo[i]) p.registrar(i, `Ano 1: faz parte do ${this.grupos[p.bando[i]].nome}.`);
     for (let k = 0; k < N_CONHECIMENTOS; k++)
-      for (let i = 0; i < p.usados; i++) if (p.sabe(i, k)) this.descobertos.add(k);
+      for (let i = 0; i < p.usados; i++)
+        if (p.sabe(i, k) && !this.descobertos.has(k)) {
+          this.descobertos.add(k);
+          this.linhaDoTempo.push({ k, tempo: 0, uid: 0, nome: '', grupo: '', inicio: true });
+        }
   }
 
   /** Liga mãe, pai e filho (uids, listas de filhos e afeto). */
@@ -389,6 +409,11 @@ export class Simulacao {
 
   evento(tipo: TipoEvento, texto: string, uids: number[] = []): void {
     this.diario.registrar(this.tempo, tipo, texto, uids);
+  }
+
+  /** Evento pequeno da vida de alguém: só vai para o diário se a pessoa estiver marcada. */
+  eventoPessoal(i: number, tipo: TipoEvento, texto: string): void {
+    if (this.marcados.has(this.pessoas.uid[i])) this.evento(tipo, texto, [this.pessoas.uid[i]]);
   }
 
   nomeDoMorto(uid: number): string {
@@ -621,6 +646,7 @@ export class Simulacao {
     const p = this.pessoas;
     const c = this.contexto;
     c.calcular(this, i);
+    observarVizinhos(this, i);
     const pts = this.pontos;
     const idade = p.idade[i];
     const conformismo = p.traco(i, T.Conformismo);
@@ -637,7 +663,7 @@ export class Simulacao {
         pts[a] = -Infinity;
         continue;
       }
-      u += p.pesoAcao[o + a];
+      u += p.pesoAcao[o + a] + p.habito[o + a];
       if (def.imitavel && c.acoes[a] > 0) u += Math.min(4, c.acoes[a]) * 0.04 * (0.3 + conformismo);
       pts[a] = u;
       if (u > max) max = u;
@@ -659,7 +685,16 @@ export class Simulacao {
         }
       }
       if (escolhida < 0) break;
-      if (this.comecar(i, escolhida)) return;
+      if (this.comecar(i, escolhida)) {
+        // Hábitos: copiar o que muitos fazem vira costume; os "do contra" criam aversão.
+        const viz = c.acoes[escolhida];
+        if (ACOES[escolhida].imitavel && viz >= 2) {
+          const h = o + escolhida;
+          if (conformismo < 0.25 && viz >= 3) p.habito[h] = Math.max(-0.3, p.habito[h] - 0.05);
+          else p.habito[h] = Math.min(0.3, p.habito[h] + 0.01 * (0.3 + conformismo));
+        }
+        return;
+      }
       pts[escolhida] = -Infinity;
       max = -Infinity;
       for (let a = 0; a < N_ACOES; a++) if (pts[a] > max) max = pts[a];
@@ -811,16 +846,103 @@ export class Simulacao {
   }
 
   /** i aprende um conhecimento (registra no histórico e no diário se for inédito no mundo). */
-  aprenderConhecimento(i: number, k: number, motivo: string): void {
+  aprenderConhecimento(i: number, k: number, motivo: string, porAcaso = false): boolean {
     const p = this.pessoas;
-    if (p.sabe(i, k)) return;
+    if (p.sabe(i, k) || !podeAprender(this, i, k)) return false;
     p.aprender(i, k);
     const nome = CONHECIMENTOS[k]?.nome ?? '?';
     p.registrar(i, `${this.dataCurta()}: ${motivo} (${nome.toLowerCase()}).`);
     if (!this.descobertos.has(k)) {
       this.descobertos.add(k);
-      this.evento('descoberta', `${p.nomes[i]} foi a primeira pessoa a conhecer: ${nome}.`, [p.uid[i]]);
+      const g = this.grupos[p.bando[i]];
+      this.linhaDoTempo.push({
+        k,
+        tempo: this.tempo,
+        uid: p.uid[i],
+        nome: p.nomes[i],
+        grupo: g?.nome ?? '',
+        inicio: false,
+      });
+      this.evento(
+        'descoberta',
+        `${p.nomes[i]} ${porAcaso ? 'inventou' : 'foi a primeira pessoa a conhecer'}: ${nome}!`,
+        [p.uid[i]],
+      );
+    } else this.eventoPessoal(i, 'descoberta', `${p.nomes[i]} ${motivo} (${nome.toLowerCase()}).`);
+    p.status[i] = Math.min(100, p.status[i] + (porAcaso ? 15 : 3));
+    return true;
+  }
+
+  /** Roça madura do grupo perto do ponto, ou -1. */
+  rocaParaColher(g: number, x: number, z: number): number {
+    return this.construcoes.maisProxima(
+      TipoConstrucao.Roca,
+      x,
+      z,
+      250,
+      (k) => this.construcoes.grupo[k] === g && this.construcoes.valor[k] >= 40,
+    );
+  }
+
+  /** Curral do grupo perto do acampamento; cria se `criar`. */
+  curralDoGrupo(g: number, criar: boolean): number {
+    const grupo = this.grupos[g];
+    if (!grupo) return -1;
+    const k = this.construcoes.maisProxima(
+      TipoConstrucao.Curral,
+      grupo.x,
+      grupo.z,
+      50,
+      (c) => this.construcoes.grupo[c] === g,
+    );
+    if (k >= 0 || !criar) return k;
+    for (let t = 0; t < 8; t++) {
+      const ang = this.rng.entre(0, Math.PI * 2);
+      const x = grupo.x + Math.cos(ang) * 14;
+      const z = grupo.z + Math.sin(ang) * 14;
+      if (this.nav.passavel(x, z) && this.lugarLivre(x, z, 7))
+        return this.construcoes.criar(TipoConstrucao.Curral, x, z, g, 0, ang);
     }
+    return -1;
+  }
+
+  /** Não há nenhuma construção (fora corpos) a menos de `raio` do ponto? */
+  lugarLivre(x: number, z: number, raio: number): boolean {
+    const c = this.construcoes;
+    const r2 = raio * raio;
+    for (let k = 0; k < c.usados; k++) {
+      if (!c.ativo[k] || c.tipo[k] === TipoConstrucao.Corpo) continue;
+      if ((c.x[k] - x) ** 2 + (c.z[k] - z) ** 2 < r2) return false;
+    }
+    return true;
+  }
+
+  /** Era atual da sociedade (para a tela). */
+  era(): string {
+    return eraAtual(this);
+  }
+
+  /** Linha do tempo para a tela, com quanto da população conhece cada coisa hoje. */
+  descobertas(): DescobertaVista[] {
+    const p = this.pessoas;
+    let vivos = 0;
+    const conta = new Array<number>(N_CONHECIMENTOS).fill(0);
+    for (let i = 0; i < p.usados; i++) {
+      if (!p.vivo[i]) continue;
+      vivos++;
+      const b = p.conheceBits[i];
+      for (let k = 0; k < N_CONHECIMENTOS; k++) if (b & (1 << k)) conta[k]++;
+    }
+    return this.linhaDoTempo.map((d) => ({
+      nome: CONHECIMENTOS[d.k].nome,
+      era: CONHECIMENTOS[d.k].era,
+      tempo: d.tempo,
+      inicio: d.inicio,
+      quem: d.nome,
+      uid: d.uid,
+      grupo: d.grupo,
+      fracao: vivos ? conta[d.k] / vivos : 0,
+    }));
   }
 
   /** Efeitos de uma conversa entre i e j. */
@@ -893,10 +1015,13 @@ export class Simulacao {
     if (this.tempo - this.ultimoParto[mulher] < INTERVALO_PARTOS * SEGUNDOS_POR_DIA) return;
     const fome = p.comida[mulher] > 40 ? 1 : 0.35;
     const lotado = p.vivos > p.cap - 40 ? 0 : 1;
-    if (this.rng.chance(0.22 * (p.saude[mulher] / 100) * fome * lotado)) {
+    // Quanto mais perto do que a terra aguenta, menos filhos (agricultura e criação aumentam o limite).
+    const pressao = Math.max(0.04, Math.min(1, 2.6 - (2.2 * p.vivos) / this.capacidadeTerra));
+    if (this.rng.chance(0.22 * (p.saude[mulher] / 100) * fome * lotado * pressao)) {
       p.gravidez[mulher] = DIAS_GRAVIDEZ;
       p.paiBebe[mulher] = p.uid[homem];
       p.registrar(mulher, `${this.dataCurta()}: ficou grávida de ${p.nomes[homem]}.`);
+      this.eventoPessoal(mulher, 'casal', `${p.nomes[mulher]} está grávida de ${p.nomes[homem]}.`);
     }
   }
 
@@ -1015,7 +1140,7 @@ export class Simulacao {
     this.evento(
       'nascimento',
       `${p.nomes[b]} nasceu, ${filho} de ${p.nomes[m]}${nomePai ? ` e ${nomePai}` : ''}.`,
-      [p.uid[b], p.uid[m]],
+      pai >= 0 ? [p.uid[b], p.uid[m], p.uid[pai]] : [p.uid[b], p.uid[m]],
     );
     p.registrar(
       b,
@@ -1063,6 +1188,12 @@ export class Simulacao {
       if (rng.chance(chanceDoenca)) {
         p.saude[i] -= rng.entre(20, 60);
         p.registrar(i, `${this.dataCurta()}: ficou doente.`);
+        this.eventoPessoal(i, 'outro', `${p.nomes[i]} ficou doente.`);
+        // "Deu ruim": quem tem pouca fé passa a duvidar dos espíritos; quem tem muita, reza mais.
+        const fe = p.traco(i, T.Fe);
+        const esp = p.crenca(i, C.Espiritos);
+        if (esp > 0)
+          p.definirCrenca(i, C.Espiritos, Math.max(-1, Math.min(1, esp + (fe < 0.4 ? -0.1 : 0.05))));
         if (p.saude[i] <= 0) {
           this.morrer(i, 'de doença');
           continue;
@@ -1107,6 +1238,9 @@ export class Simulacao {
       }
     }
     this.adotarOrfaos();
+    tentarDescobertas(this);
+    influenciaDiaria(this);
+    this.rotinaNeolitica();
     recontarMembros(this);
     for (const g of this.grupos) {
       if (g.ativo && this.membros[g.id].length === 0) {
@@ -1116,6 +1250,59 @@ export class Simulacao {
       }
     }
     elegerLideres(this);
+  }
+
+  /** Uma vez por dia: roças crescem, currais dão carne, armadilhas pegam bichos, potes guardam comida. */
+  private rotinaNeolitica(): void {
+    const c = this.construcoes;
+    const p = this.pessoas;
+    let agri = 0;
+    let dome = 0;
+    for (let i = 0; i < p.usados; i++) {
+      if (!p.vivo[i]) continue;
+      if (p.sabe(i, K.Agricultura)) agri++;
+      if (p.sabe(i, K.Domesticacao)) dome++;
+    }
+    const n = Math.max(1, p.vivos);
+    this.capacidadeTerra =
+      Math.max(50, this.config.populacao) * (1.15 + (agri / n) * 0.8 + (dome / n) * 0.35);
+    const fator: Record<string, number> = { Primavera: 1.2, Verão: 1, Outono: 0.8, Inverno: 0 };
+    const temCeramica = new Uint8Array(this.grupos.length);
+    for (let i = 0; i < p.usados; i++) {
+      if (!p.vivo[i]) continue;
+      if (p.sabe(i, K.Ceramica)) temCeramica[p.bando[i]] = 1;
+      // Armadilhas armadas perto do acampamento às vezes pegam um bicho.
+      if (p.idade[i] >= 12 && p.sabe(i, K.Armadilha) && this.rng.chance(0.2))
+        p.carregando[i] = Math.min(160, p.carregando[i] + 20);
+    }
+    for (let k = 0; k < c.usados; k++) {
+      if (!c.ativo[k]) continue;
+      const t = c.tipo[k];
+      if (t === TipoConstrucao.Roca) {
+        const semCuidado = (this.tempo - c.aux[k]) / SEGUNDOS_POR_DIA;
+        if (semCuidado > 15 || !this.grupos[c.grupo[k]]?.ativo) {
+          c.remover(k);
+          this.versaoAparencia++;
+          continue;
+        }
+        c.valor[k] = Math.min(150, c.valor[k] + (semCuidado < 2 ? 18 : 6) * (fator[this.estacao] ?? 1));
+        this.versaoAparencia++;
+      } else if (t === TipoConstrucao.Curral) {
+        const g = c.grupo[k];
+        if (!this.grupos[g]?.ativo) {
+          c.remover(k);
+          continue;
+        }
+        if (c.valor[k] >= 2) {
+          // Abate parte da criação e o resto procria.
+          const pilha = this.pilhaDoGrupo(g, true);
+          if (pilha >= 0) c.valor[pilha] += Math.floor(c.valor[k] / 2) * 6;
+          if (this.rng.chance(0.15) && c.valor[k] < 12) c.valor[k] += 1;
+        }
+      } else if (t === TipoConstrucao.Pilha) {
+        c.aux[k] = temCeramica[c.grupo[k]] ? 1 : 0;
+      }
+    }
   }
 
   /** Crianças sem ninguém (órfãs ou abandonadas) são acolhidas por alguém do grupo. */
@@ -1213,8 +1400,12 @@ export class Simulacao {
     return n;
   }
 
+  /** Eventos novos que envolvem alguém marcado (os outros ficam só no diário). */
   eventosNovos(): EventoVisto[] {
-    return this.diario.novos().map((e) => ({ tempo: e.tempo, tipo: e.tipo, texto: e.texto, uids: e.uids }));
+    return this.diario
+      .novos()
+      .filter((e) => e.uids.some((u) => this.marcados.has(u)))
+      .map((e) => ({ tempo: e.tempo, tipo: e.tipo, texto: e.texto, uids: e.uids }));
   }
 
   /** Detalhes de uma pessoa para o painel (pedido sob demanda pela tela). */

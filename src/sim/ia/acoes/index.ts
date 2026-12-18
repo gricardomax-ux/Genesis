@@ -5,6 +5,7 @@ import * as so from './social';
 import * as cf from './conflito';
 import * as gr from './grupo';
 import * as cu from './cultura';
+import * as ne from './neolitico';
 
 /** Registro de todas as ações, indexado pelo enum Acao. */
 export const ACOES: DefAcao[] = new Array<DefAcao>(N_ACOES);
@@ -48,5 +49,7 @@ ACOES[Acao.Migrar] = gr.migrar;
 ACOES[Acao.Expulsar] = gr.expulsar;
 ACOES[Acao.FazerAlianca] = gr.fazerAlianca;
 ACOES[Acao.TrairAlianca] = gr.trairAlianca;
+ACOES[Acao.Plantar] = ne.plantar;
+ACOES[Acao.Domesticar] = ne.domesticar;
 
 for (let a = 0; a < N_ACOES; a++) if (!ACOES[a]) throw new Error(`Ação ${a} sem definição`);

@@ -21,6 +21,8 @@ import { Ceu } from './render/ceu';
 import { Hud, sementeAleatoria } from './ui/hud';
 import { PainelPessoa } from './ui/painel-pessoa';
 import { FeedEventos } from './ui/eventos';
+import { Marcados } from './ui/marcados';
+import { htmlDescobertas, htmlMarcados, PainelLista } from './ui/listas';
 import { iniciarPwa } from './pwa';
 
 const canvas = document.getElementById('tela') as HTMLCanvasElement;
@@ -61,15 +63,82 @@ cena.cena.add(anel);
 let selecionado = -1; // espaço (índice) da pessoa selecionada
 let uidSelecionado = 0;
 
+// Pessoas marcadas com estrela: salvas por mundo, mandadas ao worker (só elas notificam).
+const marcados = new Marcados((uids) => {
+  enviar({ tipo: 'marcados', uids });
+  painelMarcados.atualizar(htmlMarcados(marcados.lista()));
+});
+const painelMarcados = new PainelLista('★ Marcados', (uid) => selecionarUid(uid, true));
+const painelDescobertas = new PainelLista('Linha do tempo', (uid) => selecionarUid(uid, true));
+
+// Estrelas douradas sobre a cabeça dos marcados (sempre do mesmo tamanho na tela).
+const texturaEstrela = (() => {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d')!;
+  g.translate(32, 32);
+  g.beginPath();
+  for (let k = 0; k < 10; k++) {
+    const r = k % 2 === 0 ? 28 : 12;
+    const a = (k / 10) * Math.PI * 2 - Math.PI / 2;
+    g.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+  }
+  g.closePath();
+  g.fillStyle = '#ffd34d';
+  g.strokeStyle = '#6b4a10';
+  g.lineWidth = 4;
+  g.fill();
+  g.stroke();
+  return new THREE.CanvasTexture(c);
+})();
+const materialEstrela = new THREE.SpriteMaterial({
+  map: texturaEstrela,
+  sizeAttenuation: false,
+  depthTest: false,
+  fog: false,
+});
+const estrelas: THREE.Sprite[] = [];
+const grupoEstrelas = new THREE.Group();
+grupoEstrelas.renderOrder = 3;
+cena.cena.add(grupoEstrelas);
+
+function atualizarEstrelas(): void {
+  const uids = marcados.uids();
+  let n = 0;
+  for (const uid of uids) {
+    const i = Array.prototype.indexOf.call(pessoas.uids, uid) as number;
+    const pos = i >= 0 ? pessoas.posicaoDe(i) : null;
+    if (!pos) continue;
+    let s = estrelas[n];
+    if (!s) {
+      s = new THREE.Sprite(materialEstrela);
+      s.scale.set(0.035, 0.035, 1);
+      s.renderOrder = 3;
+      estrelas.push(s);
+      grupoEstrelas.add(s);
+    }
+    s.visible = true;
+    s.position.set(pos.x, pos.y + 2.6, pos.z);
+    n++;
+  }
+  for (let k = n; k < estrelas.length; k++) estrelas[k].visible = false;
+}
+
 const painel = new PainelPessoa({
   seguir: (ligado) => {
     camera.seguir = ligado ? () => pessoas.posicaoDe(selecionado) : null;
   },
   fechar: () => desselecionar(),
   selecionar: (uid) => selecionarUid(uid, false),
+  marcar: (uid, nome) => {
+    const ligado = marcados.alternar(uid, nome);
+    hud.mostrarAviso(ligado ? `★ ${nome} marcado. Você vai saber o que acontecer.` : `${nome} desmarcado.`);
+    return ligado;
+  },
+  estaMarcado: (uid) => marcados.tem(uid),
 });
 const feed = new FeedEventos((uid) => selecionarUid(uid, true));
-document.getElementById('ui')!.append(feed.el, painel.el);
+document.getElementById('ui')!.append(feed.el, painel.el, painelMarcados.el, painelDescobertas.el);
 
 const camera = new CameraControle(cena.camera, canvas, {
   limite: 800,
@@ -82,7 +151,17 @@ const hud = new Hud({
   pularAno: () => enviar({ tipo: 'pularAno' }),
   gerarMundo: (config) => criarMundo(config),
   alternarFps: (ligado) => (mostrarFps = ligado),
+  abrirMarcados: () => painelMarcados.abrir(htmlMarcados(marcados.lista())),
+  abrirDescobertas: () => {
+    painelDescobertas.abrir('<p class="nota">Carregando…</p>');
+    enviar({ tipo: 'descobertas' });
+  },
 });
+
+// Com a linha do tempo aberta, atualiza a cada 2 s.
+setInterval(() => {
+  if (painelDescobertas.aberto) enviar({ tipo: 'descobertas' });
+}, 2000);
 
 /** Toque rápido no mapa: seleciona a pessoa mais próxima ou fecha o painel. */
 function tocar(x: number, y: number): void {
@@ -129,6 +208,7 @@ setInterval(() => {
 function criarMundo(config: ConfigMundo): void {
   desselecionar();
   feed.limpar();
+  marcados.carregar(config.semente);
   hud.mostrarCarregando(true);
   // Dá tempo da tela de carregamento aparecer antes do trabalho pesado.
   setTimeout(() => enviar({ tipo: 'criarMundo', config }), 50);
@@ -195,6 +275,9 @@ worker.onmessage = (ev: MessageEvent<MsgDaSim>) => {
       selecionado = msg.detalhes.indice;
       painel.atualizar(msg.detalhes);
       break;
+    case 'descobertas':
+      painelDescobertas.atualizar(htmlDescobertas(msg.lista, msg.era, msg.populacao));
+      break;
     case 'progresso':
       hud.mostrarProgresso(msg.fracao >= 1 ? null : msg.fracao);
       break;
@@ -221,6 +304,7 @@ function quadro(agora: number): void {
   ceu.atualizar(data.fracaoDia, data.fracaoAno);
   pessoas.atualizar(cena.camera, agora, agora / 1000);
   construcoes.atualizar(agora / 1000, 1 - ceu.luzDia);
+  atualizarEstrelas();
   const pos = pessoas.posicaoDe(selecionado);
   anel.visible = !!pos && uidSelecionado !== 0;
   if (pos) {
@@ -259,6 +343,7 @@ if (new URLSearchParams(location.search).has('debug')) {
         return true;
       },
       velocidade: (v: number) => enviar({ tipo: 'velocidade', valor: v }),
+      ensinar: (k: number) => enviar({ tipo: 'debugEnsinar', k }),
       /** Aproxima a câmera da n-ésima construção do tipo dado. */
       verConstrucao(tipo: number, n = 0, dist = 30) {
         let k = 0;

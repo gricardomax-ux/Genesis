@@ -156,10 +156,16 @@ export const sairGrupo: DefAcao = {
     const afeto = afetoPeloGrupo(s, i);
     const g = s.grupos[p.bando[i]];
     const odeioLider = g?.lider ? Math.min(0, p.afeto(i, g.lider)) : 0;
-    if (afeto > -0.1 && odeioLider > -0.4) return IMPOSSIVEL;
+    const diss = p.dissidencia[i];
+    if (afeto > -0.1 && odeioLider > -0.4 && diss < 0.45) return IMPOSSIVEL;
     if (amigoDeFora(s, i) < 0) return IMPOSSIVEL;
     return (
-      -afeto * 1.2 - odeioLider * 0.8 - p.traco(i, T.Lealdade) * 0.4 - p.traco(i, T.Tradicao) * 0.2 - 0.1
+      -afeto * 1.2 -
+      odeioLider * 0.8 +
+      Math.max(0, diss - 0.3) * 0.8 -
+      p.traco(i, T.Lealdade) * 0.4 -
+      p.traco(i, T.Tradicao) * 0.2 -
+      0.1
     );
   },
   iniciar: (s, i) => {
@@ -180,6 +186,22 @@ export const sairGrupo: DefAcao = {
     indo ? `Aqui ninguém gosta de mim. Vou ficar com ${alvo}.` : 'Uma vida nova.',
 };
 
+/** Similaridade das crenças de i e j (0 = opostas, 1 = iguais). */
+function similaridadeCrencas(s: Simulacao, i: number, j: number): number {
+  const p = s.pessoas;
+  const n = s.crencas.lista.length;
+  let d = 0;
+  let k = 0;
+  for (let c = 0; c < n; c++) {
+    const a = p.crenca(i, c);
+    const b = p.crenca(j, c);
+    if (Math.abs(a) < 0.1 && Math.abs(b) < 0.1) continue;
+    d += Math.abs(a - b);
+    k++;
+  }
+  return k ? Math.max(0, 1 - d / k / 1.2) : 0.5;
+}
+
 export const formarGrupo: DefAcao = {
   nome: ['Fundando um novo grupo', 'Fundando um novo grupo'],
   idadeMin: 18,
@@ -197,6 +219,7 @@ export const formarGrupo: DefAcao = {
       p.traco(i, T.Narcisismo) * 0.2 +
       odeioLider * 0.6 +
       lotado * 0.4 +
+      Math.max(0, p.dissidencia[i] - 0.25) * 0.9 +
       escassezNoAcampamento(s, g.id) * 0.3 -
       p.traco(i, T.Lealdade) * 0.35 -
       p.traco(i, T.Conformismo) * 0.2 -
@@ -213,7 +236,10 @@ export const formarGrupo: DefAcao = {
       const familia = p.ehFamilia(i, p.uid[j]) && p.idade[j] >= 12;
       const af = p.afeto(j, p.uid[i]);
       const fidelidadeAntiga = antigo.lider ? Math.max(0, p.afeto(j, antigo.lider)) : 0;
-      if (familia || (af > 0.3 && s.rng.chance(af - fidelidadeAntiga * 0.5))) seguidores.push(j);
+      // Quem pensa parecido com o fundador (e diferente do grupo) tende a ir junto.
+      const ideias = similaridadeCrencas(s, i, j) * p.dissidencia[j] * 0.6;
+      if (familia || ((af > 0.3 || ideias > 0.25) && s.rng.chance(af + ideias - fidelidadeAntiga * 0.5)))
+        seguidores.push(j);
     }
     if (seguidores.length < 2) return false;
     const lugar = escolherAcampamento(s, antigo.x, antigo.z, 140, 320, antigo.id);

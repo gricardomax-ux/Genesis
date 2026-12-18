@@ -58,6 +58,9 @@ export interface AcoesPainel {
   fechar: () => void;
   /** Toque numa relação: seleciona essa pessoa. */
   selecionar: (uid: number) => void;
+  /** Marca/desmarca a pessoa com estrela; devolve se ficou marcada. */
+  marcar: (uid: number, nome: string) => boolean;
+  estaMarcado: (uid: number) => boolean;
 }
 
 /**
@@ -77,6 +80,7 @@ export class PainelPessoa {
       <button class="folha-alca" aria-label="Recolher ou expandir"><span></span></button>
       <div class="folha-topo">
         <div class="folha-titulo"><div class="nome" data-nome></div><div class="sub" data-sub></div></div>
+        <button data-marcar aria-label="Marcar com estrela">☆</button>
         <button data-seguir>Seguir</button>
         <button data-fechar aria-label="Fechar">✕</button>
       </div>
@@ -85,6 +89,12 @@ export class PainelPessoa {
     this.el.querySelector<HTMLButtonElement>('.folha-alca')!.onclick = () =>
       this.el.classList.toggle('recolhida');
     this.el.querySelector<HTMLButtonElement>('[data-fechar]')!.onclick = () => this.acoes.fechar();
+    this.el.querySelector<HTMLButtonElement>('[data-marcar]')!.onclick = () => {
+      if (!this.uid) return;
+      const nome = this.ultimo?.nome ?? '';
+      this.acoes.marcar(this.uid, nome);
+      this.mostrarMarca();
+    };
     const botaoSeguir = this.el.querySelector<HTMLButtonElement>('[data-seguir]')!;
     botaoSeguir.onclick = () => {
       this.definirSeguindo(!this.seguindo);
@@ -111,9 +121,17 @@ export class PainelPessoa {
       this.definirSeguindo(false);
     }
     this.uid = uid;
+    this.mostrarMarca();
     this.el.classList.add('aberta');
     this.el.classList.remove('recolhida');
     this.render();
+  }
+
+  private mostrarMarca(): void {
+    const b = this.el.querySelector<HTMLButtonElement>('[data-marcar]')!;
+    const marcado = this.uid !== 0 && this.acoes.estaMarcado(this.uid);
+    b.textContent = marcado ? '★' : '☆';
+    b.classList.toggle('marcado', marcado);
   }
 
   fechar(): void {

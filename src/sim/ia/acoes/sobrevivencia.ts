@@ -47,6 +47,11 @@ function colherFruta(s: Simulacao, f: number): number {
   return 13;
 }
 
+/** Quanto a pessoa consegue carregar (cesto ajuda). */
+export function capacidade(s: Simulacao, i: number): number {
+  return s.pessoas.sabe(i, K.Cesto) ? 140 : 80;
+}
+
 export const descansar: DefAcao = {
   nome: ['Descansando', 'Descansando'],
   idadeMin: 0,
@@ -331,7 +336,7 @@ export const coletar: DefAcao = {
   imitavel: true,
   pontuar: (s, i) => {
     const p = s.pessoas;
-    if (s.ehNoite || p.carregando[i] > 60) return IMPOSSIVEL;
+    if (s.ehNoite || p.carregando[i] > capacidade(s, i) - 20) return IMPOSSIVEL;
     const pilha = s.pilhaDoGrupo(p.bando[i], false);
     const estoque = pilha >= 0 ? s.construcoes.valor[pilha] : 0;
     const membros = s.membros[p.bando[i]].length;
@@ -350,6 +355,20 @@ export const coletar: DefAcao = {
     );
   },
   iniciar: (s, i) => {
+    const p = s.pessoas;
+    // Com roça madura, colhe a roça; senão, frutas.
+    const roca = s.rocaParaColher(p.bando[i], p.x[i], p.z[i]);
+    if (roca >= 0) {
+      p.alvoRecurso[i] = -10 - roca;
+      irPara(
+        s,
+        i,
+        s.construcoes.x[roca] + s.rng.entre(-3, 3),
+        s.construcoes.z[roca] + s.rng.entre(-2, 2),
+        1.5,
+      );
+      return true;
+    }
     const f = frutaPerto(s, i, 160);
     if (f < 0) return false;
     irAFruta(s, i, f);
@@ -362,11 +381,27 @@ export const coletar: DefAcao = {
     p.timer[i] -= dt;
     if (p.timer[i] > 0) return;
     p.timer[i] = 2.5;
-    const g = colherFruta(s, p.alvoRecurso[i]);
+    const r = p.alvoRecurso[i];
+    let g: number;
+    if (r <= -10) {
+      const roca = -10 - r;
+      const c = s.construcoes;
+      g = c.ativo[roca] && c.tipo[roca] === TipoConstrucao.Roca ? Math.min(15, c.valor[roca]) : 0;
+      if (g > 0) c.valor[roca] -= g;
+    } else g = colherFruta(s, r);
+    // Com cesto, carrega mais e colhe mais rápido.
+    if (p.sabe(i, K.Cesto)) p.timer[i] = 1.8;
     p.carregando[i] += g;
-    if (g === 0 || p.carregando[i] >= 80) terminar(s, i);
+    if (g === 0 || p.carregando[i] >= capacidade(s, i)) terminar(s, i);
   },
-  pensar: (_s, _i, indo) => (indo ? 'Vou juntar frutas para os dias difíceis.' : 'Mais uma... e mais uma...'),
+  pensar: (s, i, indo) =>
+    s.pessoas.alvoRecurso[i] <= -10
+      ? indo
+        ? 'A roça está pronta. Vou colher.'
+        : 'Que bom, a terra deu comida!'
+      : indo
+        ? 'Vou juntar frutas para os dias difíceis.'
+        : 'Mais uma... e mais uma...',
 };
 
 export const cacar: DefAcao = {
@@ -428,7 +463,10 @@ export const cacar: DefAcao = {
       const j = s.bufTemp[k];
       if (j !== i && p.acao[j] === Acao.Cacar && p.alvoRecurso[j] === a) ajudantes.push(j);
     }
-    const arma = p.ferramenta[i] === 2 ? 0.55 : p.ferramenta[i] === 1 ? 0.3 : 0.12;
+    const arma =
+      (p.ferramenta[i] === 2 ? 0.55 : p.ferramenta[i] === 1 ? 0.3 : 0.12) +
+      (p.sabe(i, K.Arco) ? 0.3 : 0) +
+      (p.sabe(i, K.Armadilha) ? 0.08 : 0);
     const chance = (1 - def.dificuldade) * (0.25 + arma) * (1 + ajudantes.length * 0.6);
     if (s.rng.chance(def.perigo * 0.35 * (1.1 - p.traco(i, T.Coragem) * 0.3))) {
       p.saude[i] -= s.rng.entre(8, 25);

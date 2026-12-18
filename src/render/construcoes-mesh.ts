@@ -9,7 +9,9 @@ const CAMPOS = 6;
 // Tipos (mesma ordem de TipoConstrucao na simulação).
 const FOGUEIRA = 0;
 const PILHA = 6;
-const N_TIPOS = 9;
+const ROCA = 9;
+const CURRAL = 10;
+const N_TIPOS = 11;
 
 function geoFogueira(): THREE.BufferGeometry {
   const partes: THREE.BufferGeometry[] = [];
@@ -111,6 +113,71 @@ function geoTumulo(): THREE.BufferGeometry {
   return mergeGeometries([pintar(monte, '#5d4a35'), pintar(pedra, '#9a958d')])!;
 }
 
+function geoRoca(): THREE.BufferGeometry {
+  // Terra revirada em sulcos.
+  const partes: THREE.BufferGeometry[] = [];
+  const solo = new THREE.BoxGeometry(6, 0.12, 4.5);
+  solo.translate(0, 0.04, 0);
+  partes.push(pintar(solo, '#5a3f26'));
+  for (let k = 0; k < 4; k++) {
+    const sulco = new THREE.BoxGeometry(5.6, 0.1, 0.35);
+    sulco.translate(0, 0.12, -1.6 + k * 1.07);
+    partes.push(pintar(sulco, '#6e4e30'));
+  }
+  return mergeGeometries(partes)!;
+}
+
+/** Plantas da roça (crescem em altura conforme o valor). */
+function geoPlantas(): THREE.BufferGeometry {
+  const partes: THREE.BufferGeometry[] = [];
+  for (let l = 0; l < 4; l++)
+    for (let c = 0; c < 6; c++) {
+      const p = new THREE.ConeGeometry(0.22, 1, 4);
+      p.translate(-2.3 + c * 0.92 + (l % 2) * 0.2, 0.5, -1.6 + l * 1.07);
+      partes.push(pintar(p, c % 3 === 0 ? '#b8a040' : '#6f9a35'));
+    }
+  return mergeGeometries(partes)!;
+}
+
+function geoCurral(): THREE.BufferGeometry {
+  const partes: THREE.BufferGeometry[] = [];
+  const n = 16;
+  const raio = 4;
+  for (let k = 0; k < n; k++) {
+    const a = (k / n) * Math.PI * 2;
+    const poste = new THREE.BoxGeometry(0.16, 1.1, 0.16);
+    poste.translate(Math.sin(a) * raio, 0.55, Math.cos(a) * raio);
+    partes.push(pintar(poste, '#6b4a2f'));
+    if (k === 0) continue; // porteira
+    const a2 = ((k + 0.5) / n) * Math.PI * 2;
+    const trave = new THREE.BoxGeometry(1.6, 0.1, 0.1);
+    trave.rotateY(a2);
+    trave.translate(Math.sin(a2) * raio, 0.8, Math.cos(a2) * raio);
+    partes.push(pintar(trave, '#7a5a3a'));
+  }
+  return mergeGeometries(partes)!;
+}
+
+/** Bicho do curral (simples, para mostrar quantos há). */
+function geoBicho(): THREE.BufferGeometry {
+  const corpo = new THREE.BoxGeometry(0.6, 0.55, 1.1);
+  corpo.translate(0, 0.7, 0);
+  const cabeca = new THREE.BoxGeometry(0.35, 0.35, 0.4);
+  cabeca.translate(0, 0.95, 0.65);
+  const pernas: THREE.BufferGeometry[] = [];
+  for (const [x, z] of [
+    [-0.2, -0.4],
+    [0.2, -0.4],
+    [-0.2, 0.4],
+    [0.2, 0.4],
+  ]) {
+    const perna = new THREE.BoxGeometry(0.12, 0.45, 0.12);
+    perna.translate(x, 0.22, z);
+    pernas.push(pintar(perna, '#4a3a2a'));
+  }
+  return mergeGeometries([pintar(corpo, '#8a6a4a'), pintar(cabeca, '#7a5a3a'), ...pernas])!;
+}
+
 /** Textura radial para o brilho do fogo. */
 function texturaBrilho(): THREE.Texture {
   const c = document.createElement('canvas');
@@ -133,6 +200,8 @@ export class ConstrucoesMesh {
   readonly grupo = new THREE.Group();
   private readonly malhas: THREE.InstancedMesh[] = [];
   private readonly chamas: THREE.InstancedMesh;
+  private readonly plantas: THREE.InstancedMesh;
+  private readonly bichos: THREE.InstancedMesh;
   private readonly brilho: THREE.Points;
   private readonly posChamas: THREE.Vector3[] = [];
   private readonly m = new THREE.Matrix4();
@@ -157,6 +226,8 @@ export class ConstrucoesMesh {
       geoPilha(),
       geoCorpo(),
       geoTumulo(),
+      geoRoca(),
+      geoCurral(),
     ];
     for (let t = 0; t < N_TIPOS; t++) {
       const inst = new THREE.InstancedMesh(geos[t], mat, CAP);
@@ -164,6 +235,13 @@ export class ConstrucoesMesh {
       inst.frustumCulled = false;
       this.malhas.push(inst);
       this.grupo.add(inst);
+    }
+    this.plantas = new THREE.InstancedMesh(geoPlantas(), mat, CAP);
+    this.bichos = new THREE.InstancedMesh(geoBicho(), mat, CAP);
+    for (const m of [this.plantas, this.bichos]) {
+      m.count = 0;
+      m.frustumCulled = false;
+      this.grupo.add(m);
     }
     const chama = new THREE.ConeGeometry(0.45, 1.2, 5);
     chama.translate(0, 0.6, 0);
@@ -198,6 +276,8 @@ export class ConstrucoesMesh {
   /** Recebe a lista [tipo, x, z, valor, rot, grupo] por construção. */
   receber(dados: Float32Array): void {
     const contagem = new Array<number>(N_TIPOS).fill(0);
+    let nPlantas = 0;
+    let nBichos = 0;
     this.posChamas.length = 0;
     const posBrilho = this.brilho.geometry.getAttribute('position') as THREE.BufferAttribute;
     for (let k = 0; k < dados.length; k += CAMPOS) {
@@ -217,6 +297,23 @@ export class ConstrucoesMesh {
       this.q.setFromAxisAngle(this.eixo, dados[k + 4]);
       this.s.set(e, e, e);
       inst.setMatrixAt(contagem[tipo]++, this.m.compose(this.p, this.q, this.s));
+      if (tipo === ROCA && valor > 3 && nPlantas < CAP) {
+        this.s.set(1, 0.1 + Math.min(1, valor / 120) * 0.9, 1);
+        this.plantas.setMatrixAt(nPlantas++, this.m.compose(this.p, this.q, this.s));
+      } else if (tipo === CURRAL) {
+        // Mostra até 8 bichos em volta do centro do curral.
+        const n = Math.min(8, Math.floor(valor));
+        for (let b = 0; b < n && nBichos < CAP; b++) {
+          const a = dados[k + 4] + b * 2.4;
+          const r = 1 + (b % 3) * 0.9;
+          const bx = x + Math.sin(a) * r;
+          const bz = z + Math.cos(a) * r;
+          this.p.set(bx, this.altura(bx, bz), bz);
+          this.q.setFromAxisAngle(this.eixo, a * 1.7);
+          this.s.set(1, 1, 1);
+          this.bichos.setMatrixAt(nBichos++, this.m.compose(this.p, this.q, this.s));
+        }
+      }
       if (tipo === FOGUEIRA && valor > 0 && this.posChamas.length < CAP) {
         posBrilho.setXYZ(this.posChamas.length, x, y + 1, z);
         this.posChamas.push(new THREE.Vector3(x, y, z));
@@ -226,6 +323,10 @@ export class ConstrucoesMesh {
       inst.count = contagem[t];
       inst.instanceMatrix.needsUpdate = true;
     });
+    this.plantas.count = nPlantas;
+    this.plantas.instanceMatrix.needsUpdate = true;
+    this.bichos.count = nBichos;
+    this.bichos.instanceMatrix.needsUpdate = true;
     this.chamas.count = this.posChamas.length;
     posBrilho.needsUpdate = true;
     this.brilho.geometry.setDrawRange(0, this.posChamas.length);

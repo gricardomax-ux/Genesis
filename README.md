@@ -6,7 +6,7 @@ Simulador de civilização pré-histórica para celular em que você é Deus. Sa
 
 No Android, abra o link no Chrome e use **⋮ → Adicionar à tela inicial** (ou "Instalar app"). Depois do primeiro acesso o jogo funciona offline e avisa quando houver versão nova.
 
-## Estado atual: marco 3
+## Estado atual: marco 4
 
 - **Marco 1:** Vite + TypeScript (strict) + three.js, PWA instalável e offline, deploy automático, terreno procedural (ilha, vale, litoral), câmera de toque.
 - **Marco 2:**
@@ -25,7 +25,14 @@ No Android, abra o link no Chrome e use **⋮ → Adicionar à tela inicial** (o
   - Nascimentos (gravidez de 24 dias), morte por velhice, doença, frio, fome, sede, parto e violência. Corpos, túmulos, luto e órfãos acolhidos.
   - Grupos com líder eleito informalmente, acampamentos, divisões, exílios e alianças.
   - Animais (cervos, javalis, mamutes), cavernas, fogueiras com brilho à noite, abrigos, cabanas, cercas, totens, pinturas, pilhas de comida.
-  - Painel da pessoa com as abas Resumo, Mente, Relações (toque para ir até a pessoa), Memórias e Histórico. Acontecimentos importantes aparecem no canto da tela.
+  - Painel da pessoa com as abas Resumo, Mente, Relações (toque para ir até a pessoa), Memórias e Histórico.
+- **Marco 4:**
+  - Influência social diária: crenças fluem pelas relações, pesando afeto, respeito e prestígio (líderes pesam mais). Conformistas seguem a maioria; os "do contra" rejeitam justamente o que todos pensam. Abertura acelera; teimosia e tradição freiam; crenças compatíveis entram mais fácil; o que não é reforçado se apaga.
+  - Hábitos: ver muita gente fazendo algo vira costume (e aversão para os do contra). Quem pensa diferente do grupo acumula dissidência e pode sair ou fundar outro bando levando quem pensa igual. Grupos com crenças opostas passam a se estranhar.
+  - Descobertas por acaso (curiosidade, inteligência, criatividade e a situação da pessoa), por observação e por ensino, com pré-requisitos. A sociedade pode chegar sozinha ao Mesolítico (arco) e ao Neolítico (agricultura, domesticação, cerâmica).
+  - Neolítico: roças que crescem com cuidado e são colhidas, currais com animais domesticados que dão carne, potes de cerâmica que conservam a comida. Cesto, arco, armadilha e música têm efeito no jogo. A terra sustenta mais gente quando se planta e cria.
+  - Linha do tempo das descobertas (botão Descobertas), com era atual, quem descobriu e quanto da população já sabe.
+  - Marcar pessoas com ★ (salvo por mundo no aparelho): lista de marcados, estrela sobre a cabeça e notificações **só** do que acontece com quem está marcado (filhos, brigas, liderança, ideias aprendidas, doença, morte).
 
 ## Como rodar
 
@@ -49,7 +56,7 @@ src/
 ├─ sim/      simulação dentro de um Web Worker (fonte da verdade do mundo)
 │  ├─ mundo/    terreno, navegação, recursos, animais, construções
 │  ├─ pessoas/  dados das pessoas (arrays tipados), traços, aparência, nomes
-│  ├─ cultura/  crenças e conhecimentos
+│  ├─ cultura/  crenças, conhecimentos, descobertas e influência social
 │  ├─ social/   grupos, líderes, alianças, diário de acontecimentos
 │  └─ ia/       contexto (o que cada um percebe), movimento e as 40 ações (ia/acoes)
 ├─ render/   three.js: cena, terreno, cenário instanciado, câmera

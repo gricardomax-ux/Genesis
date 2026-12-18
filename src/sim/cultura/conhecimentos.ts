@@ -51,16 +51,22 @@ export const CONHECIMENTOS: DefConhecimento[] = [
   { id: K.Enterro, nome: 'Enterro', era: 'Paleolítico', requer: [], dificuldade: 0.5 },
   { id: K.Ritual, nome: 'Ritual', era: 'Paleolítico', requer: [], dificuldade: 0.5 },
   { id: K.Musica, nome: 'Música', era: 'Paleolítico', requer: [], dificuldade: 0.6 },
-  { id: K.Arco, nome: 'Arco e flecha', era: 'Mesolítico', requer: [K.Lanca], dificuldade: 0.75 },
+  { id: K.Arco, nome: 'Arco e flecha', era: 'Mesolítico', requer: [K.Lanca], dificuldade: 0.7 },
   {
     id: K.Agricultura,
     nome: 'Agricultura inicial',
     era: 'Neolítico',
     requer: [K.Ferramenta, K.Cesto],
-    dificuldade: 0.85,
+    dificuldade: 0.86,
   },
-  { id: K.Domesticacao, nome: 'Domesticação', era: 'Neolítico', requer: [K.Armadilha], dificuldade: 0.85 },
-  { id: K.Ceramica, nome: 'Cerâmica', era: 'Neolítico', requer: [K.Fogo, K.Cesto], dificuldade: 0.8 },
+  {
+    id: K.Domesticacao,
+    nome: 'Domesticação',
+    era: 'Neolítico',
+    requer: [K.Armadilha, K.Lanca],
+    dificuldade: 0.86,
+  },
+  { id: K.Ceramica, nome: 'Cerâmica', era: 'Neolítico', requer: [K.Fogo, K.Cesto], dificuldade: 0.84 },
 ];
 
 /** Chance inicial (população recém-criada) de já saber cada conhecimento. */

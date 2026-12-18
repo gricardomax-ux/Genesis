@@ -45,8 +45,10 @@ export const enum Acao {
   FazerAlianca,
   TrairAlianca,
   Aquecer,
+  Plantar,
+  Domesticar,
 }
-export const N_ACOES = 40;
+export const N_ACOES = 42;
 
 /** Fase da ação: indo até o lugar, fazendo a ação lá, ou livre para decidir. */
 export const enum Fase {
@@ -171,6 +173,10 @@ export class Pessoas {
   readonly conheceBits = new Uint32Array(this.cap);
   /** Ajuste de peso de cada ação (ideias plantadas por Deus mexem aqui). */
   readonly pesoAcao = new Float32Array(this.cap * N_ACOES);
+  /** Hábitos copiados dos outros: ações que a pessoa viu muita gente fazer ficam mais prováveis. */
+  readonly habito = new Float32Array(this.cap * N_ACOES);
+  /** Quanto as crenças da pessoa destoam das do seu grupo (0 = igual, 1 = oposto). */
+  readonly dissidencia = new Float32Array(this.cap);
 
   // Relações esparsas.
   readonly relUid = new Uint32Array(this.cap * MAX_RELACOES);
@@ -257,6 +263,8 @@ export class Pessoas {
     this.conhece.fill(0, i * N_CONHECIMENTOS, (i + 1) * N_CONHECIMENTOS);
     this.conheceBits[i] = 0;
     this.pesoAcao.fill(0, i * N_ACOES, (i + 1) * N_ACOES);
+    this.habito.fill(0, i * N_ACOES, (i + 1) * N_ACOES);
+    this.dissidencia[i] = 0;
     this.relUid.fill(0, i * MAX_RELACOES, (i + 1) * MAX_RELACOES);
     this.acao[i] = Acao.Descansar;
     this.fase[i] = Fase.Livre;

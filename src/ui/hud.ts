@@ -10,6 +10,8 @@ export interface AcoesHud {
   pularAno: () => void;
   gerarMundo: (config: ConfigMundo) => void;
   alternarFps: (ligado: boolean) => void;
+  abrirMarcados: () => void;
+  abrirDescobertas: () => void;
 }
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, classe = '', html = '') => {
@@ -81,20 +83,28 @@ export class Hud {
 
   private montarBase(): void {
     const base = el('div', 'barra-base');
-    const itens: [keyof typeof ICONES, string, string][] = [
+    const itens: [keyof typeof ICONES, string, string | (() => void)][] = [
       ['lupa', 'Ideias', 'O menu de ideias chega no marco 5.'],
-      ['estrela', 'Marcados', 'Marcar pessoas chega no marco 6.'],
-      ['grafico', 'Estatís.', 'As estatísticas chegam no marco 6.'],
+      ['estrela', 'Marcados', () => this.acoes.abrirMarcados()],
+      ['grafico', 'Descobertas', () => this.acoes.abrirDescobertas()],
       ['diario', 'Diário', 'O diário do mundo chega no marco 6.'],
       ['camadas', 'Camadas', 'As camadas de visualização chegam no marco 6.'],
     ];
-    for (const [icone, rotulo, aviso] of itens) {
+    for (const [icone, rotulo, acao] of itens) {
       const b = el('button', icone, `${ICONES[icone]}<span>${rotulo}</span>`);
-      b.onclick = () => this.mostrarAviso(aviso);
+      b.onclick = () => {
+        this.fecharPaineis();
+        if (typeof acao === 'string') this.mostrarAviso(acao);
+        else acao();
+      };
       base.append(b);
     }
     const menu = el('button', '', `${ICONES.menu}<span>Menu</span>`);
-    menu.onclick = () => this.painelMenu.classList.toggle('aberto');
+    menu.onclick = () => {
+      const abrir = !this.painelMenu.classList.contains('aberto');
+      this.fecharPaineis();
+      this.painelMenu.classList.toggle('aberto', abrir);
+    };
     base.append(menu);
     this.raiz.append(base);
   }
@@ -110,8 +120,8 @@ export class Hud {
       <button class="principal" data-gerar>Gerar mundo</button>
       <h2 style="margin-top:20px">Configurações</h2>
       <div class="linha"><label>Mostrar fps</label><button data-fps>Desligado</button></div>
-      <p class="nota">Versão do marco 2: pessoas com fome, sede e sono, frutas que se renovam, dia e noite, estações.
-      Toque numa pessoa para ver o que ela pensa. A tela de criar universo completa chega no marco 7.<br/>
+      <p class="nota">Versão do marco 4: sociedade com personalidade, crenças, grupos, descobertas e Neolítico.
+      Toque numa pessoa para ver o que ela pensa e use a ★ para marcar (só marcados notificam). A tela de criar universo completa chega no marco 7.<br/>
       Celular: 1 dedo move, pinça dá zoom, 2 dedos girando giram, 2 dedos para cima/baixo inclinam.<br/>
       PC: arraste com o botão esquerdo, gire com o direito, roda dá zoom, WASD, Q/E e R/F.</p>`;
     const semente = this.painelMenu.querySelector<HTMLInputElement>('[data-semente]')!;
@@ -213,5 +223,6 @@ export class Hud {
 
   fecharPaineis(): void {
     this.painelMenu.classList.remove('aberto');
+    for (const p of this.raiz.querySelectorAll('.painel-lista.aberto')) p.classList.remove('aberto');
   }
 }
