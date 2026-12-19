@@ -6,7 +6,7 @@ Simulador de civilização pré-histórica para celular em que você é Deus. Sa
 
 No Android, abra o link no Chrome e use **⋮ → Adicionar à tela inicial** (ou "Instalar app"). Depois do primeiro acesso o jogo funciona offline e avisa quando houver versão nova.
 
-## Estado atual: marco 5
+## Estado atual: marco 5 + vida mais real
 
 - **Marco 1:** Vite + TypeScript (strict) + three.js, PWA instalável e offline, deploy automático, terreno procedural (ilha, vale, litoral), câmera de toque.
 - **Marco 2:**
@@ -23,7 +23,7 @@ No Android, abra o link no Chrome e use **⋮ → Adicionar à tela inicial** (o
   - Necessidades novas: calor (estações, fogo, abrigos, roupa), segurança, companhia, reprodução, status, sentido e curiosidade. Emoções: felicidade, medo, raiva e tristeza.
   - IA por utilidade com 40 ações: coletar, caçar (sozinho ou em grupo, até mamutes), pescar, fazer fogo, ferramentas e abrigos, guardar, dividir e roubar comida, conversar, ensinar e imitar, cortejar, ter filhos, cuidar e abandonar filhos, proteger, ameaçar, brigar, matar, fugir, se vingar, rezar e erguer totens, pintar cavernas, enterrar os mortos, liderar, seguir o líder, sair do grupo, fundar outro, migrar, expulsar, fazer e trair alianças.
   - Nascimentos (gravidez de 24 dias), morte por velhice, doença, frio, fome, sede, parto e violência. Corpos, túmulos, luto e órfãos acolhidos.
-  - Grupos com líder eleito informalmente, acampamentos, divisões, exílios e alianças.
+  - Grupos com acampamentos, divisões, exílios e alianças (a liderança passou a nascer das pessoas: veja "Vida mais real").
   - Animais (cervos, javalis, mamutes), cavernas, fogueiras com brilho à noite, abrigos, cabanas, cercas, totens, pinturas, pilhas de comida.
   - Painel da pessoa com as abas Resumo, Mente, Relações (toque para ir até a pessoa), Memórias e Histórico.
 - **Marco 4:**
@@ -45,6 +45,13 @@ No Android, abra o link no Chrome e use **⋮ → Adicionar à tela inicial** (o
   - A ideia vira **dados**: uma crença nova (ou reforço de uma existente), ajustes nas crenças básicas, peso das ações (temer o fogo diminui a vontade de fazer fogo; adorar o sol leva a rituais), conhecimentos (Deus pode ensinar agricultura: "faça um risco no chão, ponha a semente, cubra e regue"), relações (amar ou temer alguém ou um bando) e pequenas mudanças de traços.
   - Ideias aceitas se espalham de boca em boca: quem acredita fala do assunto, e quem ouve adere conforme a confiança, a abertura e a compatibilidade. Detalhes como "e ensinar isso aos outros" espalham mais; "em segredo", menos. Sem reforço, a ideia se apaga; os "do contra" passam a ser contra.
   - Notificações de marcados: aceitou, rejeitou ou ficou em dúvida, ouviu de alguém, passou a acreditar.
+- **Vida mais real (entre os marcos 5 e 6):**
+  - Frases naturais: as ideias e os pensamentos soam como fala de gente ("Amem a Deus acima de tudo", "Tenham um pouco de medo do fogo", "Uma voz me disse pra cantar enquanto trabalho").
+  - **Ninguém nasce com chefe.** O mundo começa com famílias soltas, sem líder. Alguém ambicioso pode convencer famílias vizinhas a se unirem por um objetivo (caçar juntos, se proteger, ninguém passar fome, enfrentar o frio) e passa a liderar o bando, que trabalha por esse objetivo. Deus também pode mandar seguir alguém ("Seguir Fulano") ou plantar a ideia de escolher um líder.
+  - Vida no acampamento: as famílias acampam perto da água. No fim do dia o bando senta em volta da fogueira. À noite cada família dorme junta, deitada **dentro** do abrigo (4 vagas) ou da cabana (6 vagas); quem não acha lugar dorme em volta do fogo. Ficar sozinho dá insegurança, e quem dorme isolado, longe do fogo, pode ser atacado por uma fera.
+  - Animações das ações, com objetos na mão: vara de pescar, lança na caçada, pedra sendo lascada, graveto e fumaça ao acender o fogo, trouxa nos braços, colher de joelhos, martelar, gesticular, rezar, comer, beber, pintar, cavar, lutar e ninar.
+  - **Ideias nascendo à vista:** quando alguém tem uma ideia nova para o grupo, aparece um balão com o que passou pela cabeça ("E se eu prender essa pedra pontuda num pau?"), e quem está perto chega para ver.
+  - Correções: a água de rios e lagos agora acompanha o terreno, sem degraus nem "flutuar". As construções ficam em chão plano e seco, nunca penduradas em encostas nem na beira da água.
 
 ## Como rodar
 
