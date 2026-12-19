@@ -68,10 +68,9 @@ export interface EventoVisto {
 /** Uma descoberta na linha do tempo da sociedade. */
 export interface DescobertaVista {
   nome: string;
-  era: string;
   tempo: number;
-  /** Já se sabia desde o início do mundo. */
-  inicio: boolean;
+  /** inicio = já se sabia quando o mundo começou; esquecido = ninguém vivo sabe mais. */
+  tipo: 'inicio' | 'descoberta' | 'redescoberta' | 'esquecido';
   quem: string;
   uid: number;
   grupo: string;
@@ -113,6 +112,6 @@ export type MsgDaSim =
     }
   | { tipo: 'aparencias'; dados: Float32Array; uids: Uint32Array }
   | { tipo: 'detalhes'; detalhes: DetalhesPessoa | null; uid: number }
-  | { tipo: 'descobertas'; lista: DescobertaVista[]; era: string; populacao: number }
+  | { tipo: 'descobertas'; lista: DescobertaVista[]; populacao: number }
   | { tipo: 'progresso'; fracao: number }
   | { tipo: 'erro'; mensagem: string };

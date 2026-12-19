@@ -61,31 +61,36 @@ export function htmlMarcados(lista: [number, string][]): string {
   );
 }
 
-export function htmlDescobertas(lista: DescobertaVista[], era: string, populacao: number): string {
-  const cor: Record<string, string> = { Paleolítico: '#c9a36a', Mesolítico: '#8fc06a', Neolítico: '#6ab0c9' };
-  const inicio = lista.filter((d) => d.inicio);
+export function htmlDescobertas(lista: DescobertaVista[], populacao: number): string {
+  const cor = { descoberta: '#ffd77a', redescoberta: '#8fc06a', esquecido: '#8a8580', inicio: '#c9a36a' };
+  const inicio = lista.filter((d) => d.tipo === 'inicio');
   // Mais recentes primeiro: é o que interessa acompanhar.
-  const novas = lista.filter((d) => !d.inicio).sort((a, b) => b.tempo - a.tempo);
+  const fatos = lista.filter((d) => d.tipo !== 'inicio').sort((a, b) => b.tempo - a.tempo);
   const pct = (f: number) => `${Math.round(f * 100)}%`;
-  const itens = novas
+  const itens = fatos
     .map((d) => {
       const t = dataDoTempo(d.tempo);
-      const quem = `<div class="quem">${d.uid ? `<span data-uid="${d.uid}" class="link">${escapar(d.quem)}</span>` : escapar(d.quem)}${d.grupo ? ` · ${escapar(d.grupo)}` : ''}</div>`;
-      return `<div class="marco-tempo" style="--cor:${cor[d.era] ?? '#aaa'}">
+      const esquecido = d.tipo === 'esquecido';
+      const titulo = esquecido
+        ? `${escapar(d.nome)} se perdeu`
+        : `${escapar(d.nome)}${d.tipo === 'redescoberta' ? ' <span class="era">redescoberta</span>' : ''}`;
+      const quem = esquecido
+        ? '<div class="quem">Quem sabia morreu sem ensinar ninguém.</div>'
+        : `<div class="quem">${d.uid ? `<span data-uid="${d.uid}" class="link">${escapar(d.quem)}</span>` : escapar(d.quem)}${d.grupo ? ` · ${escapar(d.grupo)}` : ''}</div>`;
+      return `<div class="marco-tempo" style="--cor:${cor[d.tipo]}">
         <div class="data">Ano ${t.ano}, ${t.estacao}</div>
-        <div class="titulo">${escapar(d.nome)} <span class="era">${d.era}</span></div>
+        <div class="titulo">${titulo}</div>
         ${quem}
-        <div class="difusao"><span style="width:${pct(d.fracao)}"></span></div>
-        <div class="pct">${pct(d.fracao)} sabem</div>
+        ${esquecido ? '' : `<div class="difusao"><span style="width:${pct(d.fracao)}"></span></div><div class="pct">${pct(d.fracao)} sabem hoje</div>`}
       </div>`;
     })
     .join('');
   return (
-    `<div class="era-atual">Era atual: <b style="color:${cor[era] ?? '#fff'}">${era}</b> · ${populacao} pessoas</div>` +
-    (novas.length
+    `<div class="era-atual">${populacao} pessoas vivas</div>` +
+    (fatos.length
       ? `<div class="linha-tempo">${itens}</div>`
-      : '<p class="nota">Nenhuma descoberta nova ainda. Pessoas curiosas e inteligentes inventam coisas; as outras aprendem vendo e sendo ensinadas.</p>') +
-    `<h3 class="sub-lista">Desde o início</h3><div class="etiquetas">${inicio
+      : '<p class="nota">Nada novo ainda. Ninguém segue um roteiro: as ideias surgem do que as pessoas vivem (frio, fome, fogo, comida que brota), de quem observa e de quem ensina. Pode acontecer, ou não.</p>') +
+    `<h3 class="sub-lista">Já se sabia no começo</h3><div class="etiquetas">${inicio
       .map((d) => `<span>${escapar(d.nome)} · ${pct(d.fracao)}</span>`)
       .join('')}</div>`
   );

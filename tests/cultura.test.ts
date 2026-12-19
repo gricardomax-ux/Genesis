@@ -5,6 +5,7 @@ import { SEGUNDOS_POR_DIA } from '../src/shared/calendario';
 import { K, N_CONHECIMENTOS } from '../src/sim/cultura/conhecimentos';
 import { C } from '../src/sim/cultura/crencas';
 import { influenciaDiaria } from '../src/sim/cultura/influencia';
+import { experiencia, podeTentar } from '../src/sim/cultura/descobertas';
 import { TipoConstrucao } from '../src/sim/mundo/construcoes';
 import { T } from '../src/sim/pessoas/tracos';
 
@@ -26,7 +27,7 @@ describe('conhecimento e influência (marco 4)', () => {
     const s = new Simulacao(config(60, 'tempo'));
     const lista = s.descobertas();
     expect(lista.length).toBeGreaterThan(0);
-    expect(lista.every((d) => d.inicio)).toBe(true);
+    expect(lista.every((d) => d.tipo === 'inicio')).toBe(true);
     const p = s.pessoas;
     const i = 0;
     // Agricultura exige ferramenta e cesto.
@@ -36,8 +37,44 @@ describe('conhecimento e influência (marco 4)', () => {
     s.aprenderConhecimento(i, K.Ferramenta, 'teste');
     s.aprenderConhecimento(i, K.Cesto, 'teste');
     expect(s.aprenderConhecimento(i, K.Agricultura, 'teste', true)).toBe(true);
-    expect(s.descobertas().some((d) => d.nome.startsWith('Agricultura') && !d.inicio)).toBe(true);
-    expect(s.era()).toBe('Neolítico');
+    expect(s.descobertas().some((d) => d.nome.startsWith('Agricultura') && d.tipo === 'descoberta')).toBe(
+      true,
+    );
+  });
+
+  it('ideias nascem de experiências acumuladas, não de sorteio', () => {
+    const s = new Simulacao(config(40, 'experiencia'));
+    const p = s.pessoas;
+    const i = 0;
+    p.conhece.fill(0, i * N_CONHECIMENTOS, (i + 1) * N_CONHECIMENTOS);
+    p.conheceBits[i] = 0;
+    p.tracos[i * 32 + T.Curiosidade] = 1;
+    p.tracos[i * 32 + T.Inteligencia] = 1;
+    p.tracos[i * 32 + T.Criatividade] = 1;
+    // Uma noite fria só não basta; muitas noites frias levam à ideia do abrigo.
+    expect(experiencia(s, i, K.Abrigo, 0.05)).toBe(false);
+    expect(podeTentar(s, i, K.Abrigo)).toBe(false);
+    let teve = false;
+    for (let n = 0; n < 40 && !teve; n++) teve = experiencia(s, i, K.Abrigo, 0.05);
+    expect(teve).toBe(true);
+    expect(p.sabe(i, K.Abrigo)).toBe(true);
+    // Sem saber fazer ferramenta, não há experiência que leve à lança.
+    expect(experiencia(s, i, K.Lanca, 5)).toBe(false);
+  });
+
+  it('se todos que sabem morrem, o conhecimento se perde (e pode ser redescoberto)', () => {
+    const s = new Simulacao(config(40, 'perda'));
+    const p = s.pessoas;
+    const k = K.Pintura;
+    for (let i = 0; i < p.usados; i++) if (p.vivo[i]) p.conhece[i * N_CONHECIMENTOS + k] = 0;
+    for (let i = 0; i < p.usados; i++) p.conheceBits[i] &= ~(1 << k);
+    s.aprenderConhecimento(0, k, 'teste', true);
+    expect(s.descobertas().some((d) => d.nome === 'Pintura' && d.tipo !== 'esquecido')).toBe(true);
+    s.morrer(0, 'de velhice');
+    avancar(s, 1.05);
+    expect(s.descobertas().some((d) => d.nome === 'Pintura' && d.tipo === 'esquecido')).toBe(true);
+    s.aprenderConhecimento(1, k, 'teste', true);
+    expect(s.descobertas().some((d) => d.nome === 'Pintura' && d.tipo === 'redescoberta')).toBe(true);
   });
 
   it('o conhecimento se espalha com o tempo', () => {

@@ -1,16 +1,26 @@
 import type { Simulacao } from '../simulacao';
 import { Acao, Fase } from '../pessoas/pessoas';
 import { T } from '../pessoas/tracos';
-import { CONHECIMENTOS, type Era, K, N_CONHECIMENTOS } from './conhecimentos';
+import { CONHECIMENTOS, K, N_CONHECIMENTOS } from './conhecimentos';
 import { TipoConstrucao } from '../mundo/construcoes';
 
 /**
- * Descobertas: por acaso (curiosidade, inteligência, criatividade e a situação da pessoa),
- * observando alguém que já sabe, ou ensinando (ação Ensinar). Deus plantando ideias vem no marco 5.
+ * Descobertas nascem da experiência, nunca de um sorteio ou de uma meta de era.
+ *
+ * Cada situação vivida dá um pouco de "entendimento" sobre algo: lascar pedra solta faíscas
+ * (fogo), restos de comida jogados em volta do acampamento brotam (plantar), um bicho que cai vivo na armadilha
+ * (domesticar), passar frio dormindo (abrigo)... Quem é curioso, inteligente e criativo
+ * entende mais com a mesma experiência. Quando o entendimento chega a 1, a pessoa tem a ideia.
+ *
+ * Algumas coisas passam por tentativa: com meio entendimento a pessoa já tenta plantar ou
+ * prender um bicho, e só aprende de verdade se der certo.
+ *
+ * Também se aprende vendo alguém fazer e sendo ensinado. Se todos que sabem morrem sem
+ * ensinar, o conhecimento se perde. Nada disso tem ordem ou data marcada.
  */
 
-/** Chance-base por pessoa por dia, antes dos multiplicadores. */
-const CHANCE_BASE = 0.0009;
+/** A partir de quanto entendimento a pessoa já arrisca tentar (plantar, domar). */
+export const TENTATIVA = 0.5;
 
 /** Os requisitos de um conhecimento já são conhecidos pela pessoa? */
 export function podeAprender(s: Simulacao, i: number, k: number): boolean {
@@ -20,73 +30,75 @@ export function podeAprender(s: Simulacao, i: number, k: number): boolean {
   return true;
 }
 
-/** O quanto a situação da pessoa favorece descobrir cada coisa (1 = neutro, 0 = impossível agora). */
-function contexto(s: Simulacao, i: number, k: number): number {
+/** Quanto a cabeça da pessoa aproveita uma experiência (curiosidade, inteligência, criatividade). */
+function mente(s: Simulacao, i: number): number {
   const p = s.pessoas;
-  const inverno = s.estacao === 'Inverno';
-  switch (k) {
-    case K.Fogo:
-      return inverno ? 2 : 1;
-    case K.Ferramenta:
-      return 1.2;
-    case K.Lanca:
-    case K.Armadilha:
-      return p.ferramenta[i] > 0 ? 1.5 : 0.6;
-    case K.Pesca:
-      return s.campoAgua.distanciaEm(p.x[i], p.z[i]) < 80 ? 2 : 0.3;
-    case K.Cesto:
-      return s.estacao === 'Outono' ? 2 : 0.8;
-    case K.Abrigo:
-    case K.Cabana:
-      return p.calor[i] < 50 ? 2 : 0.8;
-    case K.Roupa:
-      return inverno || p.calor[i] < 40 ? 3 : 0.4;
-    case K.Pintura: {
-      let perto = false;
-      for (let c = 0; c < s.cavernas.length; c += 3)
-        if (Math.abs(s.cavernas[c] - p.x[i]) < 250 && Math.abs(s.cavernas[c + 1] - p.z[i]) < 250)
-          perto = true;
-      return perto ? 1.5 : 0.2;
-    }
-    case K.Enterro:
-      return p.tristeza[i] > 0.3 ? 4 : 0.3;
-    case K.Ritual:
-      return 0.5 + p.traco(i, T.Fe) * 2;
-    case K.Musica:
-      return 0.5 + p.felicidade[i] + (p.companhia[i] > 70 ? 0.5 : 0);
-    case K.Arco:
-      return p.ferramenta[i] === 2 ? 1.5 : 0.5;
-    case K.Agricultura: {
-      // Quem já guarda comida e vê sementes brotarem perto do acampamento tem a ideia.
-      const pilha = s.pilhaDoGrupo(p.bando[i], false);
-      return pilha >= 0 && s.construcoes.valor[pilha] > 30 ? 2 : 0.7;
-    }
-    case K.Domesticacao:
-      return s.construcoes.contar(TipoConstrucao.Pilha, p.x[i], p.z[i], 60) > 0 ? 1.3 : 0.8;
-    case K.Ceramica:
-      return s.fogoAcesoPerto(p.x[i], p.z[i], 30) >= 0 && s.campoAgua.distanciaEm(p.x[i], p.z[i]) < 100
-        ? 2
-        : 0.6;
-  }
-  return 1;
+  return (
+    (0.3 + p.traco(i, T.Curiosidade)) *
+    (0.3 + p.traco(i, T.Inteligencia)) *
+    (0.5 + p.traco(i, T.Criatividade))
+  );
 }
 
-/** Uma vez por dia: cada pessoa pode ter uma ideia nova por conta própria. */
-export function tentarDescobertas(s: Simulacao): void {
+const MOTIVOS: Record<number, string> = {
+  [K.Fogo]: 'entendeu como fazer fogo',
+  [K.Ferramenta]: 'percebeu que pedra lascada corta',
+  [K.Lanca]: 'teve a ideia de prender uma ponta num pau',
+  [K.Armadilha]: 'pensou num jeito de pegar bicho sem correr atrás',
+  [K.Pesca]: 'aprendeu sozinho a pegar peixe',
+  [K.Cesto]: 'trançou galhos para carregar mais',
+  [K.Abrigo]: 'juntou galhos para se proteger do frio',
+  [K.Cabana]: 'pensou num abrigo mais firme',
+  [K.Roupa]: 'se cobriu com a pele de um bicho',
+  [K.Musica]: 'começou a bater ritmos e cantar',
+  [K.Arco]: 'inventou um jeito de atirar de longe',
+  [K.Ceramica]: 'viu o barro endurecer no fogo',
+};
+
+/**
+ * Uma experiência que ensina um pouco sobre `k`. Retorna true se a pessoa teve a ideia agora.
+ * `quanto` é o valor para uma mente média; o requisito precisa ser conhecido.
+ */
+export function experiencia(s: Simulacao, i: number, k: number, quanto: number): boolean {
   const p = s.pessoas;
-  const rng = s.rng;
+  if (p.sabe(i, k) || !podeAprender(s, i, k)) return false;
+  const o = i * N_CONHECIMENTOS + k;
+  p.entendimento[o] += quanto * mente(s, i);
+  if (p.entendimento[o] < 1) return false;
+  return s.aprenderConhecimento(i, k, MOTIVOS[k] ?? 'teve uma ideia', true);
+}
+
+/** Já entende o bastante para tentar (mesmo sem saber de verdade)? */
+export function podeTentar(s: Simulacao, i: number, k: number): boolean {
+  const p = s.pessoas;
+  return p.sabe(i, k) || (p.entendimento[i * N_CONHECIMENTOS + k] >= TENTATIVA && podeAprender(s, i, k));
+}
+
+/**
+ * Uma vez por dia: experiências que vêm do lugar e da estação, não de uma ação.
+ * - restos de comida jogados em volta do acampamento brotam (plantar);
+ * - fogo natural de raio, no verão, ensina quem está perto (fogo).
+ */
+export function experienciasDiarias(s: Simulacao): void {
+  const p = s.pessoas;
+  const brotam = s.estacao === 'Primavera' || s.estacao === 'Verão';
+  // Restos de comida jogados em volta do acampamento brotam na primavera e no verão.
+  // (Os restos vão apodrecendo; o que caiu no outono ainda pode brotar na primavera.)
+  const brotos = new Float32Array(s.grupos.length);
+  for (let g = 0; g < s.grupos.length; g++) {
+    const sem = s.sementes[g] ?? 0;
+    if (brotam) brotos[g] = Math.min(1, sem / 600);
+    s.sementes[g] = sem * 0.95;
+  }
+  // Fogo de raio no verão (natureza, não progresso): às vezes uma árvore pega fogo.
+  if (s.estacao === 'Verão' && s.rng.chance(0.12)) s.raioIncendio();
   for (let i = 0; i < p.usados; i++) {
-    if (!p.vivo[i] || p.idade[i] < 12) continue;
-    const mente =
-      (0.2 + p.traco(i, T.Inteligencia)) *
-      (0.2 + p.traco(i, T.Curiosidade)) *
-      (0.5 + p.traco(i, T.Criatividade));
-    for (let k = 0; k < N_CONHECIMENTOS; k++) {
-      if (p.sabe(i, k) || !podeAprender(s, i, k)) continue;
-      const facilidade = 1 - CONHECIMENTOS[k].dificuldade;
-      const chance = CHANCE_BASE * facilidade * facilidade * mente * contexto(s, i, k);
-      if (rng.chance(chance)) s.aprenderConhecimento(i, k, 'teve uma ideia sozinho', true);
-    }
+    if (!p.vivo[i] || p.idade[i] < 8) continue;
+    const g = s.grupos[p.bando[i]];
+    const perto = g && Math.abs(p.x[i] - g.x) < 40 && Math.abs(p.z[i] - g.z) < 40;
+    if (perto && brotos[p.bando[i]] > 0) experiencia(s, i, K.Agricultura, 0.006 * brotos[p.bando[i]]);
+    const fogo = s.fogoNaturalPerto(p.x[i], p.z[i], 60);
+    if (fogo) experiencia(s, i, K.Fogo, 0.25);
   }
 }
 
@@ -120,9 +132,9 @@ export function conhecimentoVisivel(s: Simulacao, j: number): number {
     case Acao.Coletar:
       return p.sabe(j, K.Cesto) ? K.Cesto : -1;
     case Acao.Plantar:
-      return K.Agricultura;
+      return p.sabe(j, K.Agricultura) ? K.Agricultura : -1;
     case Acao.Domesticar:
-      return K.Domesticacao;
+      return p.sabe(j, K.Domesticacao) ? K.Domesticacao : -1;
     case Acao.GuardarComida:
       return p.sabe(j, K.Ceramica) ? K.Ceramica : -1;
     case Acao.Aquecer:
@@ -153,19 +165,4 @@ export function observarVizinhos(s: Simulacao, i: number): void {
       return;
     }
   }
-}
-
-/** Era da sociedade: a mais avançada que alguém vivo já alcançou. */
-export function eraAtual(s: Simulacao): Era {
-  const p = s.pessoas;
-  let bits = 0;
-  for (let i = 0; i < p.usados; i++) if (p.vivo[i]) bits |= p.conheceBits[i];
-  let era: Era = 'Paleolítico';
-  for (let k = 0; k < N_CONHECIMENTOS; k++) {
-    if (!(bits & (1 << k))) continue;
-    const e = CONHECIMENTOS[k].era;
-    if (e === 'Neolítico') return 'Neolítico';
-    if (e === 'Mesolítico') era = 'Mesolítico';
-  }
-  return era;
 }

@@ -276,7 +276,7 @@ worker.onmessage = (ev: MessageEvent<MsgDaSim>) => {
       painel.atualizar(msg.detalhes);
       break;
     case 'descobertas':
-      painelDescobertas.atualizar(htmlDescobertas(msg.lista, msg.era, msg.populacao));
+      painelDescobertas.atualizar(htmlDescobertas(msg.lista, msg.populacao));
       break;
     case 'progresso':
       hud.mostrarProgresso(msg.fracao >= 1 ? null : msg.fracao);

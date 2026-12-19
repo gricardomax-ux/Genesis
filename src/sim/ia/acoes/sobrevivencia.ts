@@ -8,6 +8,7 @@ import { TipoConstrucao } from '../../mundo/construcoes';
 import { ANIMAIS, TipoAnimal } from '../../mundo/animais';
 import { FORRAGEIO_ESTACAO } from '../../mundo/recursos';
 import { type DefAcao, falta, frase, IMPOSSIVEL } from './tipos';
+import { experiencia } from '../../cultura/descobertas';
 import {
   fazerAqui,
   irAoAnimal,
@@ -187,6 +188,8 @@ export const comer: DefAcao = {
     } else ganho = colherFruta(s, r);
     if (ganho > 0) {
       p.comida[i] = Math.min(100, p.comida[i] + ganho);
+      // Comendo no acampamento, os restos (sementes, caroços) vão parar no chão em volta.
+      if (r < 0) s.jogarSementes(p.bando[i], p.x[i], p.z[i], ganho);
       if (p.comida[i] >= 95) terminar(s, i);
     } else if (p.comida[i] < 70) {
       p.acao[i] = Acao.Forragear;
@@ -258,7 +261,11 @@ export const beber: DefAcao = {
     const p = s.pessoas;
     p.visual[i] = Visual.Agachado;
     p.agua[i] = Math.min(100, p.agua[i] + 30 * dt);
-    if (p.agua[i] >= 100) terminar(s, i);
+    if (p.agua[i] >= 100) {
+      // Com fome, olhando a água, a pessoa repara nos peixes.
+      if (p.comida[i] < 50) experiencia(s, i, K.Pesca, 0.02);
+      terminar(s, i);
+    }
   },
   pensar: (s, i, indo) =>
     indo
@@ -320,7 +327,12 @@ export const dormir: DefAcao = {
     const dia = s.hora >= 6 && s.hora < 20;
     const descansado = p.energia[i] >= (dia ? 90 : 100);
     const emergencia = p.agua[i] < 12 || p.comida[i] < 8 || p.calor[i] < 8;
-    if ((descansado && dia) || emergencia || (dia && p.energia[i] >= 100)) terminar(s, i);
+    if ((descansado && dia) || emergencia || (dia && p.energia[i] >= 100)) {
+      // Uma noite de frio faz pensar num jeito de se proteger.
+      if (p.calor[i] < 40) experiencia(s, i, K.Abrigo, 0.05);
+      if (p.calor[i] < 50) experiencia(s, i, K.Cabana, 0.015);
+      terminar(s, i);
+    }
   },
   pensar: (s, i, indo) =>
     indo
@@ -392,7 +404,11 @@ export const coletar: DefAcao = {
     // Com cesto, carrega mais e colhe mais rápido.
     if (p.sabe(i, K.Cesto)) p.timer[i] = 1.8;
     p.carregando[i] += g;
-    if (g === 0 || p.carregando[i] >= capacidade(s, i)) terminar(s, i);
+    if (g === 0 || p.carregando[i] >= capacidade(s, i)) {
+      // Mãos cheias e ainda tem fruta: dá vontade de inventar algo para carregar mais.
+      if (g > 0) experiencia(s, i, K.Cesto, 0.04);
+      terminar(s, i);
+    }
   },
   pensar: (s, i, indo) =>
     s.pessoas.alvoRecurso[i] <= -10
@@ -483,6 +499,8 @@ export const cacar: DefAcao = {
         for (const k of todos) if (k !== j) p.ajustarRelacao(j, p.uid[k], 0.05, 0.05, 0.03);
         terminar(s, j);
       }
+      // No frio, a pele do bicho abatido dá uma ideia.
+      if (s.estacao === 'Inverno' || p.calor[i] < 50) experiencia(s, i, K.Roupa, 0.15);
       // Ferramentas às vezes quebram.
       if (p.ferramenta[i] > 0 && s.rng.chance(0.15)) p.ferramenta[i] = 0;
       if (s.animais.tipo[a] === TipoAnimal.Mamute)
@@ -493,6 +511,11 @@ export const cacar: DefAcao = {
         );
       return;
     }
+    // Errou o golpe: a frustração ensina (pedra que corta, ponta no pau, pegar sem correr, atirar de longe).
+    if (p.ferramenta[i] === 0) experiencia(s, i, K.Ferramenta, 0.03);
+    else if (!p.sabe(i, K.Lanca)) experiencia(s, i, K.Lanca, 0.015);
+    experiencia(s, i, K.Armadilha, 0.006);
+    experiencia(s, i, K.Arco, 0.004);
   },
   pensar: (s, i, indo) => {
     const a = s.pessoas.alvoRecurso[i];
@@ -524,6 +547,7 @@ export const pescar: DefAcao = {
     if (p.timer[i] > 0) return;
     if (s.rng.chance(p.sabe(i, K.Pesca) ? 0.55 : 0.15)) {
       p.carregando[i] += 25;
+      experiencia(s, i, K.Pesca, 0.3);
       return terminar(s, i);
     }
     p.alvoRecurso[i]--;
@@ -576,6 +600,8 @@ export const fazerFogo: DefAcao = {
       if (apagada) s.construcoes.versao++;
     }
     p.status[i] = Math.min(100, p.status[i] + 3);
+    // Fogueira perto do rio: o barro em volta endurece.
+    if (s.campoAgua.distanciaEm(p.x[i], p.z[i]) < 60) experiencia(s, i, K.Ceramica, 0.02);
     terminar(s, i);
   },
   pensar: (s, i, indo) =>
@@ -613,6 +639,7 @@ export const fazerFerramenta: DefAcao = {
     p.timer[i] -= dt;
     if (p.timer[i] > 0) return;
     p.ferramenta[i] = p.sabe(i, K.Lanca) ? 2 : 1;
+    experiencia(s, i, K.Fogo, 0.04); // pedra batendo em pedra solta faísca
     terminar(s, i);
   },
   pensar: (s, i, indo) =>

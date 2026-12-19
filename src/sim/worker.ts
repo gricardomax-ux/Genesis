@@ -190,7 +190,7 @@ self.onmessage = (ev: MessageEvent<MsgParaSim>) => {
           enviar({
             tipo: 'descobertas',
             lista: sim.descobertas(),
-            era: sim.era(),
+
             populacao: sim.pessoas.vivos,
           });
         break;

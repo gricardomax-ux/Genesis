@@ -29,9 +29,12 @@ No Android, abra o link no Chrome e use **⋮ → Adicionar à tela inicial** (o
 - **Marco 4:**
   - Influência social diária: crenças fluem pelas relações, pesando afeto, respeito e prestígio (líderes pesam mais). Conformistas seguem a maioria; os "do contra" rejeitam justamente o que todos pensam. Abertura acelera; teimosia e tradição freiam; crenças compatíveis entram mais fácil; o que não é reforçado se apaga.
   - Hábitos: ver muita gente fazendo algo vira costume (e aversão para os do contra). Quem pensa diferente do grupo acumula dissidência e pode sair ou fundar outro bando levando quem pensa igual. Grupos com crenças opostas passam a se estranhar.
-  - Descobertas por acaso (curiosidade, inteligência, criatividade e a situação da pessoa), por observação e por ensino, com pré-requisitos. A sociedade pode chegar sozinha ao Mesolítico (arco) e ao Neolítico (agricultura, domesticação, cerâmica).
-  - Neolítico: roças que crescem com cuidado e são colhidas, currais com animais domesticados que dão carne, potes de cerâmica que conservam a comida. Cesto, arco, armadilha e música têm efeito no jogo. A terra sustenta mais gente quando se planta e cria.
-  - Linha do tempo das descobertas (botão Descobertas), com era atual, quem descobriu e quanto da população já sabe.
+  - **Sem roteiro de eras.** Nada empurra a sociedade para a próxima fase. As ideias nascem do que as pessoas vivem: lascar pedra solta faíscas (fogo), noites frias (abrigo), mãos cheias (cesto), errar a caça (ferramenta, lança, armadilha, arco), pele de bicho no inverno (roupa), restos de comida que brotam em volta do acampamento (plantar), bicho que cai vivo na armadilha (domesticar), fogueira perto do rio (cerâmica), fogo de raio no verão. Quem é curioso, inteligente e criativo aproveita mais cada experiência. Plantar e domar passam por tentativa: só se aprende de verdade se der certo.
+  - Também se aprende vendo e sendo ensinado. Se todos que sabem morrem sem ensinar, o conhecimento se perde (e pode ser redescoberto). Pode acontecer em qualquer ordem, ou nunca.
+  - Sem teto de população: o tamanho do povo depende de comida real, doença (crianças e famintos adoecem mais), partos e amamentação (o caçula pequeno segura a próxima gravidez). Plantar e criar dão mais comida e, por consequência, mais gente sobrevive.
+  - Neolítico possível: roças que crescem com cuidado e são colhidas, currais que dão carne, potes de cerâmica que conservam a comida. Cesto, arco, armadilha e música têm efeito no jogo.
+  - Linha do tempo (botão Descobertas): o que foi descoberto, perdido e redescoberto, quem e de que bando, e quanto da população sabe hoje.
+  - Futuro: escolher o período em que o mundo começa (pré-história, Neolítico, Roma, Idade Média, hoje). A era define só o ponto de partida.
   - Marcar pessoas com ★ (salvo por mundo no aparelho): lista de marcados, estrela sobre a cabeça e notificações **só** do que acontece com quem está marcado (filhos, brigas, liderança, ideias aprendidas, doença, morte).
 
 ## Como rodar

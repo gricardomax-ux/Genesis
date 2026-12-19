@@ -177,6 +177,8 @@ export class Pessoas {
   readonly habito = new Float32Array(this.cap * N_ACOES);
   /** Quanto as crenças da pessoa destoam das do seu grupo (0 = igual, 1 = oposto). */
   readonly dissidencia = new Float32Array(this.cap);
+  /** Entendimento parcial de cada conhecimento (0 a 1), juntado por experiências; 1 = teve a ideia. */
+  readonly entendimento = new Float32Array(this.cap * N_CONHECIMENTOS);
 
   // Relações esparsas.
   readonly relUid = new Uint32Array(this.cap * MAX_RELACOES);
@@ -265,6 +267,7 @@ export class Pessoas {
     this.pesoAcao.fill(0, i * N_ACOES, (i + 1) * N_ACOES);
     this.habito.fill(0, i * N_ACOES, (i + 1) * N_ACOES);
     this.dissidencia[i] = 0;
+    this.entendimento.fill(0, i * N_CONHECIMENTOS, (i + 1) * N_CONHECIMENTOS);
     this.relUid.fill(0, i * MAX_RELACOES, (i + 1) * MAX_RELACOES);
     this.acao[i] = Acao.Descansar;
     this.fase[i] = Fase.Livre;

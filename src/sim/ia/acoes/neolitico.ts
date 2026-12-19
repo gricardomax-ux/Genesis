@@ -5,6 +5,7 @@ import { K } from '../../cultura/conhecimentos';
 import { TipoConstrucao } from '../../mundo/construcoes';
 import { TipoAnimal } from '../../mundo/animais';
 import { type DefAcao, falta, IMPOSSIVEL } from './tipos';
+import { podeTentar } from '../../cultura/descobertas';
 import { irAoAnimal, irPara, Modo, terminar } from '../util';
 
 /** Máximo de roças por grupo. */
@@ -16,8 +17,8 @@ function rocaParaCuidar(s: Simulacao, g: number): number {
   const c = s.construcoes;
   let melhor = -1;
   let maisVelha = Infinity;
-  for (let k = 0; k < c.usados; k++) {
-    if (!c.ativo[k] || c.tipo[k] !== TipoConstrucao.Roca || c.grupo[k] !== g) continue;
+  for (const k of s.rocasDoGrupo(g)) {
+    if (!c.ativo[k] || c.tipo[k] !== TipoConstrucao.Roca) continue;
     if (Math.abs(c.x[k] - grupo.x) > 60 || Math.abs(c.z[k] - grupo.z) > 60) continue;
     if (c.aux[k] < maisVelha) {
       maisVelha = c.aux[k];
@@ -33,7 +34,7 @@ export const plantar: DefAcao = {
   imitavel: true,
   pontuar: (s, i) => {
     const p = s.pessoas;
-    if (s.ehNoite || s.estacao === 'Inverno' || !p.sabe(i, K.Agricultura)) return IMPOSSIVEL;
+    if (s.ehNoite || s.estacao === 'Inverno' || !podeTentar(s, i, K.Agricultura)) return IMPOSSIVEL;
     const roca = rocaParaCuidar(s, p.bando[i]);
     // Roça sem cuidado há mais de um dia pede atenção; sem roça, vale abrir uma.
     const abandono = roca < 0 ? 1 : Math.min(1, (s.tempo - s.construcoes.aux[roca]) / 1200);
@@ -58,9 +59,10 @@ export const plantar: DefAcao = {
         const x = grupo.x + Math.cos(ang) * d;
         const z = grupo.z + Math.sin(ang) * d;
         if (!s.nav.passavel(x, z) || !s.lugarLivre(x, z, 6)) continue;
-        roca = c.criar(TipoConstrucao.Roca, x, z, g, 0, ang);
+        roca = c.criar(TipoConstrucao.Roca, x, z, g, 0, ang, p.uid[i]);
         if (roca >= 0) {
           c.aux[roca] = s.tempo;
+          s.rocasDoGrupo(g).push(roca);
           s.versaoAparencia++;
         }
         break;
@@ -89,16 +91,18 @@ export const plantar: DefAcao = {
       terminar(s, i);
     }
   },
-  pensar: (_s, _i, indo) =>
-    indo ? 'A terra precisa de cuidado para dar comida.' : 'Arranco o mato, a planta cresce.',
+  pensar: (s, i, indo) =>
+    !s.pessoas.sabe(i, K.Agricultura)
+      ? indo
+        ? 'Onde a comida velha caiu, nasceu planta... e se eu enterrar umas sementes?'
+        : 'Vou cuidar disso aqui e ver se brota.'
+      : indo
+        ? 'A terra precisa de cuidado para dar comida.'
+        : 'Arranco o mato, a planta cresce.',
 };
 
 function contarRocas(s: Simulacao, g: number): number {
-  const c = s.construcoes;
-  let n = 0;
-  for (let k = 0; k < c.usados; k++)
-    if (c.ativo[k] && c.tipo[k] === TipoConstrucao.Roca && c.grupo[k] === g) n++;
-  return n;
+  return s.rocasDoGrupo(g).length;
 }
 
 export const domesticar: DefAcao = {
@@ -107,7 +111,7 @@ export const domesticar: DefAcao = {
   imitavel: true,
   pontuar: (s, i) => {
     const p = s.pessoas;
-    if (s.ehNoite || !p.sabe(i, K.Domesticacao)) return IMPOSSIVEL;
+    if (s.ehNoite || !podeTentar(s, i, K.Domesticacao)) return IMPOSSIVEL;
     const curral = s.curralDoGrupo(p.bando[i], false);
     const animais = curral >= 0 ? s.construcoes.valor[curral] : 0;
     if (animais >= 8) return IMPOSSIVEL;
@@ -150,6 +154,9 @@ export const domesticar: DefAcao = {
       s.versaoAparencia++;
       p.status[i] = Math.min(100, p.status[i] + 10);
       p.registrar(i, `${s.dataCurta()}: trouxe um animal para o curral.`);
+      // Deu certo prender um bicho: agora entende de verdade.
+      if (!p.sabe(i, K.Domesticacao))
+        s.aprenderConhecimento(i, K.Domesticacao, 'conseguiu prender um bicho vivo', true);
       terminar(s, i);
     } else if (s.rng.chance(0.25)) terminar(s, i); // o bicho escapou
   },

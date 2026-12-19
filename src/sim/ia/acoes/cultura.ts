@@ -87,7 +87,7 @@ export const ritual: DefAcao = {
     p.definirCrenca(i, C.Espiritos, p.crenca(i, C.Espiritos) + 0.02 + juntos * 0.01);
     // Rezar junto, de vez em quando, vira um ritual de verdade (com gestos, cantos, regras).
     if (!p.sabe(i, K.Ritual) && juntos >= 2 && s.rng.chance(0.02 + p.traco(i, T.Criatividade) * 0.03))
-      s.aprenderConhecimento(i, K.Ritual, 'criou um ritual rezando com os outros');
+      s.aprenderConhecimento(i, K.Ritual, 'criou um ritual rezando com os outros', true);
     // Grupos que conhecem rituais e têm gente o bastante erguem um totem.
     const g = s.grupos[p.bando[i]];
     if (
@@ -153,7 +153,7 @@ export const pintarCaverna: DefAcao = {
     const x = s.cavernas[c * 3];
     const z = s.cavernas[c * 3 + 1];
     const primeira = !p.sabe(i, K.Pintura);
-    if (primeira) s.aprenderConhecimento(i, K.Pintura, 'inventou sozinho numa caverna');
+    if (primeira) s.aprenderConhecimento(i, K.Pintura, 'inventou sozinho numa caverna', true);
     if (s.construcoes.contar(TipoConstrucao.Pintura, x, z, 8) < 6) {
       s.construcoes.criar(
         TipoConstrucao.Pintura,
@@ -231,7 +231,7 @@ export const enterrar: DefAcao = {
       const nome = s.nomeDoMorto(u);
       c.remover(k);
       c.criar(TipoConstrucao.Tumulo, c.x[k], c.z[k], p.bando[i], 0, c.rot[k], u);
-      if (!p.sabe(i, K.Enterro)) s.aprenderConhecimento(i, K.Enterro, `enterrando ${nome}`);
+      if (!p.sabe(i, K.Enterro)) s.aprenderConhecimento(i, K.Enterro, `enterrando ${nome}`, true);
       p.tristeza[i] = Math.max(0, p.tristeza[i] - 0.25);
       p.sentido[i] = Math.min(100, p.sentido[i] + 25);
       p.definirCrenca(i, C.EnterrarMortos, p.crenca(i, C.EnterrarMortos) + 0.08);
