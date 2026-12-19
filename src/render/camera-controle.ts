@@ -69,6 +69,11 @@ export class CameraControle {
   }
 
   /** Posiciona a câmera de uma vez (sem suavizar). */
+  /** Ponto do chão no centro da tela e a distância da câmera até ele. */
+  centro(): { x: number; z: number; dist: number } {
+    return { x: this.alvoS.x, z: this.alvoS.z, dist: this.distS };
+  }
+
   posicionar(x: number, z: number, dist = this.dist): void {
     this.alvo.set(x, 0, z);
     this.alvoS.copy(this.alvo);
@@ -118,7 +123,7 @@ export class CameraControle {
         let da = angulo - this.gesto.angulo;
         if (da > Math.PI) da -= Math.PI * 2;
         if (da < -Math.PI) da += Math.PI * 2;
-        this.giro -= da;
+        this.giro += da; // dedos no sentido horário giram a câmera no mesmo sentido
         // Dois dedos para cima/baixo: inclinação.
         this.incl += (meioY - this.gesto.meioY) * 0.004;
         this.limitar();

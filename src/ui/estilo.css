@@ -756,3 +756,179 @@ select {
 #ui:has(.painel.aberto) .eventos {
   display: none;
 }
+
+/* Menu de ideias (lupa). */
+.painel-ideias {
+  width: min(560px, calc(100% - 12px));
+  max-height: calc(100vh - var(--seg-topo) - var(--seg-base) - 200px);
+  display: none;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 12px;
+}
+.painel-ideias.aberto {
+  display: flex;
+}
+.busca-linha {
+  display: flex;
+  gap: 6px;
+}
+.busca-linha input {
+  flex: 1;
+  min-width: 0;
+  font-size: 16px;
+}
+.painel-ideias .contador {
+  font-size: 11px;
+  color: var(--texto-fraco);
+  margin: 4px 2px 6px;
+}
+.abas-ideias {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  flex-shrink: 0;
+  scrollbar-width: none;
+}
+.abas-ideias button {
+  flex-shrink: 0;
+  min-height: 34px;
+  padding: 0 10px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.ideias-corpo {
+  flex: 1;
+  min-height: 120px;
+  overflow-y: auto;
+  margin: 8px 0;
+}
+.ideias-corpo .item {
+  min-height: 40px;
+  padding: 6px 10px;
+  font-size: 14px;
+  text-align: left;
+  justify-content: flex-start;
+}
+.ideias-corpo .item.livre {
+  border-style: dashed;
+  color: var(--texto-fraco);
+}
+.ideias-corpo .espalhando {
+  border: 1px solid var(--borda);
+  border-radius: 12px;
+  justify-content: space-between;
+}
+.ideias-corpo .espalhando .crentes {
+  color: var(--divino);
+  white-space: nowrap;
+}
+.chips {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  margin-bottom: 6px;
+  scrollbar-width: none;
+}
+.chips button {
+  flex-shrink: 0;
+  min-height: 32px;
+  font-size: 12px;
+  white-space: nowrap;
+  padding: 0 9px;
+}
+.colunas {
+  display: grid;
+  grid-template-columns: 1.1fr 1.3fr 0.9fr 1.2fr;
+  gap: 4px;
+  overflow-x: auto;
+}
+.coluna {
+  min-width: 96px;
+  display: flex;
+  flex-direction: column;
+}
+.coluna-titulo {
+  font-size: 11px;
+  color: var(--divino);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 4px;
+}
+.coluna-itens {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 34vh;
+  overflow-y: auto;
+  position: relative;
+}
+.coluna-itens button {
+  min-height: 34px;
+  font-size: 12px;
+  padding: 4px 6px;
+  text-align: left;
+  line-height: 1.2;
+}
+.ideias-rodape {
+  flex-shrink: 0;
+  border-top: 1px solid var(--borda);
+  padding-top: 8px;
+}
+.previa {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  color: var(--divino);
+}
+.previa span {
+  flex: 1;
+}
+.previa span.vazia {
+  color: var(--texto-fraco);
+  font-weight: 400;
+}
+.previa button.marcado {
+  color: #ffd34d;
+  border-color: #ffd34d;
+}
+.linha-forca {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--texto-fraco);
+  margin: 4px 0;
+}
+.linha-forca input {
+  flex: 1;
+  min-height: 30px;
+  accent-color: var(--divino);
+}
+.linha-forca span {
+  min-width: 96px;
+  color: var(--texto);
+}
+.alvos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.alvos button,
+.alvos select {
+  min-height: 34px;
+  font-size: 12px;
+  padding: 0 8px;
+}
+.alvos select.ativo {
+  border-color: var(--divino);
+  color: var(--divino);
+}
+.plantar:disabled {
+  opacity: 0.5;
+}
+/* Com a lupa aberta, o painel da pessoa sai da frente. */
+#ui:has(.painel-ideias.aberto) .folha {
+  display: none;
+}

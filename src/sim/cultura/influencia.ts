@@ -66,6 +66,9 @@ export function influenciaDiaria(s: Simulacao): void {
         const compat = s.crencas.compatibilidade(id, forcaDe);
         delta = (media - minha) * TAXA * (0.3 + conformismo) * Math.max(0, abertura) * (1 + compat * 0.4);
       }
+      // Ideias plantadas com "e ensinar aos outros" pegam mais; "em segredo", menos.
+      const ideia = s.ideias.get(id);
+      if (ideia && delta > 0 === media > 0) delta *= ideia.contagio;
       // Tradição freia, principalmente quando a mudança é para abandonar algo que já se acredita.
       if (minha !== 0 && Math.sign(delta) !== Math.sign(minha)) delta *= tradicao;
       let nova = minha + delta;

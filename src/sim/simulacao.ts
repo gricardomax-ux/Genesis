@@ -25,6 +25,7 @@ import { GeradorNomes } from './pessoas/nomes';
 import { cabeloPorIdade, escalaPorIdade, gerarAparencia } from './pessoas/aparencia';
 import { gerarTracos, herdarTracos, N_TRACOS, T, TRACOS_DE_CRIACAO } from './pessoas/tracos';
 import { C, CRENCAS_BASICAS, RegistroCrencas } from './cultura/crencas';
+import { efeitosDiarios, type DefIdeia } from './cultura/ideias';
 import { CHANCE_INICIAL, CONHECIMENTOS, K, N_CONHECIMENTOS } from './cultura/conhecimentos';
 import { Diario, type TipoEvento } from './social/diario';
 import {
@@ -108,6 +109,10 @@ export class Simulacao {
   readonly construcoes = new Construcoes();
   readonly diario = new Diario();
   readonly crencas = new RegistroCrencas();
+  /** Ideias plantadas por Deus (id da crença → efeitos). */
+  readonly ideias = new Map<number, DefIdeia>();
+  /** Reação recente a uma ideia (uid → pensamento até um tempo), mostrada no lugar do pensamento normal. */
+  readonly pensamentosDeus = new Map<number, { texto: string; ate: number }>();
   readonly gradePessoas: GradeDinamica;
   readonly gradePedras: GradeEstatica;
   /** Entradas de cavernas alcançáveis: [x, z, rotação] por caverna. */
@@ -1043,7 +1048,14 @@ export class Simulacao {
     // Influência: uma crença forte de um passa um pouco para o outro.
     const [fala, ouve] = this.rng.chance(0.5) ? [i, j] : [j, i];
     const o = fala * MAX_CRENCAS;
-    const k = this.rng.inteiro(0, MAX_CRENCAS - 1);
+    let k = this.rng.inteiro(0, MAX_CRENCAS - 1);
+    // Ideias novas são assunto: quem acredita numa fala dela com mais frequência.
+    if (this.ideias.size && this.rng.chance(0.7)) {
+      const vagas: number[] = [];
+      for (let v = 0; v < MAX_CRENCAS; v++)
+        if (this.ideias.has(p.crencaId[o + v]) && Math.abs(p.crencaForca[o + v]) > 0.3) vagas.push(v);
+      if (vagas.length) k = vagas[this.rng.inteiro(0, vagas.length - 1)];
+    }
     const id = p.crencaId[o + k];
     if (id >= 0 && Math.abs(p.crencaForca[o + k]) > 0.3) {
       const r = p.relacao(ouve, p.uid[fala]);
@@ -1052,9 +1064,32 @@ export class Simulacao {
         (p.traco(ouve, T.Sugestionabilidade) + p.traco(ouve, T.Conformismo)) / 2 -
         p.traco(ouve, T.Teimosia) * 0.4;
       const compat = this.crencas.compatibilidade(id, (c) => p.crenca(ouve, c));
-      const peso = Math.max(0, 0.08 * confia * (0.3 + aberto) * (1 + compat * 0.5));
       const atual = p.crenca(ouve, id);
-      p.definirCrenca(ouve, id, atual + (p.crencaForca[o + k] - atual) * peso);
+      const ideia = this.ideias.get(id);
+      if (ideia) {
+        // Ideia nova passa como boato: quem ouve adere (ou não) de uma vez.
+        const forca = p.crencaForca[o + k];
+        const chance =
+          (0.1 + aberto * 0.5 + confia * 0.3 + compat * 0.3 + Math.max(-0.3, p.crenca(ouve, C.Deus)) * 0.1) *
+          ideia.contagio *
+          Math.abs(forca);
+        if (this.rng.chance(Math.max(0, Math.min(0.9, chance)))) {
+          // Ouvir de novo de outra pessoa reforça.
+          const nova = Math.sign(forca) === Math.sign(atual) ? atual + forca * 0.08 : forca * 0.75;
+          if (Math.abs(nova) > Math.abs(atual)) {
+            p.definirCrenca(ouve, id, nova);
+            if (nova > 0.3 && atual <= 0.3)
+              this.eventoPessoal(
+                ouve,
+                'ideia',
+                `${p.nomes[ouve]} ouviu de ${p.nomes[fala]}: “${ideia.texto}”.`,
+              );
+          }
+        }
+      } else {
+        const peso = Math.max(0, 0.08 * confia * (0.3 + aberto) * (1 + compat * 0.5));
+        p.definirCrenca(ouve, id, atual + (p.crencaForca[o + k] - atual) * peso);
+      }
     }
     // Fofoca: más lembranças sobre alguém mancham a reputação dessa pessoa.
     for (const m of p.memorias[fala]) {
@@ -1323,6 +1358,8 @@ export class Simulacao {
     this.adotarOrfaos();
     experienciasDiarias(this);
     influenciaDiaria(this);
+    efeitosDiarios(this);
+    for (const [u, pd] of this.pensamentosDeus) if (pd.ate <= this.tempo) this.pensamentosDeus.delete(u);
     this.conferirEsquecidos();
     this.rotinaNeolitica();
     recontarMembros(this);
@@ -1592,6 +1629,11 @@ export class Simulacao {
   private pensamento(i: number, indo: boolean, alvo: string): string {
     const p = this.pessoas;
     const a = p.acao[i];
+    const deus = this.pensamentosDeus.get(p.uid[i]);
+    if (deus) {
+      if (deus.ate > this.tempo) return deus.texto;
+      this.pensamentosDeus.delete(p.uid[i]);
+    }
     if (p.fase[i] === Fase.Livre) return 'Hmm... o que eu faço agora?';
     if (p.saude[i] < 25 && a !== Acao.Dormir)
       return `Estou muito ${p.sexo[i] === 0 ? 'fraca' : 'fraco'}... não sei se aguento.`;

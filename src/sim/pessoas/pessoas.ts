@@ -99,7 +99,7 @@ export interface Memoria {
 /** Vagas de relação por pessoa (só quem ela conhece de verdade). */
 export const MAX_RELACOES = 28;
 /** Vagas de crença por pessoa. */
-export const MAX_CRENCAS = 16;
+export const MAX_CRENCAS = 24;
 export const MAX_MEMORIAS = 12;
 
 /**

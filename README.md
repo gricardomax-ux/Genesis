@@ -6,7 +6,7 @@ Simulador de civilização pré-histórica para celular em que você é Deus. Sa
 
 No Android, abra o link no Chrome e use **⋮ → Adicionar à tela inicial** (ou "Instalar app"). Depois do primeiro acesso o jogo funciona offline e avisa quando houver versão nova.
 
-## Estado atual: marco 4
+## Estado atual: marco 5
 
 - **Marco 1:** Vite + TypeScript (strict) + three.js, PWA instalável e offline, deploy automático, terreno procedural (ilha, vale, litoral), câmera de toque.
 - **Marco 2:**
@@ -36,6 +36,15 @@ No Android, abra o link no Chrome e use **⋮ → Adicionar à tela inicial** (o
   - Linha do tempo (botão Descobertas): o que foi descoberto, perdido e redescoberto, quem e de que bando, e quanto da população sabe hoje.
   - Futuro: escolher o período em que o mundo começa (pré-história, Neolítico, Roma, Idade Média, hoje). A era define só o ponto de partida.
   - Marcar pessoas com ★ (salvo por mundo no aparelho): lista de marcados, estrela sobre a cabeça e notificações **só** do que acontece com quem está marcado (filhos, brigas, liderança, ideias aprendidas, doença, morte).
+- **Marco 5: ideias plantadas por Deus.**
+  - Gramática: **[ação] + [alvo] + [força] + [detalhe opcional]**, como "Temer o fogo muito, só à noite". São 180 ações, 530 alvos (natureza, lugares, animais, plantas, objetos, comida, pessoas, conceitos, atividades, deuses, corpo), 7 forças, 43 detalhes e cerca de 200 ideias prontas (técnicas, religião, Deus, morte, sociedade, família, guerra e paz, costumes, ideias estranhas…). Ação e alvo só combinam se fizer sentido (não dá para "comer o trovão"). Contando pessoas e bandos vivos como alvos, são dezenas de milhões de ideias.
+  - Ideias também podem ser escritas do seu jeito (texto livre): viram uma crença nova com exatamente aquele texto.
+  - **Lupa 💡:** busca instantânea (poucos milissegundos), sem gerar as combinações na memória: cada parte é indexada separadamente e só as melhores são combinadas. Tolera falta de acento, letras trocadas e erros de digitação ("tmer o fógo" acha "Temer o fogo"). Abas: Buscar, Construir (colunas de ação, alvo filtrado por categoria e compatibilidade, força e detalhe), Prontas, Recentes, Favoritas e Espalhando (quantos acreditam em cada ideia). Botão 🎲 para uma ideia aleatória. Também abre pelo 💡 no painel da pessoa.
+  - Plantar em: só a pessoa selecionada, o bando dela, todos perto dela, o centro da tela (o raio cresce com o zoom) ou um bando escolhido. O celular vibra ao plantar.
+  - Cada pessoa decide se aceita, fica em dúvida ou rejeita, conforme a sugestionabilidade, a fé, a abertura, a teimosia, a tradição, as crenças que já tem (compatíveis ou opostas), o desespero (fome, doença e tristeza fazem aceitar mais), a força da ideia (ideias extremas são mais difíceis) e se acredita em Deus. Aparece um ícone sobre a cabeça (✓, ~ ou ✗) e um balão com o que ela pensou ("Temer o fogo? Mas o fogo é sagrado... não."), que também fica no painel dela por um tempo.
+  - A ideia vira **dados**: uma crença nova (ou reforço de uma existente), ajustes nas crenças básicas, peso das ações (temer o fogo diminui a vontade de fazer fogo; adorar o sol leva a rituais), conhecimentos (Deus pode ensinar agricultura: "faça um risco no chão, ponha a semente, cubra e regue"), relações (amar ou temer alguém ou um bando) e pequenas mudanças de traços.
+  - Ideias aceitas se espalham de boca em boca: quem acredita fala do assunto, e quem ouve adere conforme a confiança, a abertura e a compatibilidade. Detalhes como "e ensinar isso aos outros" espalham mais; "em segredo", menos. Sem reforço, a ideia se apaga; os "do contra" passam a ser contra.
+  - Notificações de marcados: aceitou, rejeitou ou ficou em dúvida, ouviu de alguém, passou a acreditar.
 
 ## Como rodar
 
@@ -63,6 +72,7 @@ src/
 │  ├─ social/   grupos, líderes, alianças, diário de acontecimentos
 │  └─ ia/       contexto (o que cada um percebe), movimento e as 40 ações (ia/acoes)
 ├─ render/   three.js: cena, terreno, cenário instanciado, câmera
+├─ ideias/   gramática das ideias (ações, alvos, forças, detalhes, prontas) e a busca da lupa
 ├─ ui/       interface em HTML/CSS por cima do canvas
 └─ pwa.ts    service worker e aviso de nova versão
 ```
@@ -72,7 +82,8 @@ src/
 - **Ticks fixos** de 0,1 s de jogo (10 por segundo em 1x). Acima de 20x e no "+1 ano", cada tick vale mais tempo para não travar o celular.
 - **Pessoas em arrays tipados** (estrutura de arrays): posição, necessidades, ação. Nomes e aparência ficam em objetos comuns.
 - **IA por utilidade:** cada uma das 40 ações (em `sim/ia/acoes`) sabe pontuar o quanto a pessoa quer fazê-la agora, a partir de necessidades, emoções, traços, crenças, relações e do que ela percebe em volta (`Contexto`). A escolha é um sorteio "softmax": pessoas impulsivas são mais imprevisíveis. Ações "imitáveis" ficam mais prováveis quando muita gente perto está fazendo. Nada é roteirizado: guerras, roubos e alianças surgem dessas regras.
-- Cada ação tem um ajuste de peso por pessoa (`pesoAcao`), que as ideias plantadas por Deus vão usar a partir do marco 5.
+- Cada ação tem um ajuste de peso por pessoa (`pesoAcao`), recalculado todo dia a partir das ideias em que a pessoa acredita (`sim/cultura/ideias.ts`).
+- **Ideias:** as partes ficam em `src/ideias/` como dados escritos à mão, com efeitos numa mini-linguagem (`c:FogoSagrado+0.3 a:FazerFogo-0.2 k:Agricultura t:Coragem+0.05`) validada pelos testes. A busca (`ideias/busca.ts`) indexa cada palavra das partes e combina só as melhores; a tela manda ao worker só a escolha (índices), e o worker resolve os efeitos.
 - **Movimento:** para água e acampamentos, **campos de fluxo** (Dijkstra a partir dos destinos, calculado uma vez); para os outros destinos, desvio simples de obstáculos. **Grades espaciais** acham a fruta mais próxima e os vizinhos de cada pessoa rápido.
 - **Desenho das pessoas:** um único `InstancedMesh` com balanço de pernas e braços no shader; de longe, viram pontinhos; quem está fora da câmera não é desenhado.
 - O terreno é uma grade de 257 × 257 vértices cobrindo 1,6 km × 1,6 km: forma geral (ilha/vale/litoral) + ruído simplex fractal + cristas, depois o lago e o rio são escavados e cada vértice recebe um bioma.

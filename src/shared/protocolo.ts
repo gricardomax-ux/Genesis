@@ -1,4 +1,18 @@
 import type { ConfigMundo, DadosCenario, DadosTerreno } from './tipos';
+import type { IdeiaEscolhida } from '../ideias/gramatica';
+
+/** Em quem plantar uma ideia. */
+export type AlvoIdeia =
+  | { tipo: 'pessoa'; uid: number }
+  | { tipo: 'grupo'; id: number }
+  | { tipo: 'raio'; x: number; z: number; r: number };
+
+/** Como cada pessoa reagiu: 0 rejeitou, 1 ficou em dúvida, 2 aceitou. */
+export interface ReacaoIdeia {
+  uid: number;
+  resultado: 0 | 1 | 2;
+  frase: string;
+}
 
 /** Uma relação mostrada no painel. */
 export interface RelacaoVista {
@@ -86,6 +100,9 @@ export type MsgParaSim =
   | { tipo: 'detalhes'; uid: number }
   | { tipo: 'marcados'; uids: number[] }
   | { tipo: 'descobertas' }
+  | { tipo: 'plantarIdeia'; ideia: IdeiaEscolhida; alvo: AlvoIdeia }
+  /** Pede os nomes de pessoas vivas e bandos (para a busca de ideias) e o resumo das ideias. */
+  | { tipo: 'listaNomes' }
   /** Só para testes automatizados (?debug): ensina um conhecimento a todos. */
   | { tipo: 'debugEnsinar'; k: number };
 
@@ -113,5 +130,12 @@ export type MsgDaSim =
   | { tipo: 'aparencias'; dados: Float32Array; uids: Uint32Array }
   | { tipo: 'detalhes'; detalhes: DetalhesPessoa | null; uid: number }
   | { tipo: 'descobertas'; lista: DescobertaVista[]; populacao: number }
+  | { tipo: 'ideiaPlantada'; texto: string; resultados: ReacaoIdeia[] }
+  | {
+      tipo: 'nomes';
+      pessoas: { uid: number; nome: string }[];
+      grupos: { id: number; nome: string }[];
+      ideias: { texto: string; crentes: number }[];
+    }
   | { tipo: 'progresso'; fracao: number }
   | { tipo: 'erro'; mensagem: string };

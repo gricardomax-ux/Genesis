@@ -5,7 +5,8 @@
  */
 import './ui/estilo.css';
 import * as THREE from 'three';
-import type { MsgDaSim, MsgParaSim } from './shared/protocolo';
+import type { AlvoIdeia, MsgDaSim, MsgParaSim } from './shared/protocolo';
+import { BuscaIdeias } from './ideias/busca';
 import type { ConfigMundo, DadosTerreno } from './shared/tipos';
 import { alturaEm } from './shared/terreno-util';
 import { dataDoTempo } from './shared/calendario';
@@ -23,6 +24,8 @@ import { PainelPessoa } from './ui/painel-pessoa';
 import { FeedEventos } from './ui/eventos';
 import { Marcados } from './ui/marcados';
 import { htmlDescobertas, htmlMarcados, PainelLista } from './ui/listas';
+import { MenuIdeias } from './ui/lupa';
+import { Reacoes } from './render/reacoes';
 import { iniciarPwa } from './pwa';
 
 const canvas = document.getElementById('tela') as HTMLCanvasElement;
@@ -124,6 +127,33 @@ function atualizarEstrelas(): void {
   for (let k = n; k < estrelas.length; k++) estrelas[k].visible = false;
 }
 
+// Reações às ideias plantadas (ícones e balões sobre as cabeças).
+const reacoes = new Reacoes();
+cena.cena.add(reacoes.grupo);
+let ultimoDetalhe: { uid: number; nome: string; bando: string } | null = null;
+
+const lupa = new MenuIdeias({
+  pedirNomes: () => enviar({ tipo: 'listaNomes' }),
+  contexto: () => {
+    const pos = uidSelecionado ? pessoas.posicaoDe(selecionado) : null;
+    const d = ultimoDetalhe && ultimoDetalhe.uid === uidSelecionado ? ultimoDetalhe : null;
+    return {
+      pessoa: pos && d ? { uid: d.uid, nome: d.nome, bando: d.bando, x: pos.x, z: pos.z } : null,
+      centro: camera.centro(),
+    };
+  },
+  plantar: (ideia, alvo, descricao) => {
+    navigator.vibrate?.([30, 40, 60]);
+    plantioPendente = descricao;
+    enviar({ tipo: 'plantarIdeia', ideia, alvo });
+  },
+});
+let plantioPendente = '';
+// Com a aba "Espalhando" aberta, atualiza o resumo a cada 2 s.
+setInterval(() => {
+  if (lupa.aberto) enviar({ tipo: 'listaNomes' });
+}, 2000);
+
 const painel = new PainelPessoa({
   seguir: (ligado) => {
     camera.seguir = ligado ? () => pessoas.posicaoDe(selecionado) : null;
@@ -136,9 +166,13 @@ const painel = new PainelPessoa({
     return ligado;
   },
   estaMarcado: (uid) => marcados.tem(uid),
+  plantarIdeia: () => {
+    hud.fecharPaineis();
+    lupa.abrir(true);
+  },
 });
 const feed = new FeedEventos((uid) => selecionarUid(uid, true));
-document.getElementById('ui')!.append(feed.el, painel.el, painelMarcados.el, painelDescobertas.el);
+document.getElementById('ui')!.append(feed.el, painel.el, painelMarcados.el, painelDescobertas.el, lupa.el);
 
 const camera = new CameraControle(cena.camera, canvas, {
   limite: 800,
@@ -152,6 +186,7 @@ const hud = new Hud({
   gerarMundo: (config) => criarMundo(config),
   alternarFps: (ligado) => (mostrarFps = ligado),
   abrirMarcados: () => painelMarcados.abrir(htmlMarcados(marcados.lista())),
+  abrirIdeias: () => lupa.abrir(),
   abrirDescobertas: () => {
     painelDescobertas.abrir('<p class="nota">Carregando…</p>');
     enviar({ tipo: 'descobertas' });
@@ -273,11 +308,36 @@ worker.onmessage = (ev: MessageEvent<MsgDaSim>) => {
         break;
       }
       selecionado = msg.detalhes.indice;
+      ultimoDetalhe = { uid: msg.uid, nome: msg.detalhes.nome, bando: msg.detalhes.bando };
       painel.atualizar(msg.detalhes);
       break;
     case 'descobertas':
       painelDescobertas.atualizar(htmlDescobertas(msg.lista, msg.populacao));
       break;
+    case 'nomes':
+      lupa.receberNomes(msg.pessoas, msg.grupos, msg.ideias);
+      break;
+    case 'ideiaPlantada': {
+      const r = msg.resultados;
+      reacoes.mostrar(r, performance.now());
+      if (r.length === 0) {
+        hud.mostrarAviso(`Ninguém para ouvir em ${plantioPendente}.`);
+        break;
+      }
+      const n = [0, 0, 0];
+      for (const x of r) n[x.resultado]++;
+      if (r.length === 1) {
+        const verbo = ['rejeitou', 'ficou em dúvida', 'aceitou'][r[0].resultado];
+        hud.mostrarAviso(`${plantioPendente} ${verbo}: “${r[0].frase}”`, 6000);
+      } else {
+        hud.mostrarAviso(
+          `“${msg.texto.split(':')[0]}” em ${plantioPendente}: ✓ ${n[2]} aceitaram · ~ ${n[1]} em dúvida · ✗ ${n[0]} rejeitaram`,
+          6000,
+        );
+      }
+      if (n[2] > 0) navigator.vibrate?.(80);
+      break;
+    }
     case 'progresso':
       hud.mostrarProgresso(msg.fracao >= 1 ? null : msg.fracao);
       break;
@@ -305,6 +365,7 @@ function quadro(agora: number): void {
   pessoas.atualizar(cena.camera, agora, agora / 1000);
   construcoes.atualizar(agora / 1000, 1 - ceu.luzDia);
   atualizarEstrelas();
+  reacoes.atualizar(agora, pessoas.uids, (i) => pessoas.posicaoDe(i));
   const pos = pessoas.posicaoDe(selecionado);
   anel.visible = !!pos && uidSelecionado !== 0;
   if (pos) {
@@ -357,6 +418,14 @@ if (new URLSearchParams(location.search).has('debug')) {
         return false;
       },
       tempo: () => tempoMundo,
+      /** Planta uma ideia buscada por texto (para testes automatizados). */
+      plantarTexto(texto: string, alvo: AlvoIdeia) {
+        const r = new BuscaIdeias().buscar(texto)[0];
+        plantioPendente = 'teste';
+        enviar({ tipo: 'plantarIdeia', ideia: r.ideia, alvo });
+        return r.texto;
+      },
+      uidSelecionado: () => uidSelecionado,
     },
   });
 }

@@ -61,6 +61,8 @@ export interface AcoesPainel {
   /** Marca/desmarca a pessoa com estrela; devolve se ficou marcada. */
   marcar: (uid: number, nome: string) => boolean;
   estaMarcado: (uid: number) => boolean;
+  /** Abre a lupa para plantar uma ideia nesta pessoa. */
+  plantarIdeia: () => void;
 }
 
 /**
@@ -80,6 +82,7 @@ export class PainelPessoa {
       <button class="folha-alca" aria-label="Recolher ou expandir"><span></span></button>
       <div class="folha-topo">
         <div class="folha-titulo"><div class="nome" data-nome></div><div class="sub" data-sub></div></div>
+        <button data-ideia aria-label="Plantar ideia" title="Plantar ideia">💡</button>
         <button data-marcar aria-label="Marcar com estrela">☆</button>
         <button data-seguir>Seguir</button>
         <button data-fechar aria-label="Fechar">✕</button>
@@ -95,6 +98,7 @@ export class PainelPessoa {
       this.acoes.marcar(this.uid, nome);
       this.mostrarMarca();
     };
+    this.el.querySelector<HTMLButtonElement>('[data-ideia]')!.onclick = () => this.acoes.plantarIdeia();
     const botaoSeguir = this.el.querySelector<HTMLButtonElement>('[data-seguir]')!;
     botaoSeguir.onclick = () => {
       this.definirSeguindo(!this.seguindo);

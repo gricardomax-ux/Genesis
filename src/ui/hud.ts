@@ -12,6 +12,7 @@ export interface AcoesHud {
   alternarFps: (ligado: boolean) => void;
   abrirMarcados: () => void;
   abrirDescobertas: () => void;
+  abrirIdeias: () => void;
 }
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, classe = '', html = '') => {
@@ -84,7 +85,7 @@ export class Hud {
   private montarBase(): void {
     const base = el('div', 'barra-base');
     const itens: [keyof typeof ICONES, string, string | (() => void)][] = [
-      ['lupa', 'Ideias', 'O menu de ideias chega no marco 5.'],
+      ['lupa', 'Ideias', () => this.acoes.abrirIdeias()],
       ['estrela', 'Marcados', () => this.acoes.abrirMarcados()],
       ['grafico', 'Descobertas', () => this.acoes.abrirDescobertas()],
       ['diario', 'Diário', 'O diário do mundo chega no marco 6.'],
@@ -120,7 +121,7 @@ export class Hud {
       <button class="principal" data-gerar>Gerar mundo</button>
       <h2 style="margin-top:20px">Configurações</h2>
       <div class="linha"><label>Mostrar fps</label><button data-fps>Desligado</button></div>
-      <p class="nota">Versão do marco 4: sociedade com personalidade, crenças, grupos, descobertas e Neolítico.
+      <p class="nota">Versão do marco 5: ideias plantadas por Deus (lupa 💡), sociedade com personalidade, crenças, grupos, descobertas e Neolítico.
       Toque numa pessoa para ver o que ela pensa e use a ★ para marcar (só marcados notificam). A tela de criar universo completa chega no marco 7.<br/>
       Celular: 1 dedo move, pinça dá zoom, 2 dedos girando giram, 2 dedos para cima/baixo inclinam.<br/>
       PC: arraste com o botão esquerdo, gire com o direito, roda dá zoom, WASD, Q/E e R/F.</p>`;

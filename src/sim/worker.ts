@@ -8,6 +8,7 @@ import type { MsgDaSim, MsgParaSim } from '../shared/protocolo';
 import { SEGUNDOS_POR_ANO } from '../shared/calendario';
 import { TICK_DT, TICKS_POR_SEGUNDO } from './constantes';
 import { Simulacao } from './simulacao';
+import { plantarIdeia, resumoIdeias } from './cultura/ideias';
 
 declare const self: DedicatedWorkerGlobalScope;
 
@@ -184,6 +185,21 @@ self.onmessage = (ev: MessageEvent<MsgParaSim>) => {
         break;
       case 'debugEnsinar':
         if (sim) for (let i = 0; i < sim.pessoas.usados; i++) sim.aprenderConhecimento(i, msg.k, 'teste');
+        break;
+      case 'plantarIdeia':
+        if (sim) {
+          const r = plantarIdeia(sim, msg.ideia, msg.alvo);
+          enviar({ tipo: 'ideiaPlantada', texto: r.texto, resultados: r.resultados });
+        }
+        break;
+      case 'listaNomes':
+        if (sim) {
+          const p = sim.pessoas;
+          const pessoas: { uid: number; nome: string }[] = [];
+          for (let i = 0; i < p.usados; i++) if (p.vivo[i]) pessoas.push({ uid: p.uid[i], nome: p.nomes[i] });
+          const grupos = sim.grupos.filter((g) => g.ativo).map((g) => ({ id: g.id, nome: g.nome }));
+          enviar({ tipo: 'nomes', pessoas, grupos, ideias: resumoIdeias(sim) });
+        }
         break;
       case 'descobertas':
         if (sim)

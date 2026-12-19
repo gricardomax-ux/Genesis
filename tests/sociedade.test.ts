@@ -3,7 +3,7 @@ import { Simulacao } from '../src/sim/simulacao';
 import type { ConfigMundo } from '../src/shared/tipos';
 import { SEGUNDOS_POR_DIA } from '../src/shared/calendario';
 import { ACOES } from '../src/sim/ia/acoes';
-import { N_ACOES } from '../src/sim/pessoas/pessoas';
+import { MAX_CRENCAS, N_ACOES } from '../src/sim/pessoas/pessoas';
 import { N_TRACOS, T } from '../src/sim/pessoas/tracos';
 import { TipoConstrucao } from '../src/sim/mundo/construcoes';
 
@@ -60,7 +60,7 @@ describe('População inicial', () => {
     for (let i = 0; i < p.usados; i++) {
       if (p.parceiro[i]) casais++;
       if (p.mae[i]) comMae++;
-      if (p.crencaId[i * 16] >= 0) comCrenca++;
+      if (p.crencaId[i * MAX_CRENCAS] >= 0) comCrenca++;
     }
     expect(casais).toBeGreaterThan(20);
     expect(comMae).toBeGreaterThan(20);
