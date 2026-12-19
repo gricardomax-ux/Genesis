@@ -80,7 +80,7 @@ function texturaBalao(texto: string, cor: string): { tex: THREE.CanvasTexture; a
 
 interface Ativa {
   uid: number;
-  sprite: THREE.Sprite;
+  sprite?: THREE.Sprite;
   balao?: THREE.Sprite;
   indice: number;
   fim: number;
@@ -104,7 +104,7 @@ export class Reacoes {
   }
 
   mostrar(resultados: ReacaoIdeia[], agora: number): void {
-    this.limpar();
+    this.limparReacoes();
     // Balões: prioridade para quem rejeitou e quem aceitou (variedade), no máximo 3.
     const comBalao = new Set<number>();
     for (const r of [2, 0, 1]) {
@@ -138,6 +138,25 @@ export class Reacoes {
     }
   }
 
+  /** Alguém teve uma ideia: balão dourado com o que passou pela cabeça (até 4 ao mesmo tempo). */
+  ideia(uid: number, texto: string, agora: number): void {
+    const ideias = this.ativas.filter((a) => !a.sprite);
+    if (ideias.length >= 4) {
+      this.remover(ideias[0]);
+      this.ativas.splice(this.ativas.indexOf(ideias[0]), 1);
+    }
+    const { tex, aspecto } = texturaBalao(`💡 ${texto}`, '#f2c14e');
+    const m = new THREE.SpriteMaterial({ map: tex, sizeAttenuation: false, depthTest: false, fog: false });
+    const b = new THREE.Sprite(m);
+    const h = 0.085;
+    b.scale.set(h * aspecto, h, 1);
+    b.center.set(0.5, 0);
+    b.renderOrder = 5;
+    b.visible = false;
+    this.grupo.add(b);
+    this.ativas.push({ uid, balao: b, indice: -1, fim: agora + 9000 });
+  }
+
   /** Posiciona sobre as cabeças; some depois do tempo. */
   atualizar(agora: number, uids: Uint32Array, posicaoDe: (i: number) => THREE.Vector3 | null): void {
     if (this.ativas.length === 0) return;
@@ -150,8 +169,10 @@ export class Reacoes {
       if (a.indice < 0 || uids[a.indice] !== a.uid)
         a.indice = Array.prototype.indexOf.call(uids, a.uid) as number;
       const pos = a.indice >= 0 ? posicaoDe(a.indice) : null;
-      a.sprite.visible = !!pos;
-      if (pos) a.sprite.position.set(pos.x, pos.y + 3.3, pos.z);
+      if (a.sprite) {
+        a.sprite.visible = !!pos;
+        if (pos) a.sprite.position.set(pos.x, pos.y + 3.3, pos.z);
+      }
       if (a.balao) {
         a.balao.visible = !!pos;
         if (pos) a.balao.position.set(pos.x, pos.y + 4.2, pos.z);
@@ -165,7 +186,7 @@ export class Reacoes {
   }
 
   private remover(a: Ativa): void {
-    this.grupo.remove(a.sprite);
+    if (a.sprite) this.grupo.remove(a.sprite);
     if (a.balao) {
       this.grupo.remove(a.balao);
       const m = a.balao.material as THREE.SpriteMaterial;
@@ -177,5 +198,11 @@ export class Reacoes {
   limpar(): void {
     for (const a of this.ativas) this.remover(a);
     this.ativas = [];
+  }
+
+  /** Tira só as reações a ideias plantadas (os balões de ideia ficam). */
+  private limparReacoes(): void {
+    for (const a of this.ativas) if (a.sprite) this.remover(a);
+    this.ativas = this.ativas.filter((a) => !a.sprite);
   }
 }

@@ -81,10 +81,11 @@ describe('conhecimento e influência (marco 4)', () => {
     const s = new Simulacao(config(120, 'difusao'));
     const fracao = (nome: string) => s.descobertas().find((d) => d.nome === nome)?.fracao ?? 0;
     const antes = fracao('Controlar o fogo');
+    const conhecidasAntes = s.descobertas().length;
     avancar(s, 40);
     expect(fracao('Controlar o fogo')).toBeGreaterThanOrEqual(antes - 0.1);
     // Alguma descoberta nova (ou difusão de ritual/pintura/enterro) aconteceu num ano.
-    expect(s.descobertas().length).toBeGreaterThan(5);
+    expect(s.descobertas().length).toBeGreaterThan(conhecidasAntes);
   });
 
   it('crenças fluem pelas relações: conformistas seguem, "do contra" rejeitam', () => {

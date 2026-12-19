@@ -7,6 +7,18 @@ const ANDANDO = 1;
 const DORMINDO = 2;
 const AGACHADO = 3;
 const SENTADO = 6;
+/** Animação de acender fogo (Anim.AcenderFogo). */
+const ACENDER_FOGO = 3;
+
+/** Objetos na mão (atributo `objeto` das peças; 0 = corpo, sempre visível). */
+const VARA = 1;
+const LANCA = 2;
+const PEDRA = 3;
+const GRAVETO = 4;
+const TROUXA = 5;
+
+/** Altura do ombro (eixo dos braços). */
+const OMBRO = 1.38;
 
 /** Distância (m) a partir da qual a pessoa vira um pontinho colorido. */
 const DIST_PONTO = 260;
@@ -15,14 +27,109 @@ const DIST_PONTO = 260;
  * Cria uma peça do boneco com atributos:
  * parte (0 pele, 1 roupa, 2 cabelo), balanco (+1/-1 balança ao andar, 0 fixo), pivo (altura do eixo).
  */
-function peca(geo: THREE.BufferGeometry, parte: number, balanco: number, pivo: number): THREE.BufferGeometry {
+function peca(
+  geo: THREE.BufferGeometry,
+  parte: number,
+  balanco: number,
+  pivo: number,
+  objeto = 0,
+): THREE.BufferGeometry {
   const g = geo.index ? geo.toNonIndexed() : geo;
   const n = g.getAttribute('position').count;
   g.setAttribute('parte', new THREE.BufferAttribute(new Float32Array(n).fill(parte), 1));
   g.setAttribute('balanco', new THREE.BufferAttribute(new Float32Array(n).fill(balanco), 1));
   g.setAttribute('pivo', new THREE.BufferAttribute(new Float32Array(n).fill(pivo), 1));
+  g.setAttribute('objeto', new THREE.BufferAttribute(new Float32Array(n).fill(objeto), 1));
   g.deleteAttribute('uv');
+  if (g.getAttribute('normal') === undefined) g.computeVertexNormals();
   return g;
+}
+
+/**
+ * Objeto preso na mão direita. É desenhado na pose final (braço girado `angBraco`)
+ * e desfeito para a pose de repouso: o shader gira junto com o braço e ele volta ao lugar.
+ * `cor` vai como "roupa" (parte 3 = cor fixa no shader).
+ */
+function naMao(geo: THREE.BufferGeometry, angBraco: number, objeto: number): THREE.BufferGeometry {
+  geo.translate(0, -OMBRO, 0);
+  geo.rotateX(-angBraco);
+  geo.translate(0, OMBRO, 0);
+  return peca(geo, 3, 1, OMBRO, objeto);
+}
+
+/** Ponto da mão direita com o braço girado `ang` (para montar os objetos). */
+function mao(ang: number): [number, number, number] {
+  const dy = -0.53;
+  return [0.27, OMBRO + dy * Math.cos(ang), dy * Math.sin(ang)];
+}
+
+/** Os objetos que as pessoas carregam, cada um com a cor no atributo `corObj`. */
+function objetos(): THREE.BufferGeometry[] {
+  const lista: { geo: THREE.BufferGeometry; cor: string }[] = [];
+  const add = (geo: THREE.BufferGeometry, cor: string) => lista.push({ geo, cor });
+  // Vara de pescar: sai da mão para a frente e para cima.
+  {
+    const a = -0.9;
+    const [x, y, z] = mao(a);
+    const vara = new THREE.BoxGeometry(0.035, 0.035, 2.6);
+    vara.translate(0, 0, 1.3);
+    vara.rotateX(-0.45);
+    vara.translate(x, y, z);
+    add(naMao(vara, a, VARA), '#7b5b33');
+    // Linha caindo da ponta.
+    const pontaY = y + Math.sin(0.45) * 2.6;
+    const pontaZ = z + Math.cos(0.45) * 2.6;
+    const linha = new THREE.BoxGeometry(0.012, pontaY, 0.012);
+    linha.translate(x, pontaY / 2, pontaZ);
+    add(naMao(linha, a, VARA), '#ddd6c4');
+  }
+  // Lança: deitada, ponta para a frente.
+  {
+    const a = -0.35;
+    const [x, y, z] = mao(a);
+    const cabo = new THREE.BoxGeometry(0.045, 0.045, 2.1);
+    cabo.translate(0, 0, 0.35);
+    cabo.rotateX(-0.15);
+    cabo.translate(x, y, z);
+    add(naMao(cabo, a, LANCA), '#7b5b33');
+    const ponta = new THREE.ConeGeometry(0.06, 0.25, 4);
+    ponta.rotateX(Math.PI / 2);
+    ponta.translate(0, 0, 1.5);
+    ponta.rotateX(-0.15);
+    ponta.translate(x, y, z);
+    add(naMao(ponta, a, LANCA), '#8d8a84');
+  }
+  // Pedra na mão.
+  {
+    const pedra = new THREE.DodecahedronGeometry(0.09, 0);
+    pedra.translate(0.27, OMBRO - 0.6, 0.02);
+    add(peca(pedra, 3, 1, OMBRO, PEDRA), '#8d8a84');
+  }
+  // Graveto de fazer fogo: em pé, girando entre as mãos.
+  {
+    const a = -1.0;
+    const [, y, z] = mao(a);
+    const g = new THREE.BoxGeometry(0.035, 0.55, 0.035);
+    g.translate(0.13, y - 0.27, z + 0.05);
+    add(naMao(g, a, GRAVETO), '#9a7a4c');
+  }
+  // Trouxa (feixe de galhos, frutas, carne) nos braços.
+  {
+    const a = -1.2;
+    const [, y, z] = mao(a);
+    const t = new THREE.BoxGeometry(0.55, 0.3, 0.34);
+    t.translate(0, y + 0.05, z + 0.05);
+    add(naMao(t, a, TROUXA), '#8a6a3a');
+  }
+  const cor = new THREE.Color();
+  return lista.map(({ geo, cor: c }) => {
+    cor.set(c);
+    const n = geo.getAttribute('position').count;
+    const arr = new Float32Array(n * 3);
+    for (let k = 0; k < n; k++) arr.set([cor.r, cor.g, cor.b], k * 3);
+    geo.setAttribute('corObj', new THREE.BufferAttribute(arr, 3));
+    return geo;
+  });
 }
 
 /** Boneco low poly de ~1,7 m: pernas, saia de pele, tronco, braços, cabeça e cabelo. */
@@ -43,7 +150,11 @@ function geometriaBoneco(): THREE.BufferGeometry {
     peca(caixa(0.3, 0.12, 0.3, 0, 1.71, -0.02), 2, 0, 0), // cabelo
     peca(caixa(0.28, 0.22, 0.08, 0, 1.58, -0.13), 2, 0, 0), // nuca
   ];
-  return mergeGeometries(partes)!;
+  for (const g of partes) {
+    const n = g.getAttribute('position').count;
+    g.setAttribute('corObj', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+  }
+  return mergeGeometries([...partes, ...objetos()])!;
 }
 
 /**
@@ -72,6 +183,11 @@ export class PessoasMesh {
   uids: Uint32Array = new Uint32Array(0);
   /** Posição interpolada de cada espaço neste quadro: x, y, z (NaN = vazio). */
   posicoes: Float32Array = new Float32Array(0);
+  /** De onde sai fumaça neste quadro (quem está acendendo fogo): x, y, z. */
+  readonly fontesFumaca: number[] = [];
+  /** Só para testes (?debug): força uma animação e pose em todo mundo (-1 = desligado). */
+  debugAnim = -1;
+  debugPose = -1;
   /** Espaços desenhados como boneco neste quadro (para seleção por toque). */
   private visiveis: number[] = [];
 
@@ -84,7 +200,7 @@ export class PessoasMesh {
     this.corPele = new THREE.InstancedBufferAttribute(new Float32Array(capacidade * 3), 3);
     this.corRoupa = new THREE.InstancedBufferAttribute(new Float32Array(capacidade * 3), 3);
     this.corCabelo = new THREE.InstancedBufferAttribute(new Float32Array(capacidade * 3), 3);
-    this.anim = new THREE.InstancedBufferAttribute(new Float32Array(capacidade * 3), 3);
+    this.anim = new THREE.InstancedBufferAttribute(new Float32Array(capacidade * 4), 4);
     for (const a of [this.corPele, this.corRoupa, this.corCabelo, this.anim])
       a.setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('iPele', this.corPele);
@@ -102,23 +218,70 @@ export class PessoasMesh {
           attribute float parte;
           attribute float balanco;
           attribute float pivo;
+          attribute float objeto;
+          attribute vec3 corObj;
           attribute vec3 iPele;
           attribute vec3 iRoupa;
           attribute vec3 iCabelo;
-          attribute vec3 iAnim; // x = fase, y = andando (0 ou 1), z = pose (1 sentado)
+          // x = fase, y = andando (0/1), z = pose (1 sentado, 2 agachado), w = animação da ação
+          attribute vec4 iAnim;
           uniform float uTempo;
-          varying vec3 vCorPessoa;`,
+          varying vec3 vCorPessoa;
+
+          // Objeto que cada animação põe na mão (1 vara, 2 lança, 3 pedra, 4 graveto, 5 trouxa).
+          float objetoDa(float an) {
+            if (an == 1.0) return 1.0;
+            if (an == 4.0) return 2.0;
+            if (an == 2.0 || an == 7.0 || an == 16.0) return 3.0;
+            if (an == 3.0) return 4.0;
+            if (an == 5.0) return 5.0;
+            return 0.0;
+          }
+
+          // Ângulo dos braços (direito em x, esquerdo em y) para cada animação; z = 1 se a animação manda.
+          vec3 bracos(float an, float t) {
+            if (an == 1.0) return vec3(-0.9 + sin(t * 1.3) * 0.05, -0.75, 1.0);
+            if (an == 2.0) return vec3(-1.5 + abs(sin(t * 6.0)) * 0.7, -0.9, 1.0);
+            if (an == 3.0) return vec3(-1.0 + sin(t * 16.0) * 0.15, -1.0 - sin(t * 16.0) * 0.15, 1.0);
+            if (an == 4.0) return vec3(-0.35, 99.0, 1.0);
+            if (an == 5.0) return vec3(-1.2, -1.2, 1.0);
+            if (an == 6.0) return vec3(-0.7 + sin(t * 3.0) * 0.35, -0.7 - sin(t * 3.0) * 0.35, 1.0);
+            if (an == 7.0) return vec3(-2.2 + abs(sin(t * 4.0)) * 0.9, -0.4, 1.0);
+            if (an == 8.0) return vec3(-0.6 + sin(t * 2.3) * 0.4 * step(0.0, sin(t * 0.7)), -0.2 + sin(t * 1.7) * 0.15, 1.0);
+            if (an == 9.0) return vec3(-2.9 + sin(t * 1.5) * 0.15, -2.9 + sin(t * 1.5 + 1.0) * 0.15, 1.0);
+            if (an == 10.0) return vec3(-2.3 + sin(t * 5.0) * 0.25, -0.6, 1.0);
+            if (an == 11.0) return vec3(-0.9 + sin(t * 2.0) * 0.25, -0.9 + sin(t * 2.0) * 0.25, 1.0);
+            if (an == 12.0) return vec3(-1.6 + sin(t * 3.0) * 0.2, -0.3, 1.0);
+            if (an == 13.0) return vec3(-0.7 + sin(t * 5.0) * 0.4, -0.7 + sin(t * 5.0) * 0.4, 1.0);
+            if (an == 14.0) return vec3(-1.5 + sin(t * 10.0) * 0.6, -1.5 - sin(t * 10.0) * 0.6, 1.0);
+            if (an == 15.0) return vec3(-1.1 + sin(t * 2.0) * 0.08, -1.1 + sin(t * 2.0) * 0.08, 1.0);
+            if (an == 16.0) return vec3(-2.4, 99.0, 1.0);
+            return vec3(0.0);
+          }`,
         )
         .replace(
           '#include <begin_vertex>',
           `#include <begin_vertex>
-          vCorPessoa = parte < 0.5 ? iPele : (parte < 1.5 ? iRoupa : iCabelo);
-          // Balanço de pernas e braços ao andar: gira a peça em volta do eixo (quadril/ombro).
-          // Sentado no chão: pernas esticadas para a frente, braços apoiados nos joelhos.
+          float an = iAnim.w;
+          float tt = uTempo + iAnim.x;
+          // Objetos só aparecem na animação certa.
+          if (objeto > 0.5 && abs(objeto - objetoDa(an)) > 0.5) transformed = vec3(0.0);
+          vCorPessoa = parte < 0.5 ? iPele : (parte < 1.5 ? iRoupa : (parte < 2.5 ? iCabelo : corObj));
           bool sentado = iAnim.z > 0.5 && iAnim.z < 1.5;
+          bool agachado = iAnim.z > 1.5;
           if (balanco != 0.0) {
             float ang = balanco * sin(uTempo * 9.0 + iAnim.x) * 0.55 * iAnim.y;
-            if (sentado) ang = pivo < 1.0 ? -1.5708 : -0.75;
+            if (pivo < 1.0) {
+              // Pernas: esticadas para a frente (sentado) ou para trás, de joelhos (agachado).
+              if (sentado) ang = -1.5708;
+              else if (agachado) ang = 1.2;
+            } else {
+              vec3 b = bracos(an, tt);
+              float pose = balanco > 0.0 ? b.x : b.y;
+              if (b.z > 0.5 && pose < 50.0) ang = pose;
+              else if (sentado) ang = -0.75;
+              else if (agachado) ang = -0.9;
+            }
             float dy = transformed.y - pivo;
             float c = cos(ang);
             float s = sin(ang);
@@ -127,7 +290,8 @@ export class PessoasMesh {
           }
           // Leve sobe e desce do corpo ao andar.
           transformed.y += abs(sin(uTempo * 9.0 + iAnim.x)) * 0.05 * iAnim.y;
-          if (sentado) transformed.y -= 0.62;`,
+          if (sentado) transformed.y -= 0.62;
+          if (agachado) transformed.y -= 0.51;`,
         );
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vCorPessoa;')
@@ -194,6 +358,7 @@ export class PessoasMesh {
     let nMesh = 0;
     let nPontos = 0;
     this.visiveis.length = 0;
+    this.fontesFumaca.length = 0;
     const cx = camera.position.x;
     const cy = camera.position.y;
     const cz = camera.position.z;
@@ -237,8 +402,15 @@ export class PessoasMesh {
       if (estado === DORMINDO) {
         q.multiply(qDeitado);
         pos.y += 0.12 * escala;
-      } else if (estado === AGACHADO) {
-        esc.y *= 0.78;
+      }
+      const anim = this.debugAnim >= 0 ? this.debugAnim : (this.atual[o + 4] ?? 0);
+      if (anim === ACENDER_FOGO && d2 < 120 * 120) {
+        // A fumaça sai do chão, na frente das mãos.
+        this.fontesFumaca.push(
+          x + Math.sin(rumo) * 0.45 * escala,
+          y + 0.15,
+          z + Math.cos(rumo) * 0.45 * escala,
+        );
       }
       m.compose(pos, q, esc);
       this.mesh.setMatrixAt(nMesh, m);
@@ -246,7 +418,13 @@ export class PessoasMesh {
       this.corPele.setXYZ(nMesh, this.aparencia[a], this.aparencia[a + 1], this.aparencia[a + 2]);
       this.corRoupa.setXYZ(nMesh, this.aparencia[a + 3], this.aparencia[a + 4], this.aparencia[a + 5]);
       this.corCabelo.setXYZ(nMesh, this.aparencia[a + 6], this.aparencia[a + 7], this.aparencia[a + 8]);
-      this.anim.setXYZ(nMesh, (i * 2.399) % 6.283, estado === ANDANDO ? 1 : 0, estado === SENTADO ? 1 : 0);
+      this.anim.setXYZW(
+        nMesh,
+        (i * 2.399) % 6.283,
+        estado === ANDANDO ? 1 : 0,
+        this.debugPose >= 0 ? this.debugPose : estado === SENTADO ? 1 : estado === AGACHADO ? 2 : 0,
+        anim,
+      );
       this.visiveis.push(i);
       nMesh++;
     }

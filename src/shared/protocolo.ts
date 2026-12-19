@@ -114,7 +114,7 @@ export type MsgDaSim =
   | {
       tipo: 'quadro';
       tempo: number;
-      /** [x, z, rumo, visual] por espaço de pessoa; visual -1 = espaço vazio. */
+      /** [x, z, rumo, visual, animação] por espaço de pessoa; visual -1 = espaço vazio. */
       posicoes: Float32Array;
       populacao: number;
       mortes: number;
@@ -126,6 +126,8 @@ export type MsgDaSim =
       construcoes?: Float32Array;
       /** Acontecimentos novos do diário. */
       eventos?: EventoVisto[];
+      /** Alguém teve uma ideia: balão sobre a cabeça. */
+      baloes?: { uid: number; texto: string }[];
       /** Quantos grupos ativos existem. */
       grupos: number;
     }

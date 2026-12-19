@@ -66,6 +66,7 @@ function enviarQuadro(agora: number): void {
     ultimoConstrucoes = agora;
   }
   const eventos = sim.eventosNovos();
+  const baloes = sim.baloesNovos();
   enviar(
     {
       tipo: 'quadro',
@@ -77,6 +78,7 @@ function enviarQuadro(agora: number): void {
       animais,
       construcoes,
       eventos: eventos.length ? eventos.slice(-30) : undefined,
+      baloes: baloes.length ? baloes : undefined,
       grupos: sim.gruposAtivos(),
     },
     transf,
@@ -162,6 +164,7 @@ self.onmessage = (ev: MessageEvent<MsgParaSim>) => {
         ultimoFrutos = 0;
         versaoConstrucoesEnviada = -1;
         sim.eventosNovos();
+        sim.baloesNovos();
         enviarQuadro(performance.now());
         break;
       }

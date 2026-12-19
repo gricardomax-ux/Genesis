@@ -219,7 +219,8 @@ export function escolherAcampamento(
     const cz = z + Math.cos(a) * d;
     if (!s.nav.passavel(cx, cz) || s.nav.altura(cx, cz) < 1.5) continue;
     const agua = s.campoAgua.distanciaEm(cx, cz);
-    if (agua > 200) continue;
+    // Perto da água, mas não na beira (onde não dá para construir).
+    if (agua > 120 || agua < 8) continue;
     let frutas = 0;
     for (let k = 0; k < s.recursos.quantidade; k++) {
       const d2 = (s.recursos.x[k] - cx) ** 2 + (s.recursos.z[k] - cz) ** 2;
@@ -231,7 +232,7 @@ export function escolherAcampamento(
       const dg = Math.hypot(g.x - cx, g.z - cz);
       if (dg < 120) vizinhos += (120 - dg) / 120;
     }
-    const pont = frutas - agua * 0.1 - vizinhos * 40;
+    const pont = frutas - agua * 0.6 - vizinhos * 40;
     if (pont > melhorPont) {
       melhorPont = pont;
       melhor = [cx, cz];

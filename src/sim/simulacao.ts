@@ -4,6 +4,7 @@ import { Rng } from '../shared/rng';
 import { dataDoTempo, SEGUNDOS_POR_ANO, SEGUNDOS_POR_DIA } from '../shared/calendario';
 import type { ConfigMundo, DadosCenario, DadosTerreno } from '../shared/tipos';
 import type { DescobertaVista, DetalhesPessoa, EventoVisto, RelacaoVista } from '../shared/protocolo';
+import { Anim } from '../shared/anim';
 import { CAMPOS_APARENCIA, CAMPOS_QUADRO, MAX_PESSOAS, TICK_DT, TICKS_ENTRE_DECISOES } from './constantes';
 import { GradeEstatica } from './espacial';
 import { GradeDinamica } from './espacial-dinamico';
@@ -42,8 +43,14 @@ import {
 } from './social/grupos';
 import { Contexto } from './ia/contexto';
 import { ACOES } from './ia/acoes';
-import { Modo, alvoValido, fazerAqui, terminar } from './ia/util';
-import { experiencia, experienciasDiarias, observarVizinhos, podeAprender } from './cultura/descobertas';
+import { Modo, alvoValido, fazerAqui, irAPessoa, terminar } from './ia/util';
+import {
+  FALAS_IDEIA,
+  experiencia,
+  experienciasDiarias,
+  observarVizinhos,
+  podeAprender,
+} from './cultura/descobertas';
 import { influenciaDiaria } from './cultura/influencia';
 import { passo, passoFluxo, ResultadoPasso } from './ia/movimento';
 
@@ -147,6 +154,8 @@ export class Simulacao {
   readonly grupos: Grupo[] = [];
   /** Índices dos membros vivos de cada grupo. */
   readonly membros: number[][] = [];
+  /** Balões de ideia ainda não enviados à tela. */
+  private baloes: { uid: number; texto: string }[] = [];
   /** Onde cada pessoa dorme: casa * 8 + vaga, ou -1 (só vale enquanto a ação é Dormir). */
   readonly cama = new Int32Array(MAX_PESSOAS).fill(-1);
   /** Relação entre grupos (-1 a 1), chave "a:b" com a < b. */
@@ -275,7 +284,9 @@ export class Simulacao {
         const x = rng.entre(-meio * 0.85, meio * 0.85);
         const z = rng.entre(-meio * 0.85, meio * 0.85);
         if (!this.nav.passavel(x, z) || this.nav.altura(x, z) < 1.5 || this.nav.altura(x, z) > 40) continue;
-        if (this.campoAgua.distanciaEm(x, z) > 180) continue;
+        // Acampa perto da água (mas não na beira): ninguém quer andar horas para beber.
+        const agua = this.campoAgua.distanciaEm(x, z);
+        if (agua < 8 || agua > 45 + t * 0.5) continue;
         const distMin = Math.max(28, 150 - t * 0.5);
         if (acampamentos.some(([ax, az]) => Math.hypot(ax - x, az - z) < distMin)) continue;
         acampamentos.push([x, z]);
@@ -1016,7 +1027,49 @@ export class Simulacao {
       );
     } else this.eventoPessoal(i, 'descoberta', `${p.nomes[i]} ${motivo} (${nome.toLowerCase()}).`);
     p.status[i] = Math.min(100, p.status[i] + (porAcaso ? 15 : 3));
+    if (porAcaso) this.ideiaAVista(i, k);
     return true;
+  }
+
+  /**
+   * Alguém teve uma ideia: um balão aparece sobre a cabeça dela, e quem está perto
+   * e não está ocupado com algo urgente chega para ver como é.
+   */
+  private ideiaAVista(i: number, k: number): void {
+    const p = this.pessoas;
+    // Só é ideia de verdade se ninguém do grupo já sabia.
+    for (const j of this.membros[p.bando[i]] ?? []) if (j !== i && p.vivo[j] && p.sabe(j, k)) return;
+    const falas = FALAS_IDEIA[k];
+    const texto = falas ? falas[this.rng.inteiro(0, falas.length - 1)] : 'Tive uma ideia!';
+    this.baloes.push({ uid: p.uid[i], texto });
+    if (this.baloes.length > 8) this.baloes.shift();
+    this.pensamentosDeus.set(p.uid[i], { texto, ate: this.tempo + 40 });
+    const n = this.gradePessoas.consultar(p.x[i], p.z[i], 20, this.bufTemp);
+    for (let q = 0; q < n; q++) {
+      const j = this.bufTemp[q];
+      if (j === i || !p.vivo[j] || p.idade[j] < 3 || p.sabe(j, k)) continue;
+      const a = p.acao[j];
+      const ocupado =
+        a === Acao.Dormir ||
+        a === Acao.Brigar ||
+        a === Acao.Matar ||
+        a === Acao.Fugir ||
+        a === Acao.Comer ||
+        a === Acao.Beber ||
+        p.agua[j] < 25 ||
+        p.comida[j] < 20;
+      if (ocupado || !this.rng.chance(0.35 + p.traco(j, T.Curiosidade) * 0.5)) continue;
+      p.acao[j] = Acao.Aprender;
+      p.alvoRecurso[j] = k;
+      irAPessoa(this, j, i, this.rng.entre(1.8, 3.2));
+    }
+  }
+
+  /** Balões de ideia novos (para a tela), esvaziando a lista. */
+  baloesNovos(): { uid: number; texto: string }[] {
+    const b = this.baloes;
+    this.baloes = [];
+    return b;
   }
 
   /** Roça madura do grupo perto do ponto, ou -1. */
@@ -1638,8 +1691,65 @@ export class Simulacao {
       out[o + 1] = p.z[i];
       out[o + 2] = p.rumo[i];
       out[o + 3] = p.vivo[i] ? p.visual[i] : -1;
+      out[o + 4] = p.vivo[i] ? this.animDe(i) : 0;
     }
     return out;
+  }
+
+  /** O que a pessoa está fazendo com as mãos, para a tela animar. */
+  private animDe(i: number): Anim {
+    const p = this.pessoas;
+    const fazendo = p.fase[i] === Fase.Fazendo;
+    const v = p.visual[i];
+    if (v === Visual.Dormindo) return Anim.Nada;
+    if (v === Visual.Lutando) return Anim.Socar;
+    switch (p.acao[i]) {
+      case Acao.Pescar:
+        return fazendo ? Anim.Pescar : Anim.Nada;
+      case Acao.FazerFerramenta:
+        return fazendo ? Anim.Lascar : Anim.Nada;
+      case Acao.FazerFogo:
+        return fazendo ? Anim.AcenderFogo : Anim.Nada;
+      case Acao.Cacar:
+        return p.ferramenta[i] === 2 ? Anim.Lanca : Anim.PedraNaMao;
+      case Acao.Coletar:
+      case Acao.Forragear:
+        if (fazendo) return Anim.Colher;
+        break;
+      case Acao.Construir:
+        return fazendo ? Anim.Martelar : p.carregando[i] > 0 ? Anim.Carregar : Anim.Nada;
+      case Acao.Conversar:
+      case Acao.Ensinar:
+      case Acao.Liderar:
+      case Acao.Unir:
+      case Acao.Cortejar:
+      case Acao.FazerAlianca:
+      case Acao.Ameacar:
+      case Acao.DividirComida:
+      case Acao.Expulsar:
+        if (fazendo) return Anim.Gesticular;
+        break;
+      case Acao.Ritual:
+        return fazendo ? Anim.Rezar : Anim.Nada;
+      case Acao.Comer:
+        return fazendo ? Anim.Comer : Anim.Nada;
+      case Acao.Beber:
+        return fazendo ? Anim.Beber : Anim.Nada;
+      case Acao.PintarCaverna:
+        return fazendo ? Anim.Pintar : Anim.Nada;
+      case Acao.Plantar:
+      case Acao.Enterrar:
+        return fazendo ? Anim.Cavar : Anim.Nada;
+      case Acao.Brigar:
+      case Acao.Matar:
+      case Acao.Vingar:
+        return fazendo ? Anim.Socar : Anim.Nada;
+      case Acao.CuidarFilho:
+        return fazendo ? Anim.Ninar : Anim.Nada;
+    }
+    // Voltando para o acampamento com comida nos braços.
+    if (!fazendo && p.carregando[i] > 15) return Anim.Carregar;
+    return Anim.Nada;
   }
 
   /** Aparência de cada espaço: pele, roupa, cabelo (RGB), escala, sexo. */

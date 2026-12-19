@@ -26,6 +26,7 @@ import { Marcados } from './ui/marcados';
 import { htmlDescobertas, htmlMarcados, PainelLista } from './ui/listas';
 import { MenuIdeias } from './ui/lupa';
 import { Reacoes } from './render/reacoes';
+import { Fumaca } from './render/fumaca';
 import { iniciarPwa } from './pwa';
 
 const canvas = document.getElementById('tela') as HTMLCanvasElement;
@@ -130,6 +131,8 @@ function atualizarEstrelas(): void {
 // Reações às ideias plantadas (ícones e balões sobre as cabeças).
 const reacoes = new Reacoes();
 cena.cena.add(reacoes.grupo);
+const fumaca = new Fumaca();
+cena.cena.add(fumaca.pontos);
 let ultimoDetalhe: { uid: number; nome: string; bando: string } | null = null;
 
 const lupa = new MenuIdeias({
@@ -292,6 +295,7 @@ worker.onmessage = (ev: MessageEvent<MsgDaSim>) => {
         ultimasConstrucoes = msg.construcoes;
       }
       if (msg.eventos) feed.adicionar(msg.eventos);
+      if (msg.baloes) for (const b of msg.baloes) reacoes.ideia(b.uid, b.texto, performance.now());
       break;
     case 'aparencias':
       pessoas.receberAparencias(msg.dados, msg.uids);
@@ -363,6 +367,7 @@ function quadro(agora: number): void {
   const data = dataDoTempo(tempoMundo);
   ceu.atualizar(data.fracaoDia, data.fracaoAno);
   pessoas.atualizar(cena.camera, agora, agora / 1000);
+  fumaca.atualizar(Math.min(0.1, dt), pessoas.fontesFumaca, window.innerHeight);
   construcoes.atualizar(agora / 1000, 1 - ceu.luzDia);
   atualizarEstrelas();
   reacoes.atualizar(agora, pessoas.uids, (i) => pessoas.posicaoDe(i));
@@ -393,10 +398,11 @@ if (new URLSearchParams(location.search).has('debug')) {
   Object.assign(window, {
     genesisDebug: {
       /** Seleciona a pessoa do espaço i e aproxima a câmera dela. */
-      focar(i: number, dist = 25) {
+      focar(i: number, dist = 25, incl?: number) {
         const p = pessoas.posicaoDe(i);
         if (!p) return false;
         camera.posicionar(p.x, p.z, dist);
+        if (incl !== undefined) camera.inclinar(incl);
         selecionado = i;
         uidSelecionado = pessoas.uids[i];
         painel.abrir(uidSelecionado);
@@ -423,6 +429,13 @@ if (new URLSearchParams(location.search).has('debug')) {
         return false;
       },
       tempo: () => tempoMundo,
+      /** Mostra um balão de ideia sobre a pessoa do espaço i. */
+      balao: (i: number, texto: string) => reacoes.ideia(pessoas.uids[i], texto, performance.now()),
+      /** Força animação (Anim) e pose (0 em pé, 1 sentado, 2 agachado) em todos; -1 desliga. */
+      forcarAnim: (a: number, pose = -1) => {
+        pessoas.debugAnim = a;
+        pessoas.debugPose = pose;
+      },
       irPara: (x: number, z: number, dist = 60, incl?: number) => {
         camera.posicionar(x, z, dist);
         if (incl !== undefined) camera.inclinar(incl);

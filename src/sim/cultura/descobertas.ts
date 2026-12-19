@@ -55,6 +55,30 @@ const MOTIVOS: Record<number, string> = {
   [K.Ceramica]: 'viu o barro endurecer no fogo',
 };
 
+/** O que passa pela cabeça de quem tem a ideia (aparece num balão sobre a pessoa). */
+export const FALAS_IDEIA: Record<number, string[]> = {
+  [K.Fogo]: [
+    'E se eu bater uma pedra na outra perto da palha seca?',
+    'O fogo come galho seco... dá pra guardar ele aqui!',
+  ],
+  [K.Ferramenta]: ['Essa pedra quebrada corta! E se eu lascar outra de propósito?'],
+  [K.Lanca]: ['E se eu prender essa pedra pontuda num pau?'],
+  [K.Armadilha]: ['E se o bicho cair num buraco coberto de folhas?'],
+  [K.Pesca]: ['Os peixes passam sempre por aqui... dá pra pegar!'],
+  [K.Cesto]: ['Se eu trançar esses galhos, carrego muito mais de uma vez.'],
+  [K.Abrigo]: ['Se eu juntar galhos assim, o vento não passa.'],
+  [K.Cabana]: ['Com troncos e barro dá pra fazer uma casa de verdade.'],
+  [K.Roupa]: ['A pele do bicho é quente... e se eu vestir?'],
+  [K.Pintura]: ['Esse carvão risca a pedra! Dá pra desenhar o bicho.'],
+  [K.Enterro]: ['Não quero deixar ele aí... vamos cobrir com terra.'],
+  [K.Ritual]: ['Se a gente fizer isso todo mundo junto, os espíritos escutam.'],
+  [K.Musica]: ['Bater nesse tronco faz um som bonito... e se eu cantar junto?'],
+  [K.Arco]: ['Esse galho envergado joga a vara longe!'],
+  [K.Agricultura]: ['As sementes que jogamos aqui brotaram... e se a gente plantar de propósito?'],
+  [K.Domesticacao]: ['Esse bicho já não foge de mim... e se ele ficar com a gente?'],
+  [K.Ceramica]: ['O barro endureceu no fogo! Dá pra fazer um pote.'],
+};
+
 /**
  * Uma experiência que ensina um pouco sobre `k`. Retorna true se a pessoa teve a ideia agora.
  * `quanto` é o valor para uma mente média; o requisito precisa ser conhecido.
