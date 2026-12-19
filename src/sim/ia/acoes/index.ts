@@ -51,5 +51,6 @@ ACOES[Acao.FazerAlianca] = gr.fazerAlianca;
 ACOES[Acao.TrairAlianca] = gr.trairAlianca;
 ACOES[Acao.Plantar] = ne.plantar;
 ACOES[Acao.Domesticar] = ne.domesticar;
+ACOES[Acao.Unir] = gr.unir;
 
 for (let a = 0; a < N_ACOES; a++) if (!ACOES[a]) throw new Error(`Ação ${a} sem definição`);

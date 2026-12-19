@@ -1,3 +1,4 @@
+import { nomeCom } from '../../social/grupos';
 import type { Simulacao } from '../../simulacao';
 import { Acao, Visual } from '../../pessoas/pessoas';
 import { T } from '../../pessoas/tracos';
@@ -98,7 +99,7 @@ export const ritual: DefAcao = {
         0
     ) {
       s.construcoes.criar(TipoConstrucao.Totem, g.x + 4, g.z + 4, g.id, 0, s.rng.entre(0, 6.28), p.uid[i]);
-      s.evento('outro', `O ${g.nome} ergueu um totem para os espíritos.`, [p.uid[i]]);
+      s.evento('outro', `${nomeCom(g, 'O')} ergueu um totem para os espíritos.`, [p.uid[i]]);
     }
     terminar(s, i);
   },

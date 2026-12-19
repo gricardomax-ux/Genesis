@@ -1,3 +1,4 @@
+import { campoDoGrupo } from '../social/grupos';
 import type { Simulacao } from '../simulacao';
 import { Fase, Visual } from '../pessoas/pessoas';
 
@@ -59,8 +60,8 @@ export function irParaAgua(s: Simulacao, i: number): void {
 /** Segue o campo de fluxo até o acampamento do grupo. */
 export function irParaAcampamento(s: Simulacao, i: number, raio: number): boolean {
   const p = s.pessoas;
-  const g = s.grupos[p.bando[i]];
-  if (!g?.campo || g.campo.distanciaEm(p.x[i], p.z[i]) > 900) return false;
+  const campo = campoDoGrupo(s, p.bando[i]);
+  if (!campo || campo.distanciaEm(p.x[i], p.z[i]) > 900) return false;
   p.modo[i] = Modo.CampoGrupo;
   p.raio[i] = raio;
   p.fase[i] = Fase.Indo;

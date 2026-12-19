@@ -1,3 +1,4 @@
+import { nomeCom } from '../../social/grupos';
 import type { Simulacao } from '../../simulacao';
 import { Acao, Fase, MAX_RELACOES, Visual } from '../../pessoas/pessoas';
 import { T } from '../../pessoas/tracos';
@@ -8,6 +9,8 @@ import {
   criarGrupo,
   escolherAcampamento,
   mudarAcampamento,
+  OBJETIVOS,
+  recontarMembros,
   relacaoGrupos,
   saoAliados,
   trocarDeGrupo,
@@ -175,8 +178,10 @@ export const sairGrupo: DefAcao = {
     const antigo = s.grupos[p.bando[i]];
     const novo = s.grupos[p.bando[j]];
     trocarDeGrupo(s, i, novo.id);
-    p.registrar(i, `${s.dataCurta()}: deixou o ${antigo.nome} e foi para o ${novo.nome}.`);
-    s.evento('grupo', `${p.nomes[i]} deixou o ${antigo.nome} e se juntou ao ${novo.nome}.`, [p.uid[i]]);
+    p.registrar(i, `${s.dataCurta()}: deixou ${nomeCom(antigo, 'o')} e foi para ${nomeCom(novo, 'o')}.`);
+    s.evento('grupo', `${p.nomes[i]} deixou ${nomeCom(antigo, 'o')} e se juntou ${nomeCom(novo, 'ao')}.`, [
+      p.uid[i],
+    ]);
     irAPessoa(s, i, j, 3);
     return true;
   },
@@ -248,12 +253,13 @@ export const formarGrupo: DefAcao = {
     antigo.ultimaDivisao = s.tempo;
     for (const j of [i, ...seguidores]) trocarDeGrupo(s, j, g);
     s.grupos[g].lider = p.uid[i];
+    s.grupos[g].lideranca = true;
     ajustarRelacaoGrupos(s, g, antigo.id, -0.2);
     p.status[i] = Math.min(100, p.status[i] + 20);
-    p.registrar(i, `${s.dataCurta()}: fundou o ${s.grupos[g].nome}.`);
+    p.registrar(i, `${s.dataCurta()}: fundou ${nomeCom(s.grupos[g], 'o')}.`);
     s.evento(
       'grupo',
-      `${p.nomes[i]} saiu do ${antigo.nome} com ${seguidores.length} pessoas e fundou o ${s.grupos[g].nome}.`,
+      `${p.nomes[i]} saiu ${nomeCom(antigo, 'do')} com ${seguidores.length} pessoas e fundou ${nomeCom(s.grupos[g], 'o')}.`,
       [p.uid[i]],
     );
     irPara(s, i, lugar[0], lugar[1], 4);
@@ -284,9 +290,11 @@ export const migrar: DefAcao = {
     if (!lugar) return false;
     mudarAcampamento(s, g.id, lugar[0], lugar[1]);
     g.fundado = s.tempo;
-    s.evento('grupo', `${p.nomes[i]} levou o ${g.nome} para um novo acampamento, em busca de comida.`, [
-      p.uid[i],
-    ]);
+    s.evento(
+      'grupo',
+      `${p.nomes[i]} levou ${nomeCom(g, 'o')} para um novo acampamento, em busca de comida.`,
+      [p.uid[i]],
+    );
     for (const j of s.membros[g.id]) p.registrar(j, `${s.dataCurta()}: o grupo migrou para um novo lugar.`);
     irPara(s, i, lugar[0], lugar[1], 4);
     return true;
@@ -329,7 +337,12 @@ export const expulsar: DefAcao = {
       if (destino < 0) {
         const lugar = escolherAcampamento(s, antigo.x, antigo.z, 150, 350, antigo.id);
         if (lugar)
-          destino = criarGrupo(s, `Exilados de ${antigo.nome.replace(/^Bando de /, '')}`, lugar[0], lugar[1]);
+          destino = criarGrupo(
+            s,
+            `Exilados de ${antigo.nome.replace(/^(Bando|Família) de /, '')}`,
+            lugar[0],
+            lugar[1],
+          );
       }
       if (destino >= 0) {
         trocarDeGrupo(s, j, destino);
@@ -342,8 +355,11 @@ export const expulsar: DefAcao = {
           forca: 0.8,
           tempo: s.tempo,
         });
-        p.registrar(j, `${s.dataCurta()}: foi expulso do ${antigo.nome}.`);
-        s.evento('grupo', `${p.nomes[i]} expulsou ${p.nomes[j]} do ${antigo.nome}.`, [p.uid[i], p.uid[j]]);
+        p.registrar(j, `${s.dataCurta()}: foi expulso ${nomeCom(antigo, 'do')}.`);
+        s.evento('grupo', `${p.nomes[i]} expulsou ${p.nomes[j]} ${nomeCom(antigo, 'do')}.`, [
+          p.uid[i],
+          p.uid[j],
+        ]);
         p.status[i] = Math.min(100, p.status[i] + 6);
         if (p.fase[j] !== Fase.Livre) terminar(s, j);
       }
@@ -419,10 +435,11 @@ export const fazerAlianca: DefAcao = {
         ajustarRelacaoGrupos(s, a, b, 0.3);
         p.ajustarRelacao(i, p.uid[j], 0.2, 0.25);
         p.ajustarRelacao(j, p.uid[i], 0.2, 0.25);
-        s.evento('alianca', `O ${s.grupos[a].nome} e o ${s.grupos[b].nome} fizeram uma aliança.`, [
-          p.uid[i],
-          p.uid[j],
-        ]);
+        s.evento(
+          'alianca',
+          `${nomeCom(s.grupos[a], 'O')} e ${nomeCom(s.grupos[b], 'o')} fizeram uma aliança.`,
+          [p.uid[i], p.uid[j]],
+        );
       } else {
         ajustarRelacaoGrupos(s, a, b, 0.03);
       }
@@ -466,7 +483,9 @@ export const trairAlianca: DefAcao = {
       });
     }
     p.status[i] = Math.min(100, p.status[i] + 5);
-    s.evento('alianca', `${p.nomes[i]}, do ${g.nome}, traiu a aliança com o ${outro.nome}.`, [p.uid[i]]);
+    s.evento('alianca', `${p.nomes[i]}, ${nomeCom(g, 'do')}, traiu a aliança com ${nomeCom(outro, 'o')}.`, [
+      p.uid[i],
+    ]);
     // Aproveita para pegar a comida deles, se houver.
     const pilha = s.pilhaDoGrupo(b, false);
     if (pilha >= 0 && s.construcoes.valor[pilha] > 20) {
@@ -485,4 +504,177 @@ export const trairAlianca: DefAcao = {
 
 function frase2(s: Simulacao, i: number): string {
   return s.pessoas.traco(i, T.Manipulacao) > 0.6 ? 'Eles confiaram em mim. Que tolos.' : 'Cada um por si.';
+}
+
+/** Quanto cada motivo pesa agora para i: [caçar juntos, se proteger, ninguém passar fome, enfrentar o frio]. */
+function motivosDeUniao(s: Simulacao, i: number): number[] {
+  const p = s.pessoas;
+  const fome = 1 - p.comida[i] / 100;
+  const frio = s.estacao === 'Inverno' || s.estacao === 'Outono' ? 0.3 : 0;
+  return [
+    (p.ferramenta[i] > 0 ? 0.25 : 0.1) + fome * 0.35 + p.traco(i, T.Coragem) * 0.15,
+    (1 - p.seguranca[i] / 100) * 0.6 + p.medo[i] * 0.4,
+    escassezNoAcampamento(s, p.bando[i]) * 0.5 + fome * 0.3,
+    frio + (1 - p.calor[i] / 100) * 0.5,
+  ];
+}
+
+/** Família/bando vizinho que dá para convidar, e quem fala por ele (líder ou o adulto mais velho). */
+function familiaParaConvidar(s: Simulacao, i: number): number {
+  const p = s.pessoas;
+  const meu = s.grupos[p.bando[i]];
+  const meus = s.membros[meu.id].length;
+  let melhor = -1;
+  let dm = 320;
+  for (const g of s.grupos) {
+    if (!g.ativo || g.id === meu.id) continue;
+    const n = s.membros[g.id].length;
+    if (n === 0 || n + meus > 50 || relacaoGrupos(s, meu.id, g.id) < -0.3) continue;
+    // Famílias sem líder são as mais fáceis de convencer: contam como se estivessem mais perto.
+    const d = Math.hypot(g.x - meu.x, g.z - meu.z) * (g.lider ? 1.8 : 1);
+    if (d >= dm) continue;
+    let chefe = g.lider ? p.indiceDoUid(g.lider) : -1;
+    if (chefe < 0)
+      for (const j of s.membros[g.id])
+        if (p.idade[j] >= 18 && (chefe < 0 || p.idade[j] > p.idade[chefe])) chefe = j;
+    if (chefe < 0) continue;
+    dm = d;
+    melhor = chefe;
+  }
+  return melhor;
+}
+
+/**
+ * Unir famílias: alguém ambicioso, num aperto (fome, medo, frio, caça difícil), tem a ideia de juntar
+ * forças e vai convencer outra família. Se aceitarem, todos passam a viver juntos e quem propôs
+ * vira o líder. É assim que a liderança nasce: ninguém começa mandando.
+ */
+export const unir: DefAcao = {
+  nome: ['Indo chamar outra família', 'Propondo viverem juntos'],
+  idadeMin: 18,
+  pontuar: (s, i) => {
+    const p = s.pessoas;
+    if (s.ehNoite || s.tick % 7 !== i % 7) return IMPOSSIVEL;
+    const g = s.grupos[p.bando[i]];
+    if (!g || (g.lider && g.lider !== p.uid[i]) || s.membros[g.id].length >= 45) return IMPOSSIVEL;
+    if (s.tempo - (s.ultimaProposta.get(p.uid[i]) ?? -1e9) < 4 * DIA) return IMPOSSIVEL;
+    if (familiaParaConvidar(s, i) < 0) return IMPOSSIVEL;
+    const motivo = Math.max(...motivosDeUniao(s, i));
+    const jeito = p.traco(i, T.Ambicao) * 0.5 + p.traco(i, T.Extroversao) * 0.3 + p.traco(i, T.Coragem) * 0.2;
+    return (
+      -0.26 +
+      jeito * 0.45 +
+      motivo * 0.35 +
+      p.crenca(i, C.TriboPrimeiro) * 0.1 -
+      p.traco(i, T.Desconfianca) * 0.15
+    );
+  },
+  iniciar: (s, i) => {
+    const p = s.pessoas;
+    const j = familiaParaConvidar(s, i);
+    if (j < 0) return false;
+    const m = motivosDeUniao(s, i);
+    p.alvoRecurso[i] = m.indexOf(Math.max(...m));
+    s.ultimaProposta.set(p.uid[i], s.tempo);
+    irAPessoa(s, i, j, 2.5);
+    return true;
+  },
+  chegar: (s, i) => fazerAqui(s, i, 12),
+  fazer: (s, i, dt) => {
+    const p = s.pessoas;
+    p.visual[i] = Visual.Parado;
+    p.timer[i] -= dt;
+    if (p.timer[i] > 0) return;
+    const j = alvoValido(s, i);
+    const motivo = OBJETIVOS[p.alvoRecurso[i]] ?? OBJETIVOS[0];
+    if (j >= 0 && p.bando[j] !== p.bando[i]) {
+      const meu = s.grupos[p.bando[i]];
+      const deles = s.grupos[p.bando[j]];
+      const r = p.relacao(j, p.uid[i]);
+      const necessidade =
+        (1 - p.comida[j] / 100) * 0.3 +
+        (1 - p.seguranca[j] / 100) * 0.3 +
+        (1 - p.calor[j] / 100) * 0.2 +
+        (s.membros[deles.id].length < 6 ? 0.15 : 0);
+      const aceita =
+        0.1 +
+        (r >= 0 ? p.relAfeto[r] * 0.5 + p.relConfianca[r] * 0.3 + p.relRespeito[r] * 0.3 : -0.05) +
+        necessidade * 0.5 +
+        p.traco(j, T.Conformismo) * 0.15 +
+        p.crenca(j, C.TriboPrimeiro) * 0.1 +
+        relacaoGrupos(s, meu.id, deles.id) * 0.4 -
+        p.traco(j, T.Teimosia) * 0.2 -
+        p.traco(j, T.Desconfianca) * 0.2 -
+        p.crenca(j, C.EstranhosPerigosos) * 0.15 -
+        (deles.lider ? 0.3 : 0) -
+        (s.membros[deles.id].length > s.membros[meu.id].length * 1.5 ? 0.15 : 0) +
+        (p.traco(i, T.Extroversao) + p.traco(i, T.Manipulacao)) * 0.1;
+      if (s.rng.chance(Math.max(0.03, Math.min(0.85, aceita))))
+        juntarFamilias(s, i, deles.id, p.alvoRecurso[i]);
+      else {
+        p.ajustarRelacao(i, p.uid[j], -0.04);
+        s.pensamentosDeus.set(p.uid[i], {
+          texto: 'Não quiseram... sozinhos vai ser mais difícil.',
+          ate: s.tempo + 600,
+        });
+        s.eventoPessoal(
+          i,
+          'grupo',
+          `${p.nomes[i]} chamou ${nomeCom(deles, 'o')} para viverem juntos (${motivo}), mas não quiseram.`,
+        );
+      }
+    }
+    terminar(s, i);
+  },
+  pensar: (s, i, indo, alvo) => {
+    const motivo = OBJETIVOS[s.pessoas.alvoRecurso[i]] ?? OBJETIVOS[0];
+    return indo
+      ? `Sozinhos não vamos longe. Vou chamar a família de ${alvo} para ${motivo}.`
+      : `${alvo}, juntos a gente consegue ${motivo}. Venham viver com a gente!`;
+  },
+};
+
+/** A família `g` vem viver com o grupo de i, e i vira o líder. */
+export function juntarFamilias(s: Simulacao, i: number, g: number, objetivo: number): void {
+  const p = s.pessoas;
+  const meu = s.grupos[p.bando[i]];
+  const deles = s.grupos[g];
+  const nomeDeles = nomeCom(deles, 'o');
+  const novos = [...s.membros[g]];
+  for (const m of novos) {
+    p.bando[m] = meu.id;
+    p.ajustarRelacao(m, p.uid[i], 0.1, 0.15, 0.2);
+    p.registrar(m, `${s.dataCurta()}: foi viver com ${nomeCom(meu, 'o')}, liderado por ${p.nomes[i]}.`);
+  }
+  deles.lider = 0;
+  deles.ativo = false;
+  deles.campo = null;
+  for (const outro of s.grupos) outro.aliados = outro.aliados.filter((a) => a !== g);
+  // Gente nova se conhece aos poucos.
+  const antigos = s.membros[meu.id];
+  for (const m of novos)
+    for (let t = 0; t < 3 && antigos.length; t++) {
+      const o = antigos[s.rng.inteiro(0, antigos.length - 1)];
+      const af = s.rng.normal() * 0.15 + 0.1;
+      p.ajustarRelacao(m, p.uid[o], af, af * 0.5);
+      p.ajustarRelacao(o, p.uid[m], af, af * 0.5);
+    }
+  const primeiraVez = !meu.lideranca || meu.lider !== p.uid[i];
+  meu.lider = p.uid[i];
+  meu.lideranca = true;
+  meu.objetivo = objetivo;
+  if (meu.nome.startsWith('Família')) meu.nome = `Bando de ${p.nomes[i]}`;
+  recontarMembros(s);
+  p.status[i] = Math.min(100, p.status[i] + 20);
+  const total = s.membros[meu.id].length;
+  const motivo = OBJETIVOS[objetivo] ?? OBJETIVOS[0];
+  p.registrar(i, `${s.dataCurta()}: convenceu ${nomeDeles} a viver junto para ${motivo} e virou líder.`);
+  const ela = p.sexo[i] === 0;
+  s.evento(
+    'lider',
+    primeiraVez
+      ? `${p.nomes[i]} convenceu ${nomeDeles} a se juntar a ${ela ? 'ela' : 'ele'} para ${motivo}. ${p.nomes[i]} agora lidera ${nomeCom(meu, 'o')} (${total} pessoas).`
+      : `${nomeDeles[0].toUpperCase()}${nomeDeles.slice(1)} se juntou ${nomeCom(meu, 'ao')}, de ${p.nomes[i]} (${total} pessoas).`,
+    [p.uid[i]],
+  );
 }

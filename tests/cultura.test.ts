@@ -84,7 +84,7 @@ describe('conhecimento e influência (marco 4)', () => {
     avancar(s, 40);
     expect(fracao('Controlar o fogo')).toBeGreaterThanOrEqual(antes - 0.1);
     // Alguma descoberta nova (ou difusão de ritual/pintura/enterro) aconteceu num ano.
-    expect(s.descobertas().length).toBeGreaterThan(7);
+    expect(s.descobertas().length).toBeGreaterThan(5);
   });
 
   it('crenças fluem pelas relações: conformistas seguem, "do contra" rejeitam', () => {

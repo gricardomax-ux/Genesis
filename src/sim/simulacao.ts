@@ -1,3 +1,4 @@
+import { nomeCom } from './social/grupos';
 import { alturaEm } from '../shared/terreno-util';
 import { Rng } from '../shared/rng';
 import { dataDoTempo, SEGUNDOS_POR_ANO, SEGUNDOS_POR_DIA } from '../shared/calendario';
@@ -33,6 +34,8 @@ import {
   ajustarRelacaoGrupos,
   criarGrupo,
   elegerLideres,
+  campoDoGrupo,
+  OBJETIVOS,
   type Grupo,
   recontarMembros,
   saoAliados,
@@ -90,6 +93,32 @@ const CRENCA_BASE: Partial<Record<C, number>> = {
  * O mundo simulado. Roda dentro do worker; a tela só recebe "fotografias" (quadros).
  * Tudo aqui é determinístico: mesma configuração => mesma história.
  */
+/** Ações que cada objetivo de bando estimula (mesma ordem de OBJETIVOS). */
+const SEM_BONUS = new Float32Array(N_ACOES);
+const BONUS_OBJETIVO: Float32Array[] = [
+  [
+    [Acao.Cacar, 0.12],
+    [Acao.FazerFerramenta, 0.05],
+  ],
+  [
+    [Acao.Proteger, 0.1],
+    [Acao.Construir, 0.05],
+  ],
+  [
+    [Acao.Coletar, 0.06],
+    [Acao.GuardarComida, 0.08],
+    [Acao.DividirComida, 0.08],
+  ],
+  [
+    [Acao.Construir, 0.1],
+    [Acao.FazerFogo, 0.08],
+  ],
+].map((l) => {
+  const v = new Float32Array(N_ACOES);
+  for (const [a, x] of l) v[a] = x;
+  return v;
+});
+
 export class Simulacao {
   readonly rng: Rng;
   readonly terreno: DadosTerreno;
@@ -113,6 +142,8 @@ export class Simulacao {
   /** Ideias plantadas por Deus (id da crença → efeitos). */
   readonly ideias = new Map<number, DefIdeia>();
   /** Reação recente a uma ideia (uid → pensamento até um tempo), mostrada no lugar do pensamento normal. */
+  /** Última vez que cada pessoa propôs unir famílias (uid → tempo). */
+  readonly ultimaProposta = new Map<number, number>();
   readonly pensamentosDeus = new Map<number, { texto: string; ate: number }>();
   readonly gradePessoas: GradeDinamica;
   readonly gradePedras: GradeEstatica;
@@ -219,7 +250,8 @@ export class Simulacao {
   private criarPopulacaoInicial(total: number): void {
     const rng = this.rng;
     const p = this.pessoas;
-    const nGrupos = Math.max(2, Math.round(total / 28));
+    // No começo só existem famílias (pequenos grupos de parentes), sem líder e sem tribo organizada.
+    const nGrupos = Math.max(2, Math.round(total / 9));
     const meio = this.terreno.tamanho / 2;
     const acampamentos: [number, number][] = [];
     for (let b = 0; b < nGrupos; b++) {
@@ -228,7 +260,7 @@ export class Simulacao {
         const z = rng.entre(-meio * 0.85, meio * 0.85);
         if (!this.nav.passavel(x, z) || this.nav.altura(x, z) < 1.5 || this.nav.altura(x, z) > 40) continue;
         if (this.campoAgua.distanciaEm(x, z) > 180) continue;
-        const distMin = Math.max(40, 220 - t);
+        const distMin = Math.max(28, 150 - t * 0.5);
         if (acampamentos.some(([ax, az]) => Math.hypot(ax - x, az - z) < distMin)) continue;
         acampamentos.push([x, z]);
         break;
@@ -239,19 +271,26 @@ export class Simulacao {
     const tamanhos = acampamentos.map(() => 0);
     for (let k = 0; k < total; k++) tamanhos[k % acampamentos.length]++;
 
+    // Povos: famílias vizinhas vêm do mesmo povo (mesma cultura, aparência e saberes parecidos).
+    const nPovos = Math.max(2, Math.round(total / 45));
+    const povos = acampamentos.slice(0, nPovos).map(([x, z]) => {
+      const cultura = CRENCAS_BASICAS.map((c) => (CRENCA_BASE[c.id as C] ?? 0) + rng.normal() * 0.3);
+      cultura[C.Deus] = 0;
+      const saberes: number[] = [];
+      for (let k = 0; k < N_CONHECIMENTOS; k++) if (rng.chance(CHANCE_INICIAL[k as K] ?? 0)) saberes.push(k);
+      return { x, z, cultura, saberes, tom: rng.entre(0, 5) };
+    });
+
     for (let g = 0; g < acampamentos.length; g++) {
       const [gx, gz] = acampamentos[g];
       criarGrupo(this, '', gx, gz);
-      const tom = rng.entre(0, 5);
-      // Cultura do grupo: cada crença básica com uma média própria.
-      const cultura = CRENCAS_BASICAS.map((c) => (CRENCA_BASE[c.id as C] ?? 0) + rng.normal() * 0.3);
+      let povo = povos[0];
+      for (const pv of povos)
+        if (Math.hypot(pv.x - gx, pv.z - gz) < Math.hypot(povo.x - gx, povo.z - gz)) povo = pv;
+      const tom = povo.tom + rng.entre(-0.4, 0.4);
+      const cultura = povo.cultura.map((v) => v + rng.normal() * 0.1);
       cultura[C.Deus] = 0;
-      // Conhecimentos que o grupo já tem.
-      const saberes: number[] = [];
-      for (let k = 0; k < N_CONHECIMENTOS; k++) {
-        const ch = CHANCE_INICIAL[k as K] ?? 0;
-        if (rng.chance(ch)) saberes.push(k);
-      }
+      const saberes = povo.saberes;
       const novos: number[] = [];
       const criar = (sexo: number, idade: number): number => {
         let x = gx;
@@ -348,20 +387,35 @@ export class Simulacao {
     }
 
     recontarMembros(this);
-    // Relações iniciais entre grupos.
+    // Relações iniciais entre famílias: vizinhas se conhecem um pouco.
     for (let a = 0; a < this.grupos.length; a++)
-      for (let b = a + 1; b < this.grupos.length; b++) ajustarRelacaoGrupos(this, a, b, rng.normal() * 0.15);
-    elegerLideres(this);
-    // Cada grupo leva o nome do líder (ou do mais velho).
+      for (let b = a + 1; b < this.grupos.length; b++) {
+        const d = Math.hypot(this.grupos[a].x - this.grupos[b].x, this.grupos[a].z - this.grupos[b].z);
+        ajustarRelacaoGrupos(this, a, b, rng.normal() * 0.15 + (d < 200 ? 0.1 : 0));
+      }
+    for (let i = 0; i < p.usados; i++) {
+      if (!p.vivo[i] || p.idade[i] < 12) continue;
+      const g = this.grupos[p.bando[i]];
+      for (let t = 0; t < 3; t++) {
+        const j = rng.inteiro(0, p.usados - 1);
+        if (!p.vivo[j] || p.bando[j] === p.bando[i] || p.idade[j] < 12) continue;
+        const outro = this.grupos[p.bando[j]];
+        if (Math.hypot(outro.x - g.x, outro.z - g.z) > 260) continue;
+        const afeto = rng.normal() * 0.2 + 0.08;
+        p.ajustarRelacao(i, p.uid[j], afeto, afeto * 0.5, 0);
+        p.ajustarRelacao(j, p.uid[i], afeto, afeto * 0.5, 0);
+      }
+    }
+    // Cada família leva o nome do mais velho.
     for (const g of this.grupos) {
-      let ref = p.indiceDoUid(g.lider);
-      if (ref < 0) for (const i of this.membros[g.id]) if (ref < 0 || p.idade[i] > p.idade[ref]) ref = i;
-      g.nome = ref >= 0 ? `Bando de ${p.nomes[ref]}` : `Bando ${g.id + 1}`;
+      let ref = -1;
+      for (const i of this.membros[g.id]) if (ref < 0 || p.idade[i] > p.idade[ref]) ref = i;
+      g.nome = ref >= 0 ? `Família de ${p.nomes[ref]}` : `Família ${g.id + 1}`;
     }
     this.diario.eventos.length = 0;
     for (const k of Object.keys(this.diario.contagem)) this.diario.contagem[k as TipoEvento] = 0;
     for (let i = 0; i < p.usados; i++)
-      if (p.vivo[i]) p.registrar(i, `Ano 1: faz parte do ${this.grupos[p.bando[i]].nome}.`);
+      if (p.vivo[i]) p.registrar(i, `Ano 1: vive com a ${this.grupos[p.bando[i]].nome}.`);
     for (let k = 0; k < N_CONHECIMENTOS; k++)
       for (let i = 0; i < p.usados; i++)
         if (p.sabe(i, k) && !this.descobertos.has(k)) {
@@ -599,7 +653,7 @@ export class Simulacao {
         r = passoFluxo(p, this.nav, this.campoAgua, i, dt, p.raio[i]);
         break;
       case Modo.CampoGrupo: {
-        const campo = this.grupos[p.bando[i]]?.campo;
+        const campo = campoDoGrupo(this, p.bando[i]);
         r = campo ? passoFluxo(p, this.nav, campo, i, dt, p.raio[i]) : ResultadoPasso.Chegou;
         break;
       }
@@ -657,6 +711,8 @@ export class Simulacao {
     const idade = p.idade[i];
     const conformismo = p.traco(i, T.Conformismo);
     const o = i * N_ACOES;
+    // O bando trabalha pelo objetivo que o uniu (caçar juntos, se proteger...).
+    const bonusObjetivo = BONUS_OBJETIVO[this.grupos[p.bando[i]]?.objetivo ?? -1] ?? SEM_BONUS;
     let max = -Infinity;
     for (let a = 0; a < N_ACOES; a++) {
       const def = ACOES[a];
@@ -669,7 +725,7 @@ export class Simulacao {
         pts[a] = -Infinity;
         continue;
       }
-      u += p.pesoAcao[o + a] + p.habito[o + a];
+      u += p.pesoAcao[o + a] + p.habito[o + a] + bonusObjetivo[a];
       if (def.imitavel && c.acoes[a] > 0) u += Math.min(4, c.acoes[a]) * 0.04 * (0.3 + conformismo);
       pts[a] = u;
       if (u > max) max = u;
@@ -1385,8 +1441,9 @@ export class Simulacao {
     for (const g of this.grupos) {
       if (g.ativo && this.membros[g.id].length === 0) {
         g.ativo = false;
+        g.campo = null;
         for (const outro of this.grupos) outro.aliados = outro.aliados.filter((a) => a !== g.id);
-        this.evento('grupo', `O ${g.nome} deixou de existir.`);
+        this.evento('grupo', `${nomeCom(g, 'O')} deixou de existir.`);
       }
     }
     elegerLideres(this);
@@ -1541,10 +1598,13 @@ export class Simulacao {
 
   /** Eventos novos que envolvem alguém marcado (os outros ficam só no diário). */
   eventosNovos(): EventoVisto[] {
-    return this.diario
-      .novos()
-      .filter((e) => e.uids.some((u) => this.marcados.has(u)))
-      .map((e) => ({ tempo: e.tempo, tipo: e.tipo, texto: e.texto, uids: e.uids }));
+    return (
+      this.diario
+        .novos()
+        // Só o que acontece com os marcados, mais os grandes momentos da sociedade (nasce um líder).
+        .filter((e) => e.tipo === 'lider' || e.uids.some((u) => this.marcados.has(u)))
+        .map((e) => ({ tempo: e.tempo, tipo: e.tipo, texto: e.texto, uids: e.uids }))
+    );
   }
 
   /** Detalhes de uma pessoa para o painel (pedido sob demanda pela tela). */
@@ -1621,6 +1681,7 @@ export class Simulacao {
       bando: g?.nome ?? '',
       lider: !!g && g.lider === uid,
       liderNome: liderIdx >= 0 ? p.nomes[liderIdx] : '',
+      objetivoBando: g && g.objetivo >= 0 ? OBJETIVOS[g.objetivo] : '',
       acao: p.fase[i] === Fase.Livre ? 'Pensando no que fazer' : def.nome[indo ? 0 : 1],
       pensamento: this.pensamento(i, indo, j >= 0 ? p.nomes[j] : ''),
       necessidades: NECESSIDADES.map((n) => p[n][i]),

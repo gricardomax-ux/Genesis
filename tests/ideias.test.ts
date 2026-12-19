@@ -157,13 +157,15 @@ describe('ideias na simulação', () => {
     const s = new Simulacao(cfg('espalha'));
     const p = s.pessoas;
     const ideia = buscar1('temer fogo');
-    // Planta em quem tem mais seguidores: o líder de um bando, bem sugestionável.
+    // Planta no mais velho de uma família, bem sugestionável.
     const g = s.grupos.find((x) => x.ativo)!;
-    const i = p.indiceDoUid(g.lider);
+    let i = s.membros[g.id][0];
+    for (const j of s.membros[g.id]) if (p.idade[j] > p.idade[i]) i = j;
+    const uid = p.uid[i];
     p.tracos[i * N_TRACOS + T.Sugestionabilidade] = 1;
     p.tracos[i * N_TRACOS + T.Teimosia] = 0;
     let r;
-    do r = plantarIdeia(s, { ...ideia, int: 6 } as typeof ideia, { tipo: 'pessoa', uid: g.lider });
+    do r = plantarIdeia(s, { ...ideia, int: 6 } as typeof ideia, { tipo: 'pessoa', uid });
     while (r.resultados[0].resultado !== 2);
     const id = s.crencas.lista.findIndex((c) => c.texto === 'Devemos temer o fogo');
     expect(id).toBeGreaterThan(0);
@@ -177,7 +179,7 @@ describe('ideias na simulação', () => {
     for (let k = 0; k < Math.round((20 * SEGUNDOS_POR_DIA) / 1); k++) s.passo(10);
     expect(p.pesoAcao[i * N_ACOES + Acao.FazerFogo]).toBeLessThan(0);
     expect(contar()).toBeGreaterThan(antes);
-    expect(s.detalhes(g.lider)).not.toBeNull();
+    expect(s.detalhes(uid)).not.toBeNull();
   });
 
   it('Deus ensina agricultura direto', () => {

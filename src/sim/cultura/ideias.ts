@@ -3,7 +3,7 @@ import { Acao, MAX_CRENCAS, N_ACOES } from '../pessoas/pessoas';
 import { N_TRACOS, T } from '../pessoas/tracos';
 import { C } from './crencas';
 import { CONHECIMENTOS, N_CONHECIMENTOS } from './conhecimentos';
-import { ajustarRelacaoGrupos } from '../social/grupos';
+import { ajustarRelacaoGrupos, nomeCom, trocarDeGrupo } from '../social/grupos';
 import type { AlvoIdeia, ReacaoIdeia } from '../../shared/protocolo';
 import { ehAfirmacao } from '../../ideias/fala';
 import { maiuscula, resolver, type IdeiaEscolhida, type IdeiaResolvida } from '../../ideias/gramatica';
@@ -154,6 +154,9 @@ function plantarEm(s: Simulacao, i: number, r: IdeiaResolvida, def: DefIdeia): R
         );
     }
     relacaoComAlvo(s, i, r, f);
+    // Ideias sobre líder trazem a própria ideia de ter um líder para quem ainda não tinha.
+    const grupo = s.grupos[p.bando[i]];
+    if (resultado === 2 && /l[íi]der/i.test(r.chave) && grupo && !grupo.lideranca) grupo.lideranca = true;
     // Ouvir uma voz que faz sentido aumenta a crença em Deus.
     p.definirCrenca(i, C.Deus, p.crenca(i, C.Deus) + (resultado === 2 ? 0.04 : 0.015));
     if (resultado === 2 && f >= 0.4) def.crentes.add(uid);
@@ -175,8 +178,42 @@ function aprenderComRequisitos(s: Simulacao, i: number, k: number, prof = 0): vo
   s.aprenderConhecimento(i, k, 'ouviu uma voz explicar como', true);
 }
 
+/** Verbos que, aceitos com força, levam a pessoa a ir viver com o alvo ("Sigam Ayla", "Sirvam o Bando de Ayla"). */
+const SEGUIR = new Set(['seguir', 'servir', 'se submeter a', 'ser leal a']);
+
+function seguirAlvo(s: Simulacao, i: number, r: IdeiaResolvida): void {
+  const p = s.pessoas;
+  let g = -1;
+  let lider = -1;
+  if (r.alvoUid !== undefined) {
+    lider = p.indiceDoUid(r.alvoUid);
+    if (lider < 0 || lider === i) return;
+    g = p.bando[lider];
+  } else if (r.alvoGrupo !== undefined && s.grupos[r.alvoGrupo]?.ativo) g = r.alvoGrupo;
+  if (g < 0) return;
+  const grupo = s.grupos[g];
+  if (lider >= 0 && grupo.lider !== p.uid[lider]) {
+    // Deus apontou alguém: essa pessoa passa a liderar o próprio grupo.
+    const nova = !grupo.lideranca;
+    grupo.lider = p.uid[lider];
+    grupo.lideranca = true;
+    if (grupo.nome.startsWith('Família')) grupo.nome = `Bando de ${p.nomes[lider]}`;
+    if (nova)
+      s.evento(
+        'lider',
+        `Por uma voz do céu, ${p.nomes[i]} passou a seguir ${p.nomes[lider]}, que agora lidera ${nomeCom(grupo, 'o')}.`,
+        [p.uid[lider]],
+      );
+  }
+  if (p.bando[i] !== g) {
+    trocarDeGrupo(s, i, g);
+    p.registrar(i, `${s.dataCurta()}: foi viver com ${nomeCom(grupo, 'o')}.`);
+  }
+}
+
 function relacaoComAlvo(s: Simulacao, i: number, r: IdeiaResolvida, f: number): void {
   const p = s.pessoas;
+  if (f >= 0.4 && SEGUIR.has(r.verboTexto)) seguirAlvo(s, i, r);
   const sinal = r.val >= 0 ? 1 : -1;
   if (r.alvoUid !== undefined) {
     const u = r.alvoUid;

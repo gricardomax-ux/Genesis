@@ -37,6 +37,8 @@ export interface DetalhesPessoa {
   bando: string;
   lider: boolean;
   liderNome: string;
+  /** Para que o bando se uniu ("caçar juntos"...), ou vazio. */
+  objetivoBando: string;
   acao: string;
   pensamento: string;
   /** Necessidades (0 a 100) na ordem de NOMES_NECESSIDADES. */

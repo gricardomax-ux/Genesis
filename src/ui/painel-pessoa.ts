@@ -191,6 +191,9 @@ export class PainelPessoa {
         if (d.carregando > 0) info.push(`Carregando comida (${d.carregando})`);
         if (d.ferramenta !== 'Nenhuma') info.push(d.ferramenta);
         if (!d.lider && d.liderNome) info.push(`Líder: ${escapar(d.liderNome)}`);
+        if (d.lider) info.push('Líder do bando');
+        if (d.objetivoBando) info.push(`Bando unido para ${escapar(d.objetivoBando)}`);
+        else if (!d.liderNome && !d.lider) info.push('Família sem líder');
         return `
           <div class="acao-atual">${escapar(d.acao)}</div>
           <div class="pensamento">“${escapar(d.pensamento)}”</div>

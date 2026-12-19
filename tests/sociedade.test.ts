@@ -53,7 +53,7 @@ describe('População inicial', () => {
     expect(maxCruel - minCruel).toBeGreaterThan(0.3);
   });
 
-  it('há famílias, casais, crenças e líderes', () => {
+  it('há famílias, casais e crenças', () => {
     let casais = 0;
     let comMae = 0;
     let comCrenca = 0;
@@ -65,7 +65,8 @@ describe('População inicial', () => {
     expect(casais).toBeGreaterThan(20);
     expect(comMae).toBeGreaterThan(20);
     expect(comCrenca).toBeGreaterThan(150);
-    expect(s.grupos.filter((g) => g.lider).length).toBeGreaterThanOrEqual(s.grupos.length - 1);
+    // No começo ninguém lidera: são só famílias. A liderança nasce depois, de alguém.
+    expect(s.grupos.length).toBeGreaterThan(20);
   });
 
   it('maldade alta gera pessoas mais egoístas e cruéis', () => {

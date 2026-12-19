@@ -20,6 +20,30 @@ export interface Grupo {
   cor: [number, number, number];
   /** Último tempo em que alguém saiu para fundar outro grupo (evita divisões em cascata). */
   ultimaDivisao: number;
+  /** O grupo já conhece a ideia de ter um líder (quando o líder morre, escolhem outro). */
+  lideranca: boolean;
+  /** Para que o bando se uniu (índice em OBJETIVOS), ou -1. */
+  objetivo: number;
+}
+
+/** Nome do grupo com o artigo certo ("do Bando de Ana", "da Família de Beto"). */
+export function nomeCom(g: { nome: string }, forma: 'o' | 'O' | 'do' | 'no' | 'ao'): string {
+  const fem = /^(Família|Tribo)/.test(g.nome);
+  const artigos = { o: ['o', 'a'], O: ['O', 'A'], do: ['do', 'da'], no: ['no', 'na'], ao: ['ao', 'à'] }[
+    forma
+  ];
+  return `${artigos[fem ? 1 : 0]} ${g.nome}`;
+}
+
+/** Motivos para unir famílias num bando (o objetivo do bando). */
+export const OBJETIVOS = ['caçar juntos', 'se proteger', 'ninguém passar fome', 'enfrentar o frio'] as const;
+
+/** Caminho até o acampamento, calculado só quando alguém precisa (são muitas famílias). */
+export function campoDoGrupo(s: Simulacao, g: number): CampoFluxo | null {
+  const grupo = s.grupos[g];
+  if (!grupo || !grupo.ativo) return null;
+  if (!grupo.campo) grupo.campo = new CampoFluxo(s.nav, [grupo.x], [grupo.z]);
+  return grupo.campo;
 }
 
 /** Paleta de cores bem distintas para os grupos. */
@@ -46,12 +70,14 @@ export function criarGrupo(s: Simulacao, nome: string, x: number, z: number): nu
     lider: 0,
     x,
     z,
-    campo: new CampoFluxo(s.nav, [x], [z]),
+    campo: null,
     ativo: true,
     aliados: [],
     fundado: s.tempo,
     cor: CORES[id % CORES.length],
     ultimaDivisao: s.tempo,
+    lideranca: false,
+    objetivo: -1,
   });
   s.membros.push([]);
   return id;
@@ -62,7 +88,7 @@ export function mudarAcampamento(s: Simulacao, g: number, x: number, z: number):
   const grupo = s.grupos[g];
   grupo.x = x;
   grupo.z = z;
-  grupo.campo = new CampoFluxo(s.nav, [x], [z]);
+  grupo.campo = null;
 }
 
 /** Relação entre dois grupos (-1 a 1). */
@@ -125,7 +151,8 @@ export function trocarDeGrupo(s: Simulacao, i: number, g: number): void {
 export function elegerLideres(s: Simulacao): void {
   const p = s.pessoas;
   for (const g of s.grupos) {
-    if (!g.ativo) continue;
+    // Só escolhe líder quem já conhece a ideia de liderança (ela nasce de alguém, não vem pronta).
+    if (!g.ativo || !g.lideranca) continue;
     const membros = s.membros[g.id];
     if (membros.length < 3) {
       g.lider = 0;
@@ -157,7 +184,7 @@ export function elegerLideres(s: Simulacao): void {
       let pont = respeito + p.status[c] / 200 + p.traco(c, T.Ambicao) * 0.3 + p.traco(c, T.Narcisismo) * 0.1;
       pont += forte * (p.saude[c] / 100) * p.traco(c, T.Agressividade) * 0.5;
       pont += velhos * Math.min(1, p.idade[c] / 50) * 0.4;
-      if (p.uid[c] === g.lider) pont += 0.1; // quem já lidera tem vantagem
+      if (p.uid[c] === g.lider) pont += 0.4; // quem já lidera só perde o posto para alguém bem mais respeitado
       if (pont > melhorPont) {
         melhorPont = pont;
         melhor = c;
@@ -168,8 +195,8 @@ export function elegerLideres(s: Simulacao): void {
     if (novo !== g.lider) {
       g.lider = novo;
       p.status[melhor] = Math.min(100, p.status[melhor] + 25);
-      p.registrar(melhor, `${s.dataCurta()}: virou líder do ${g.nome}.`);
-      s.diario.registrar(s.tempo, 'lider', `${p.nomes[melhor]} virou líder do ${g.nome}.`, [novo]);
+      p.registrar(melhor, `${s.dataCurta()}: virou líder ${nomeCom(g, 'do')}.`);
+      s.diario.registrar(s.tempo, 'lider', `${p.nomes[melhor]} virou líder ${nomeCom(g, 'do')}.`, [novo]);
     }
   }
 }

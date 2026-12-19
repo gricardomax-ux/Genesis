@@ -642,7 +642,7 @@ export function alvoPessoa(uid: number, nome: string): Alvo {
 export function alvoGrupo(id: number, nome: string): Alvo {
   return {
     id: -1_000_000 - id,
-    texto: `o ${nome}`,
+    texto: `${/^(Família|Tribo)/.test(nome) ? 'a' : 'o'} ${nome}`,
     categoria: 'grupo',
     etiquetas: new Set(['grupo', 'gente']),
     grupo: id,

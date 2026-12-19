@@ -352,7 +352,24 @@ const DEFS: Def[] = [
   ],
   ['Expulsar quem rouba do grupo', 'Sociedade', 'a:Expulsar+0.3 c:RoubarComFome-0.5', 'expulsar ladrao'],
   ['Expulsar os preguiçosos', 'Sociedade', 'a:Expulsar+0.2 t:Preguica-0.03', 'expulsar preguica'],
-  ['Todos devem trabalhar juntos', 'Sociedade', 'c:TriboPrimeiro+0.5 t:Preguica-0.04', 'cooperacao'],
+  [
+    'Todos devem trabalhar juntos',
+    'Sociedade',
+    'c:TriboPrimeiro+0.5 a:Unir+0.15 t:Preguica-0.04',
+    'cooperacao',
+  ],
+  [
+    'Unir as famílias vizinhas para caçar juntos',
+    'Sociedade',
+    'a:Unir+0.5 c:TriboPrimeiro+0.2',
+    'juntar familias bando lider caca',
+  ],
+  [
+    'Escolher um líder para guiar a família',
+    'Sociedade',
+    'a:Unir+0.3 a:SeguirLider+0.2',
+    'chefe lider liderança',
+  ],
   ['As mulheres devem liderar', 'Sociedade', 'a:Liderar+0.1 c:ForteManda-0.3', 'mulheres lideres'],
   ['Os caçadores mandam no grupo', 'Sociedade', 'c:ForteManda+0.4 a:Cacar+0.15', 'cacadores poder'],
   ['Quem sabe mais deve ensinar', 'Sociedade', 'a:Ensinar+0.3 a:Aprender+0.1', 'ensinar saber'],
@@ -382,7 +399,7 @@ const DEFS: Def[] = [
   [
     'Juntar todos os bandos numa só tribo',
     'Sociedade',
-    'a:FazerAlianca+0.35 c:EstranhosPerigosos-0.3',
+    'a:FazerAlianca+0.35 a:Unir+0.4 c:EstranhosPerigosos-0.3',
     'unir tribos',
   ],
 

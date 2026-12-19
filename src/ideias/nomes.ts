@@ -51,6 +51,7 @@ export const ACAO: Record<string, number> = {
   Aquecer: Acao.Aquecer,
   Plantar: Acao.Plantar,
   Domesticar: Acao.Domesticar,
+  Unir: Acao.Unir,
 };
 
 export const TRACO: Record<string, number> = {

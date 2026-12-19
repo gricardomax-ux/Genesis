@@ -176,6 +176,12 @@ const DEFS: Def[] = [
     'pessoas pessoa grupo deus conceito animal',
     { rel: 'respeito', efeito: 'a:SeguirLider+0.2', sin: 'acompanhar' },
   ],
+  [
+    'seguir',
+    1,
+    GENTE,
+    { rel: 'respeito', efeito: 'a:SeguirLider+0.2', sin: 'seguidor juntar unir obedecer' },
+  ],
   ['liderar', 1, GENTE, { efeito: 'a:Liderar+0.3 t:Ambicao+0.03', sin: 'chefiar comandar' }],
   ['dominar', 1, TUDO, { rel: 'desprezo', efeito: 'c:ForteManda+0.15 t:Agressividade+0.02', sin: 'mandar' }],
   [
