@@ -47,20 +47,21 @@ export function campoDoGrupo(s: Simulacao, g: number): CampoFluxo | null {
 }
 
 /** Paleta de cores bem distintas para os grupos. */
-const CORES: [number, number, number][] = [
-  [0.9, 0.3, 0.25],
-  [0.25, 0.55, 0.95],
-  [0.95, 0.8, 0.2],
-  [0.35, 0.8, 0.35],
-  [0.75, 0.35, 0.85],
-  [0.95, 0.55, 0.15],
-  [0.2, 0.8, 0.8],
-  [0.95, 0.45, 0.65],
-  [0.55, 0.4, 0.25],
-  [0.6, 0.85, 0.2],
-  [0.4, 0.4, 0.75],
-  [0.85, 0.85, 0.85],
-];
+/**
+ * Cor de cada povo (marca o líder de longe): matizes espalhados pelo ângulo de ouro,
+ * para que grupos vizinhos quase nunca tenham cores parecidas.
+ */
+export function corDoGrupo(id: number): [number, number, number] {
+  const h = (id * 0.618034 + 0.08) % 1;
+  const sat = id % 2 === 0 ? 0.85 : 0.65;
+  const luz = id % 3 === 0 ? 0.55 : 0.62;
+  const f = (n: number) => {
+    const k = (n + h * 12) % 12;
+    const a = sat * Math.min(luz, 1 - luz);
+    return luz - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+  };
+  return [f(0), f(8), f(4)];
+}
 
 export function criarGrupo(s: Simulacao, nome: string, x: number, z: number): number {
   const id = s.grupos.length;
@@ -74,7 +75,7 @@ export function criarGrupo(s: Simulacao, nome: string, x: number, z: number): nu
     ativo: true,
     aliados: [],
     fundado: s.tempo,
-    cor: CORES[id % CORES.length],
+    cor: corDoGrupo(id),
     ultimaDivisao: s.tempo,
     lideranca: false,
     objetivo: -1,

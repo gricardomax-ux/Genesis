@@ -275,6 +275,10 @@ worker.onmessage = (ev: MessageEvent<MsgDaSim>) => {
       grupoMundo = new THREE.Group();
       const malhaTerreno = criarMeshTerreno(msg.terreno);
       cenario = new CenarioMesh(msg.terreno, msg.cenario);
+      {
+        const cen = cenario;
+        construcoes.naRocha = (o, d) => cen.naRocha(o, d);
+      }
       grupoMundo.add(malhaTerreno, cenario.grupo);
       cena.cena.add(grupoMundo);
       ceu.definirMateriais([malhaTerreno.userData.material as THREE.Material, ...cenario.materiais]);
@@ -419,6 +423,8 @@ if (new URLSearchParams(location.search).has('debug')) {
           if (k++ === n) {
             camera.posicionar(ultimasConstrucoes[o + 1], ultimasConstrucoes[o + 2], dist);
             if (incl !== undefined) camera.inclinar(incl);
+            // Pinturas: olha de frente para a parede.
+            if (tipo === 5) camera.definirGiro(ultimasConstrucoes[o + 4]);
             return [
               ultimasConstrucoes[o + 1],
               ultimasConstrucoes[o + 2],

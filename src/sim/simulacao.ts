@@ -1,5 +1,6 @@
 import { nomeCom } from './social/grupos';
 import { alturaEm, indiceMaisProximo } from '../shared/terreno-util';
+import { Bioma } from '../shared/tipos';
 import { Rng } from '../shared/rng';
 import { dataDoTempo, SEGUNDOS_POR_ANO, SEGUNDOS_POR_DIA } from '../shared/calendario';
 import type { ConfigMundo, DadosCenario, DadosTerreno } from '../shared/tipos';
@@ -1133,6 +1134,46 @@ export class Simulacao {
     return max - min < raio * 0.45;
   }
 
+  /**
+   * Ponto na beira da água doce mais perto de (x, z), já virado para ela:
+   * [x, z, rumo], ou null se não houver água a poucos metros.
+   */
+  beiraDaAgua(x: number, z: number): [number, number, number] | null {
+    const t = this.terreno;
+    const n = t.n;
+    const passo = t.tamanho / (n - 1);
+    const v = indiceMaisProximo(t, x, z);
+    const vi = v % n;
+    const vj = (v - vi) / n;
+    let melhor = -1;
+    let d2m = Infinity;
+    for (let dj = -3; dj <= 3; dj++) {
+      for (let di = -3; di <= 3; di++) {
+        const i = vi + di;
+        const j = vj + dj;
+        if (i < 0 || j < 0 || i >= n || j >= n) continue;
+        const k = j * n + i;
+        if (t.biomas[k] !== Bioma.AguaDoce) continue;
+        const wx = i * passo - t.tamanho / 2;
+        const wz = j * passo - t.tamanho / 2;
+        const d2 = (wx - x) ** 2 + (wz - z) ** 2;
+        if (d2 < d2m) {
+          d2m = d2;
+          melhor = k;
+        }
+      }
+    }
+    if (melhor < 0) return null;
+    const wi = melhor % n;
+    const wx = wi * passo - t.tamanho / 2;
+    const wz = ((melhor - wi) / n) * passo - t.tamanho / 2;
+    const d = Math.sqrt(d2m);
+    const rumo = Math.atan2(wx - x, wz - z);
+    // Para um pouco antes do ponto molhado: é onde a água aparece na margem.
+    const recuo = Math.min(d, passo * 0.5);
+    return [wx - Math.sin(rumo) * recuo, wz - Math.cos(rumo) * recuo, rumo];
+  }
+
   /** Não há nenhuma construção (fora corpos) a menos de `raio` do ponto? */
   lugarLivre(x: number, z: number, raio: number): boolean {
     const c = this.construcoes;
@@ -1692,6 +1733,15 @@ export class Simulacao {
       out[o + 2] = p.rumo[i];
       out[o + 3] = p.vivo[i] ? p.visual[i] : -1;
       out[o + 4] = p.vivo[i] ? this.animDe(i) : 0;
+    }
+    // Líderes levam a cor do povo, para serem achados de longe.
+    for (const g of this.grupos) {
+      if (!g.ativo || !g.lider || !g.lideranca) continue;
+      const i = p.indiceDoUid(g.lider);
+      if (i < 0 || !p.vivo[i] || p.bando[i] !== g.id) continue;
+      const [r, gg, b] = g.cor;
+      out[i * CAMPOS_QUADRO + 5] =
+        Math.round(r * 255) * 65536 + Math.round(gg * 255) * 256 + Math.round(b * 255) + 1;
     }
     return out;
   }

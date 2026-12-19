@@ -8,6 +8,7 @@ const CAMPOS = 6;
 
 // Tipos (mesma ordem de TipoConstrucao na simulação).
 const FOGUEIRA = 0;
+const PINTURA = 5;
 const PILHA = 6;
 const ROCA = 9;
 const CURRAL = 10;
@@ -74,22 +75,96 @@ function geoTotem(): THREE.BufferGeometry {
   return mergeGeometries(partes)!;
 }
 
-function geoPintura(): THREE.BufferGeometry {
-  // Marcas vermelhas e ocre numa laje de pedra.
-  const laje = new THREE.BoxGeometry(1.6, 1.2, 0.2);
-  laje.translate(0, 0.7, 0);
-  const marcas: THREE.BufferGeometry[] = [pintar(laje, '#8a837a')];
-  const pos = [
-    [-0.4, 0.9, '#a8321e'],
-    [0.3, 0.6, '#c98a2e'],
-    [0.1, 1.0, '#a8321e'],
-  ] as const;
-  for (const [x, y, cor] of pos) {
-    const m = new THREE.PlaneGeometry(0.4, 0.25);
-    m.translate(x, y, 0.11);
-    marcas.push(pintar(m, cor));
+/**
+ * Pintura rupestre desenhada num canvas: bichos, mãos em negativo e pontinhos,
+ * em vermelho, ocre e carvão, com fundo transparente (fica grudada na rocha).
+ */
+function texturaPintura(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 256;
+  const g = c.getContext('2d')!;
+  // Sorteio fixo (só enfeite): a mesma pintura em toda caverna, variada por espelho e tamanho.
+  let semente = 7;
+  const r = () => {
+    semente = (semente * 16807) % 2147483647;
+    return semente / 2147483647;
+  };
+  const cores = ['rgba(150,45,25,0.85)', 'rgba(185,115,40,0.85)', 'rgba(40,28,22,0.8)'];
+  const bicho = (x: number, y: number, e: number, cor: string, chifre: boolean, tromba = false) => {
+    g.fillStyle = cor;
+    g.strokeStyle = cor;
+    g.lineWidth = 5 * e;
+    g.lineCap = 'round';
+    g.beginPath();
+    g.ellipse(x, y, 42 * e, 20 * e, 0, 0, Math.PI * 2);
+    g.fill();
+    // Cabeça e pescoço.
+    g.beginPath();
+    g.moveTo(x + 30 * e, y - 8 * e);
+    g.lineTo(x + 55 * e, y - 26 * e);
+    g.stroke();
+    g.beginPath();
+    g.ellipse(x + 60 * e, y - 28 * e, 11 * e, 7 * e, -0.3, 0, Math.PI * 2);
+    g.fill();
+    if (tromba) {
+      g.beginPath();
+      g.moveTo(x + 68 * e, y - 26 * e);
+      g.quadraticCurveTo(x + 80 * e, y, x + 72 * e, y + 18 * e);
+      g.stroke();
+    }
+    if (chifre) {
+      g.lineWidth = 3 * e;
+      for (const d of [-1, 1]) {
+        g.beginPath();
+        g.moveTo(x + 58 * e, y - 34 * e);
+        g.lineTo(x + (58 + d * 10) * e, y - 55 * e);
+        g.lineTo(x + (58 + d * 18) * e, y - 60 * e);
+        g.stroke();
+      }
+      g.lineWidth = 5 * e;
+    }
+    // Pernas.
+    for (const dx of [-28, -14, 16, 30]) {
+      g.beginPath();
+      g.moveTo(x + dx * e, y + 12 * e);
+      g.lineTo(x + (dx + 3) * e, y + 42 * e);
+      g.stroke();
+    }
+  };
+  const mao = (x: number, y: number, e: number, cor: string) => {
+    g.fillStyle = cor;
+    g.beginPath();
+    g.ellipse(x, y, 13 * e, 16 * e, 0, 0, Math.PI * 2);
+    g.fill();
+    const dedos = [-0.9, -0.35, 0, 0.35, 0.9];
+    dedos.forEach((a, k) => {
+      g.save();
+      g.translate(x, y);
+      g.rotate(a * 0.5);
+      g.fillRect(-3.5 * e, -16 * e - (k === 0 ? 10 : 22) * e, 7 * e, (k === 0 ? 14 : 24) * e);
+      g.restore();
+    });
+  };
+  bicho(140, 120, 1.2, cores[0], true);
+  bicho(330, 150, 1.5, cores[2], false, true);
+  bicho(250, 70, 0.7, cores[1], true);
+  mao(440, 70, 1.1, cores[0]);
+  mao(60, 200, 0.9, cores[1]);
+  for (let k = 0; k < 26; k++) {
+    g.fillStyle = cores[k % 3];
+    g.beginPath();
+    g.arc(30 + r() * 460, 20 + r() * 220, 3 + r() * 4, 0, Math.PI * 2);
+    g.fill();
   }
-  return mergeGeometries(marcas)!;
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+function geoPintura(): THREE.BufferGeometry {
+  // Só o desenho: um plano fino, virado para +z, que a tela gruda na parede da caverna.
+  return new THREE.PlaneGeometry(2.2, 1.1);
 }
 
 function geoPilha(): THREE.BufferGeometry {
@@ -218,6 +293,12 @@ export class ConstrucoesMesh {
   private readonly s = new THREE.Vector3();
   private readonly eixo = new THREE.Vector3(0, 1, 0);
 
+  /** Procura a rocha de uma caverna a partir de um ponto, numa direção (posto pelo cenário). */
+  naRocha?: (
+    origem: THREE.Vector3,
+    dir: THREE.Vector3,
+  ) => { ponto: THREE.Vector3; normal: THREE.Vector3 } | null;
+
   constructor(private readonly altura: (x: number, z: number) => number) {
     const mat = new THREE.MeshLambertMaterial({
       vertexColors: true,
@@ -237,8 +318,16 @@ export class ConstrucoesMesh {
       geoRoca(),
       geoCurral(),
     ];
+    const matPintura = new THREE.MeshLambertMaterial({
+      map: texturaPintura(),
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+    });
     for (let t = 0; t < N_TIPOS; t++) {
-      const inst = new THREE.InstancedMesh(geos[t], mat, CAP);
+      const inst = new THREE.InstancedMesh(geos[t], t === PINTURA ? matPintura : mat, CAP);
       inst.count = 0;
       inst.frustumCulled = false;
       this.malhas.push(inst);
@@ -303,6 +392,10 @@ export class ConstrucoesMesh {
         if (valor < 2) continue;
         e = 0.4 + Math.min(1.6, Math.sqrt(valor) / 9);
       }
+      if (tipo === PINTURA) {
+        inst.setMatrixAt(contagem[tipo]++, this.matrizPintura(x, z, dados[k + 4], k / CAMPOS));
+        continue;
+      }
       this.p.set(x, y, z);
       this.q.setFromAxisAngle(this.eixo, dados[k + 4]);
       this.s.set(e, e, e);
@@ -340,6 +433,29 @@ export class ConstrucoesMesh {
     this.chamas.count = this.posChamas.length;
     posBrilho.needsUpdate = true;
     this.brilho.geometry.setDrawRange(0, this.posChamas.length);
+  }
+
+  /**
+   * Gruda a pintura na rocha: a partir de onde a pessoa pintou, procura a parede à frente
+   * (para dentro da caverna) e deita o desenho na face de pedra, com altura e tamanho variados.
+   */
+  private matrizPintura(x: number, z: number, rot: number, n: number): THREE.Matrix4 {
+    const h = Math.sin(n * 12.9898) * 43758.5453;
+    const sorte = h - Math.floor(h);
+    const y = this.altura(x, z) + 1.25 + sorte * 0.6;
+    const dir = new THREE.Vector3(-Math.sin(rot), 0, -Math.cos(rot));
+    const acerto = this.naRocha?.(new THREE.Vector3(x, y, z), dir) ?? null;
+    const e = 0.75 + sorte * 0.5;
+    // Espelha metade das pinturas para não ficarem todas iguais.
+    this.s.set(sorte > 0.5 ? -e : e, e, e);
+    if (acerto) {
+      this.p.copy(acerto.ponto).addScaledVector(acerto.normal, 0.06);
+      this.q.setFromUnitVectors(new THREE.Vector3(0, 0, 1), acerto.normal);
+    } else {
+      this.p.set(x, y, z).addScaledVector(dir, 1.2);
+      this.q.setFromAxisAngle(this.eixo, rot);
+    }
+    return this.m.compose(this.p, this.q, this.s);
   }
 
   /** Anima as chamas; `noite` (0 a 1) deixa o brilho mais forte no escuro. */

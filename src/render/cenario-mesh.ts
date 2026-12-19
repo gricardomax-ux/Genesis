@@ -66,6 +66,25 @@ function geometriasArvores(): THREE.BufferGeometry[] {
  * As frutas das árvores e dos arbustos acompanham o quanto já foi colhido.
  */
 export class CenarioMesh {
+  /** Morros de pedra das cavernas (para grudar pinturas na rocha). */
+  private cavernas: THREE.InstancedMesh | null = null;
+  private readonly raio = new THREE.Raycaster();
+
+  /** Primeiro ponto de rocha de caverna a partir de `origem` na direção `dir` (até 8 m). */
+  naRocha(origem: THREE.Vector3, dir: THREE.Vector3): { ponto: THREE.Vector3; normal: THREE.Vector3 } | null {
+    if (!this.cavernas) return null;
+    this.raio.set(origem, dir.clone().normalize());
+    this.raio.far = 8;
+    const hit = this.raio.intersectObject(this.cavernas, false)[0];
+    if (!hit || !hit.face || hit.instanceId === undefined) return null;
+    const m = new THREE.Matrix4();
+    this.cavernas.getMatrixAt(hit.instanceId, m);
+    const normal = hit.face.normal.clone().applyMatrix3(new THREE.Matrix3().getNormalMatrix(m)).normalize();
+    // A face tem que olhar para quem está pintando.
+    if (normal.dot(dir) > 0) normal.negate();
+    return { ponto: hit.point.clone(), normal };
+  }
+
   readonly grupo = new THREE.Group();
   /** Materiais que recebem o tom da estação. */
   readonly materiais: THREE.Material[] = [];
@@ -168,6 +187,7 @@ export class CenarioMesh {
       }
       inst.computeBoundingSphere();
       this.grupo.add(inst);
+      this.cavernas = inst;
     }
 
     // Arbustos: os com fruta mudam de cor conforme as frutinhas.

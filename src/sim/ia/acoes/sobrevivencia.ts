@@ -306,6 +306,22 @@ export const forragear: DefAcao = {
       : 'Cavando raízes... não é muito, mas enche a barriga.',
 };
 
+/**
+ * Chegou na margem pelo campo de fluxo: dá os últimos passos até a beira da água
+ * (o campo para alguns metros antes) e fica de frente para ela. Retorna true se ainda vai andar.
+ */
+function ateABeira(s: Simulacao, i: number): boolean {
+  const p = s.pessoas;
+  const beira = s.beiraDaAgua(p.x[i], p.z[i]);
+  if (!beira) return false;
+  if (p.modo[i] === Modo.CampoAgua && Math.hypot(beira[0] - p.x[i], beira[1] - p.z[i]) > 0.8) {
+    irPara(s, i, beira[0], beira[1], 0.4);
+    return true;
+  }
+  p.rumo[i] = beira[2];
+  return false;
+}
+
 export const beber: DefAcao = {
   nome: ['Indo beber água', 'Bebendo água'],
   idadeMin: 0,
@@ -320,7 +336,9 @@ export const beber: DefAcao = {
     irParaAgua(s, i);
     return true;
   },
-  chegar: (s, i) => fazerAqui(s, i, 0),
+  chegar: (s, i) => {
+    if (!ateABeira(s, i)) fazerAqui(s, i, 0);
+  },
   fazer: (s, i, dt) => {
     const p = s.pessoas;
     p.visual[i] = Visual.Agachado;
@@ -710,7 +728,9 @@ export const pescar: DefAcao = {
     s.pessoas.alvoRecurso[i] = 3; // tentativas
     return true;
   },
-  chegar: (s, i) => fazerAqui(s, i, 12),
+  chegar: (s, i) => {
+    if (!ateABeira(s, i)) fazerAqui(s, i, 12);
+  },
   fazer: (s, i, dt) => {
     const p = s.pessoas;
     p.visual[i] = Visual.Agachado;

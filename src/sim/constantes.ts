@@ -8,7 +8,10 @@ export const TICKS_POR_SEGUNDO = 1 / TICK_DT;
 export const MAX_PESSOAS = 1024;
 /** Cada pessoa repensa o que fazer no máximo a cada N ticks (espalhadas por id). */
 export const TICKS_ENTRE_DECISOES = 20;
-/** Campos por pessoa no buffer de posições enviado à tela: x, z, rumo, estado visual, animação. */
-export const CAMPOS_QUADRO = 5;
+/**
+ * Campos por pessoa no buffer de posições enviado à tela: x, z, rumo, estado visual, animação,
+ * e cor do povo se for líder (RGB empacotado + 1; 0 = não é líder).
+ */
+export const CAMPOS_QUADRO = 6;
 /** Campos de aparência por pessoa: pele(3), roupa(3), cabelo(3), escala, sexo. */
 export const CAMPOS_APARENCIA = 11;

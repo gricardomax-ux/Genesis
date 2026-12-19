@@ -103,7 +103,11 @@ function laco(): void {
       if (++k % 200 === 0 && performance.now() > fim) break;
     }
     enviar({ tipo: 'progresso', fracao: 1 - ticksPulo / ticksPuloTotal });
-    if (ticksPulo === 0) enviarQuadro(performance.now());
+    if (ticksPulo === 0) {
+      // As ideias do ano pulado não viram balão (já passaram).
+      sim.baloesNovos();
+      enviarQuadro(performance.now());
+    }
     return;
   }
 

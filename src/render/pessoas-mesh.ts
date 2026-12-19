@@ -157,6 +157,32 @@ function geometriaBoneco(): THREE.BufferGeometry {
   return mergeGeometries([...partes, ...objetos()])!;
 }
 
+/** Losango branco com borda escura (a cor do povo vem da cor do vértice). */
+function texturaLosango(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d')!;
+  g.beginPath();
+  g.moveTo(32, 3);
+  g.lineTo(60, 32);
+  g.lineTo(32, 61);
+  g.lineTo(4, 32);
+  g.closePath();
+  g.fillStyle = '#1a120c';
+  g.fill();
+  g.beginPath();
+  g.moveTo(32, 12);
+  g.lineTo(51, 32);
+  g.lineTo(32, 52);
+  g.lineTo(13, 32);
+  g.closePath();
+  g.fillStyle = '#ffffff';
+  g.fill();
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 /**
  * Desenha todas as pessoas: de perto, bonecos (um InstancedMesh, uma chamada de desenho);
  * de longe, pontinhos (THREE.Points). Corta quem está fora da câmera.
@@ -166,6 +192,8 @@ export class PessoasMesh {
   readonly grupo = new THREE.Group();
   private mesh: THREE.InstancedMesh;
   private pontos: THREE.Points;
+  /** Marcador dos líderes (cor do povo): ponto grande de longe, losango sobre a cabeça de perto. */
+  private lideres: THREE.Points;
   private cap: number;
   private corPele: THREE.InstancedBufferAttribute;
   private corRoupa: THREE.InstancedBufferAttribute;
@@ -316,7 +344,31 @@ export class PessoasMesh {
       new THREE.PointsMaterial({ size: 5, sizeAttenuation: false, vertexColors: true, fog: false }),
     );
     this.pontos.frustumCulled = false;
-    this.grupo.add(this.mesh, this.pontos);
+    const geoLider = new THREE.BufferGeometry();
+    geoLider.setAttribute(
+      'position',
+      new THREE.BufferAttribute(new Float32Array(capacidade * 3), 3).setUsage(THREE.DynamicDrawUsage),
+    );
+    geoLider.setAttribute(
+      'color',
+      new THREE.BufferAttribute(new Float32Array(capacidade * 3), 3).setUsage(THREE.DynamicDrawUsage),
+    );
+    this.lideres = new THREE.Points(
+      geoLider,
+      new THREE.PointsMaterial({
+        size: 15,
+        sizeAttenuation: false,
+        vertexColors: true,
+        map: texturaLosango(),
+        transparent: true,
+        alphaTest: 0.3,
+        depthTest: false,
+        fog: false,
+      }),
+    );
+    this.lideres.frustumCulled = false;
+    this.lideres.renderOrder = 3;
+    this.grupo.add(this.mesh, this.pontos, this.lideres);
   }
 
   /** Novo quadro de posições do worker. */
@@ -357,6 +409,9 @@ export class PessoasMesh {
     const corPontos = this.pontos.geometry.getAttribute('color') as THREE.BufferAttribute;
     let nMesh = 0;
     let nPontos = 0;
+    let nLideres = 0;
+    const posLider = this.lideres.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const corLider = this.lideres.geometry.getAttribute('color') as THREE.BufferAttribute;
     this.visiveis.length = 0;
     this.fontesFumaca.length = 0;
     const cx = camera.position.x;
@@ -385,6 +440,14 @@ export class PessoasMesh {
       const d2 = (x - cx) ** 2 + (y - cy) ** 2 + (z - cz) ** 2;
       const a = i * CAMPOS_APARENCIA;
       const escala = this.aparencia[a + 9] || 1;
+      const lider = this.atual[o + 5] ?? 0;
+      if (lider > 0) {
+        const c = lider - 1;
+        const longe = d2 > DIST_PONTO * DIST_PONTO;
+        posLider.setXYZ(nLideres, x, y + (longe ? 1 : 2.5 * escala), z);
+        corLider.setXYZ(nLideres, ((c >> 16) & 255) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255);
+        nLideres++;
+      }
       if (d2 > DIST_PONTO * DIST_PONTO) {
         posPontos.setXYZ(nPontos, x, y + 1, z);
         corPontos.setXYZ(nPontos, this.aparencia[a + 3], this.aparencia[a + 4], this.aparencia[a + 5]);
@@ -433,6 +496,9 @@ export class PessoasMesh {
     this.corPele.needsUpdate = this.corRoupa.needsUpdate = this.corCabelo.needsUpdate = true;
     this.anim.needsUpdate = true;
     this.pontos.geometry.setDrawRange(0, nPontos);
+    this.lideres.geometry.setDrawRange(0, nLideres);
+    posLider.needsUpdate = true;
+    corLider.needsUpdate = true;
     posPontos.needsUpdate = true;
     corPontos.needsUpdate = true;
   }

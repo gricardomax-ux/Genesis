@@ -115,6 +115,29 @@ export const ritual: DefAcao = {
   },
 };
 
+/**
+ * Pedaços da parede de pedra ao lado da boca da caverna: [deslocamento lateral, recuo] a partir
+ * da entrada. O morro da caverna é largo; a parede fica uns 2,5 m atrás da entrada.
+ */
+const VAGAS_PAREDE: [number, number][] = [
+  [-3.4, 2.1],
+  [3.4, 2.1],
+  [-4.3, 2.6],
+  [4.3, 2.6],
+  [-5.1, 3.3],
+  [5.1, 3.3],
+];
+
+/** Onde a pessoa fica para pintar a vaga `v` da caverna `c`. */
+function lugarNaParede(s: Simulacao, c: number, v: number): [number, number] {
+  const x = s.cavernas[c * 3];
+  const z = s.cavernas[c * 3 + 1];
+  const rot = s.cavernas[c * 3 + 2];
+  const [lat, recuo] = VAGAS_PAREDE[v];
+  // Frente da caverna = (sin rot, cos rot); lado = (cos rot, -sin rot).
+  return [x + Math.cos(rot) * lat - Math.sin(rot) * recuo, z - Math.sin(rot) * lat - Math.cos(rot) * recuo];
+}
+
 export const pintarCaverna: DefAcao = {
   nome: ['Indo à caverna', 'Pintando a caverna'],
   idadeMin: 10,
@@ -135,19 +158,25 @@ export const pintarCaverna: DefAcao = {
     const c = cavernaPerto(s, p.x[i], p.z[i], 350);
     if (c < 0) return false;
     p.alvoRecurso[i] = c;
-    irPara(
+    // Vai até um pedaço da parede de pedra ao lado da boca da caverna.
+    const n = s.construcoes.contar(TipoConstrucao.Pintura, s.cavernas[c * 3], s.cavernas[c * 3 + 1], 9);
+    const [x, z] = lugarNaParede(
       s,
-      i,
-      s.cavernas[c * 3] + s.rng.entre(-1.5, 1.5),
-      s.cavernas[c * 3 + 1] + s.rng.entre(-1.5, 1.5),
-      2,
+      c,
+      n < VAGAS_PAREDE.length ? n : s.rng.inteiro(0, VAGAS_PAREDE.length - 1),
     );
+    irPara(s, i, x, z, 0.6);
     return true;
   },
-  chegar: (s, i) => fazerAqui(s, i, 25),
+  chegar: (s, i) => {
+    const p = s.pessoas;
+    // De frente para a rocha (para dentro da caverna).
+    p.rumo[i] = s.cavernas[p.alvoRecurso[i] * 3 + 2] + Math.PI;
+    fazerAqui(s, i, 25);
+  },
   fazer: (s, i, dt) => {
     const p = s.pessoas;
-    p.visual[i] = Visual.Agachado;
+    p.visual[i] = Visual.Parado;
     p.timer[i] -= dt;
     if (p.timer[i] > 0) return;
     const c = p.alvoRecurso[i];
@@ -155,16 +184,11 @@ export const pintarCaverna: DefAcao = {
     const z = s.cavernas[c * 3 + 1];
     const primeira = !p.sabe(i, K.Pintura);
     if (primeira) s.aprenderConhecimento(i, K.Pintura, 'inventou sozinho numa caverna', true);
-    if (s.construcoes.contar(TipoConstrucao.Pintura, x, z, 8) < 6) {
-      s.construcoes.criar(
-        TipoConstrucao.Pintura,
-        x + s.rng.entre(-2, 2),
-        z + s.rng.entre(-2, 2),
-        p.bando[i],
-        0,
-        s.cavernas[c * 3 + 2],
-        p.uid[i],
-      );
+    const n = s.construcoes.contar(TipoConstrucao.Pintura, x, z, 9);
+    if (n < VAGAS_PAREDE.length) {
+      // A pintura fica registrada onde a pessoa estava; a tela a gruda na rocha à frente.
+      const [px, pz] = lugarNaParede(s, c, n);
+      s.construcoes.criar(TipoConstrucao.Pintura, px, pz, p.bando[i], 0, s.cavernas[c * 3 + 2], p.uid[i]);
       p.registrar(i, `${s.dataCurta()}: pintou animais na parede de uma caverna.`);
     }
     p.sentido[i] = Math.min(100, p.sentido[i] + 35);

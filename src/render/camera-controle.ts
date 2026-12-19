@@ -75,6 +75,11 @@ export class CameraControle {
   }
 
   /** Inclinação da câmera (para testes visuais). */
+  /** Gira a câmera para olhar de uma direção (a câmera fica do lado (sin v, cos v) do alvo). */
+  definirGiro(v: number): void {
+    this.giro = this.giroS = v;
+  }
+
   inclinar(v: number): void {
     this.incl = this.inclS = v;
   }
