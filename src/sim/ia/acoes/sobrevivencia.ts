@@ -53,27 +53,91 @@ export function capacidade(s: Simulacao, i: number): number {
   return s.pessoas.sabe(i, K.Cesto) ? 140 : 80;
 }
 
+/** Fim de tarde e começo da noite: hora da roda em volta do fogo. */
+function horaDaRoda(s: Simulacao): boolean {
+  return s.hora >= 17.5 || s.hora < 0.5;
+}
+
+/** Fogueira acesa do grupo perto do acampamento, se a pessoa estiver por perto. */
+function fogoDaRoda(s: Simulacao, i: number): number {
+  const p = s.pessoas;
+  const g = s.grupos[p.bando[i]];
+  if (!g || Math.hypot(g.x - p.x[i], g.z - p.z[i]) > 150) return -1;
+  const f = s.fogueiraDoGrupo(p.bando[i]);
+  return f >= 0 && s.construcoes.valor[f] > 0 ? f : -1;
+}
+
+/** Vai sentar num lugar em volta da fogueira f. */
+export function sentarNaRoda(s: Simulacao, i: number, f: number): void {
+  const a = s.rng.entre(0, Math.PI * 2);
+  const r = s.rng.entre(2.4, 4.2);
+  irPara(s, i, s.construcoes.x[f] + Math.sin(a) * r, s.construcoes.z[f] + Math.cos(a) * r, 0.8);
+  s.pessoas.alvoRecurso[i] = f;
+}
+
+/** Já sentado: vira o rosto para o fogo. */
+function olharPara(s: Simulacao, i: number, x: number, z: number): void {
+  const p = s.pessoas;
+  p.rumo[i] = Math.atan2(x - p.x[i], z - p.z[i]);
+}
+
 export const descansar: DefAcao = {
   nome: ['Descansando', 'Descansando'],
   idadeMin: 0,
-  pontuar: (s, i) => 0.12 + s.pessoas.traco(i, T.Preguica) * 0.25 + (s.ehNoite ? 0.05 : 0),
+  pontuar: (s, i) => {
+    const p = s.pessoas;
+    const base = 0.12 + p.traco(i, T.Preguica) * 0.25 + (s.ehNoite ? 0.05 : 0);
+    // No fim do dia, a roda do fogo chama: comer, conversar, ficar junto.
+    if (horaDaRoda(s) && fogoDaRoda(s, i) >= 0)
+      return base + 0.45 + p.traco(i, T.Extroversao) * 0.15 + falta(p.companhia[i]) * 0.2;
+    return base;
+  },
   iniciar: (s, i) => {
+    const f = horaDaRoda(s) ? fogoDaRoda(s, i) : -1;
+    if (f >= 0) {
+      sentarNaRoda(s, i, f);
+      return true;
+    }
+    s.pessoas.alvoRecurso[i] = -1;
     fazerAqui(s, i, s.rng.entre(8, 30));
     return true;
   },
+  chegar: (s, i) => {
+    const f = s.pessoas.alvoRecurso[i];
+    if (f >= 0) olharPara(s, i, s.construcoes.x[f], s.construcoes.z[f]);
+    fazerAqui(s, i, s.rng.entre(40, 90));
+  },
   fazer: (s, i, dt) => {
     const p = s.pessoas;
-    p.visual[i] = Visual.Parado;
+    const naRoda = p.alvoRecurso[i] >= 0;
+    p.visual[i] = naRoda ? Visual.Sentado : Visual.Parado;
     p.timer[i] -= dt;
+    if (naRoda) {
+      p.companhia[i] = Math.min(100, p.companhia[i] + 2 * dt);
+      p.seguranca[i] = Math.min(100, p.seguranca[i] + 1 * dt);
+    }
     if (p.timer[i] <= 0) terminar(s, i);
   },
-  pensar: (s, i) =>
-    frase(s, i, [
+  pensar: (s, i, indo) => {
+    if (s.pessoas.alvoRecurso[i] >= 0)
+      return indo
+        ? frase(s, i, [
+            'O dia acabou. Vou sentar perto do fogo com os outros.',
+            'Hora de voltar para a fogueira.',
+          ])
+        : frase(s, i, [
+            'É bom ficar aqui, todo mundo junto.',
+            'O fogo estala... ouço as histórias dos mais velhos.',
+            'Amanhã a gente vai mais longe.',
+            'Perto do fogo nenhum bicho chega.',
+          ]);
+    return frase(s, i, [
       'Que dia tranquilo.',
       'Só quero descansar um pouco.',
       'O vento está bom hoje.',
       'Fico olhando o céu.',
-    ]),
+    ]);
+  },
 };
 
 export const explorar: DefAcao = {
@@ -273,6 +337,85 @@ export const beber: DefAcao = {
       : 'Água fresca...',
 };
 
+/** Vagas para dormir: abrigo de galhos 4, cabana 6. */
+const VAGAS: Partial<Record<TipoConstrucao, number>> = {
+  [TipoConstrucao.Abrigo]: 4,
+  [TipoConstrucao.Cabana]: 6,
+};
+
+/** Vagas ocupadas (máscara de bits) de uma casa, por quem já está dormindo nela. */
+function ocupadas(s: Simulacao, i: number, casa: number): number {
+  const p = s.pessoas;
+  let m = 0;
+  for (const j of s.membros[p.bando[i]] ?? []) {
+    if (j === i || p.acao[j] !== Acao.Dormir || s.cama[j] < 0) continue;
+    if (s.cama[j] >> 3 === casa) m |= 1 << (s.cama[j] & 7);
+  }
+  return m;
+}
+
+function vagaLivre(s: Simulacao, i: number, casa: number): number {
+  const n = VAGAS[s.construcoes.tipo[casa] as TipoConstrucao] ?? 0;
+  const m = ocupadas(s, i, casa);
+  for (let v = 0; v < n; v++) if (!(m & (1 << v))) return v;
+  return -1;
+}
+
+/** Casa onde está dormindo (ou indo dormir) alguém da família, se for do mesmo grupo. */
+function casaDaFamilia(s: Simulacao, i: number): number {
+  const p = s.pessoas;
+  const parentes = [p.parceiro[i], p.idade[i] < 14 ? p.mae[i] : 0, p.idade[i] < 14 ? p.pai[i] : 0];
+  for (const u of parentes) {
+    if (!u) continue;
+    const j = p.indiceDoUid(u);
+    if (j < 0 || p.bando[j] !== p.bando[i] || p.acao[j] !== Acao.Dormir || s.cama[j] < 0) continue;
+    return s.cama[j] >> 3;
+  }
+  return -1;
+}
+
+/**
+ * Escolhe uma vaga num abrigo do grupo: primeiro junto da família, depois a cabana
+ * mais perto com lugar. Devolve casa * 8 + vaga, ou -1 se não houver lugar.
+ */
+function escolherCama(s: Simulacao, i: number): number {
+  const p = s.pessoas;
+  const g = s.grupos[p.bando[i]];
+  const c = s.construcoes;
+  const fam = casaDaFamilia(s, i);
+  if (fam >= 0 && c.ativo[fam]) {
+    const v = vagaLivre(s, i, fam);
+    if (v >= 0) return fam * 8 + v;
+  }
+  let melhor = -1;
+  let melhorD = 45 * 45;
+  for (let k = 0; k < c.usados; k++) {
+    if (!c.ativo[k] || c.grupo[k] !== p.bando[i]) continue;
+    const t = c.tipo[k];
+    if (t !== TipoConstrucao.Cabana && t !== TipoConstrucao.Abrigo) continue;
+    // Cabana (mais quente) conta como se estivesse mais perto.
+    const d = ((c.x[k] - g.x) ** 2 + (c.z[k] - g.z) ** 2) * (t === TipoConstrucao.Cabana ? 0.5 : 1);
+    if (d >= melhorD) continue;
+    const v = vagaLivre(s, i, k);
+    if (v < 0) continue;
+    melhorD = d;
+    melhor = k * 8 + v;
+  }
+  return melhor;
+}
+
+/** Lugar da vaga dentro da casa (em volta do centro, deitados lado a lado). */
+function lugarDaVaga(s: Simulacao, cama: number): [number, number, number] {
+  const c = s.construcoes;
+  const k = cama >> 3;
+  const v = cama & 7;
+  const n = VAGAS[c.tipo[k] as TipoConstrucao] ?? 4;
+  // Deitados em estrela: pés junto da parede, cabeça para o meio.
+  const r = c.tipo[k] === TipoConstrucao.Cabana ? 1.9 : 1.45;
+  const a = c.rot[k] + Math.PI / n + (v / n) * Math.PI * 2;
+  return [c.x[k] + Math.sin(a) * r, c.z[k] + Math.cos(a) * r, a];
+}
+
 export const dormir: DefAcao = {
   nome: ['Voltando para dormir', 'Dormindo'],
   idadeMin: 0,
@@ -288,38 +431,51 @@ export const dormir: DefAcao = {
   iniciar: (s, i) => {
     const p = s.pessoas;
     const g = s.grupos[p.bando[i]];
-    // Prefere dormir num abrigo do grupo.
-    const abrigo = s.construcoes.maisProxima(
-      TipoConstrucao.Abrigo,
-      g.x,
-      g.z,
-      30,
-      (k) => s.construcoes.grupo[k] === p.bando[i],
-    );
-    const cabana = s.construcoes.maisProxima(
-      TipoConstrucao.Cabana,
-      g.x,
-      g.z,
-      30,
-      (k) => s.construcoes.grupo[k] === p.bando[i],
-    );
-    const casa = cabana >= 0 ? cabana : abrigo;
-    if (casa >= 0 && Math.hypot(g.x - p.x[i], g.z - p.z[i]) < 600) {
-      irPara(
-        s,
-        i,
-        s.construcoes.x[casa] + s.rng.entre(-2.5, 2.5),
-        s.construcoes.z[casa] + s.rng.entre(-2.5, 2.5),
-        1.5,
-      );
+    s.cama[i] = -1;
+    const perto = Math.hypot(g.x - p.x[i], g.z - p.z[i]) < 600;
+    const cama = perto ? escolherCama(s, i) : -1;
+    if (cama >= 0) {
+      // Vai até a porta e entra.
+      s.cama[i] = cama;
+      const k = cama >> 3;
+      const c = s.construcoes;
+      const porta = c.tipo[k] === TipoConstrucao.Cabana ? 3 : 2.4;
+      irPara(s, i, c.x[k] + Math.sin(c.rot[k]) * porta, c.z[k] + Math.cos(c.rot[k]) * porta, 1.2);
       return true;
     }
-    if (!irParaAcampamento(s, i, s.rng.entre(2, 10))) fazerAqui(s, i, 0);
+    // Sem lugar debaixo de um teto: dorme em volta do fogo, junto dos outros.
+    const f = perto ? s.fogueiraDoGrupo(p.bando[i], true) : -1;
+    if (f >= 0) {
+      const a = s.rng.entre(0, Math.PI * 2);
+      const r = s.rng.entre(2.6, 5);
+      irPara(s, i, s.construcoes.x[f] + Math.sin(a) * r, s.construcoes.z[f] + Math.cos(a) * r, 1);
+      return true;
+    }
+    if (!perto || !irParaAcampamento(s, i, s.rng.entre(2, 6))) fazerAqui(s, i, 0);
     return true;
   },
   chegar: (s, i) => {
+    const p = s.pessoas;
+    const cama = s.cama[i];
+    if (cama >= 0) {
+      const k = cama >> 3;
+      // A casa pode ter sumido, ou alguém pode ter pegado a vaga antes.
+      if (!s.construcoes.ativo[k] || ocupadas(s, i, k) & (1 << (cama & 7))) {
+        s.cama[i] = escolherCama(s, i);
+        if (s.cama[i] >= 0) {
+          const [x, z] = lugarDaVaga(s, s.cama[i]);
+          irPara(s, i, x, z, 1);
+          return;
+        }
+      } else {
+        const [x, z, rumo] = lugarDaVaga(s, cama);
+        p.x[i] = x;
+        p.z[i] = z;
+        p.rumo[i] = rumo;
+      }
+    }
     fazerAqui(s, i, 0);
-    s.pessoas.visual[i] = Visual.Dormindo;
+    p.visual[i] = Visual.Dormindo;
   },
   fazer: (s, i) => {
     const p = s.pessoas;
@@ -331,15 +487,30 @@ export const dormir: DefAcao = {
       // Uma noite de frio faz pensar num jeito de se proteger.
       if (p.calor[i] < 40) experiencia(s, i, K.Abrigo, 0.05);
       if (p.calor[i] < 50) experiencia(s, i, K.Cabana, 0.015);
+      // Sai pela porta.
+      const cama = s.cama[i];
+      if (cama >= 0 && s.construcoes.ativo[cama >> 3]) {
+        const k = cama >> 3;
+        const c = s.construcoes;
+        const porta = c.tipo[k] === TipoConstrucao.Cabana ? 3 : 2.4;
+        p.x[i] = c.x[k] + Math.sin(c.rot[k]) * porta;
+        p.z[i] = c.z[k] + Math.cos(c.rot[k]) * porta;
+      }
+      s.cama[i] = -1;
       terminar(s, i);
     }
   },
-  pensar: (s, i, indo) =>
-    indo
-      ? s.pessoas.sexo[i] === 0
-        ? 'Estou cansada, vou dormir perto do meu grupo.'
-        : 'Estou cansado, vou dormir perto do meu grupo.'
-      : frase(s, i, ['Zzz...', 'Zzz... (sonhando)']),
+  pensar: (s, i, indo) => {
+    if (!indo) return frase(s, i, ['Zzz...', 'Zzz... (sonhando)']);
+    if (s.cama[i] >= 0) {
+      const onde = s.construcoes.tipo[s.cama[i] >> 3] === TipoConstrucao.Cabana ? 'na cabana' : 'no abrigo';
+      if (casaDaFamilia(s, i) === s.cama[i] >> 3) return `Vou dormir ${onde}, junto da minha família.`;
+      return `${s.pessoas.sexo[i] === 0 ? 'Estou cansada' : 'Estou cansado'}. Vou me deitar ${onde}.`;
+    }
+    return s.pessoas.sexo[i] === 0
+      ? 'Estou cansada. Vou dormir perto do fogo, junto dos outros.'
+      : 'Estou cansado. Vou dormir perto do fogo, junto dos outros.';
+  },
 };
 
 export const coletar: DefAcao = {
@@ -781,14 +952,17 @@ export const aquecer: DefAcao = {
     const p = s.pessoas;
     const f = s.fogoAcesoPerto(p.x[i], p.z[i], 180);
     if (f < 0) return false;
-    const a = s.rng.entre(0, Math.PI * 2);
-    irPara(s, i, s.construcoes.x[f] + Math.sin(a) * 2.5, s.construcoes.z[f] + Math.cos(a) * 2.5, 1);
+    sentarNaRoda(s, i, f);
     return true;
   },
-  chegar: (s, i) => fazerAqui(s, i, 0),
+  chegar: (s, i) => {
+    const f = s.pessoas.alvoRecurso[i];
+    if (f >= 0) olharPara(s, i, s.construcoes.x[f], s.construcoes.z[f]);
+    fazerAqui(s, i, 0);
+  },
   fazer: (s, i) => {
     const p = s.pessoas;
-    p.visual[i] = Visual.Agachado;
+    p.visual[i] = Visual.Sentado;
     if (p.calor[i] >= 90 || s.fogoAcesoPerto(p.x[i], p.z[i], 6) < 0) terminar(s, i);
   },
   pensar: (_s, _i, indo) => (indo ? 'Que frio! Vou para perto do fogo.' : 'Ah, o calor do fogo...'),

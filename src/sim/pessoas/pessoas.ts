@@ -66,6 +66,7 @@ export const enum Visual {
   Agachado = 3,
   Lutando = 4,
   Correndo = 5,
+  Sentado = 6,
 }
 
 /** Necessidades (0 a 100; 100 = totalmente satisfeita). */
@@ -87,7 +88,17 @@ export type Necessidade = (typeof NECESSIDADES)[number];
 /** Uma lembrança importante, que vai se apagando com o tempo. */
 export interface Memoria {
   tipo:
-    'ajudou' | 'machucou' | 'roubou' | 'comida' | 'morte' | 'deus' | 'venceu' | 'perdeu' | 'filho' | 'casou';
+    | 'ajudou'
+    | 'machucou'
+    | 'roubou'
+    | 'comida'
+    | 'morte'
+    | 'deus'
+    | 'venceu'
+    | 'perdeu'
+    | 'filho'
+    | 'casou'
+    | 'fera';
   texto: string;
   /** Pessoa envolvida (uid), se houver. */
   uid?: number;

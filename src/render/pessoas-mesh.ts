@@ -6,6 +6,7 @@ import { CAMPOS_APARENCIA, CAMPOS_QUADRO } from '../sim/constantes';
 const ANDANDO = 1;
 const DORMINDO = 2;
 const AGACHADO = 3;
+const SENTADO = 6;
 
 /** Distância (m) a partir da qual a pessoa vira um pontinho colorido. */
 const DIST_PONTO = 260;
@@ -83,7 +84,7 @@ export class PessoasMesh {
     this.corPele = new THREE.InstancedBufferAttribute(new Float32Array(capacidade * 3), 3);
     this.corRoupa = new THREE.InstancedBufferAttribute(new Float32Array(capacidade * 3), 3);
     this.corCabelo = new THREE.InstancedBufferAttribute(new Float32Array(capacidade * 3), 3);
-    this.anim = new THREE.InstancedBufferAttribute(new Float32Array(capacidade * 2), 2);
+    this.anim = new THREE.InstancedBufferAttribute(new Float32Array(capacidade * 3), 3);
     for (const a of [this.corPele, this.corRoupa, this.corCabelo, this.anim])
       a.setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('iPele', this.corPele);
@@ -104,7 +105,7 @@ export class PessoasMesh {
           attribute vec3 iPele;
           attribute vec3 iRoupa;
           attribute vec3 iCabelo;
-          attribute vec2 iAnim; // x = fase, y = andando (0 ou 1)
+          attribute vec3 iAnim; // x = fase, y = andando (0 ou 1), z = pose (1 sentado)
           uniform float uTempo;
           varying vec3 vCorPessoa;`,
         )
@@ -113,8 +114,11 @@ export class PessoasMesh {
           `#include <begin_vertex>
           vCorPessoa = parte < 0.5 ? iPele : (parte < 1.5 ? iRoupa : iCabelo);
           // Balanço de pernas e braços ao andar: gira a peça em volta do eixo (quadril/ombro).
+          // Sentado no chão: pernas esticadas para a frente, braços apoiados nos joelhos.
+          bool sentado = iAnim.z > 0.5 && iAnim.z < 1.5;
           if (balanco != 0.0) {
             float ang = balanco * sin(uTempo * 9.0 + iAnim.x) * 0.55 * iAnim.y;
+            if (sentado) ang = pivo < 1.0 ? -1.5708 : -0.75;
             float dy = transformed.y - pivo;
             float c = cos(ang);
             float s = sin(ang);
@@ -122,7 +126,8 @@ export class PessoasMesh {
             transformed.z = dy * s + transformed.z * c;
           }
           // Leve sobe e desce do corpo ao andar.
-          transformed.y += abs(sin(uTempo * 9.0 + iAnim.x)) * 0.05 * iAnim.y;`,
+          transformed.y += abs(sin(uTempo * 9.0 + iAnim.x)) * 0.05 * iAnim.y;
+          if (sentado) transformed.y -= 0.62;`,
         );
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vCorPessoa;')
@@ -241,7 +246,7 @@ export class PessoasMesh {
       this.corPele.setXYZ(nMesh, this.aparencia[a], this.aparencia[a + 1], this.aparencia[a + 2]);
       this.corRoupa.setXYZ(nMesh, this.aparencia[a + 3], this.aparencia[a + 4], this.aparencia[a + 5]);
       this.corCabelo.setXYZ(nMesh, this.aparencia[a + 6], this.aparencia[a + 7], this.aparencia[a + 8]);
-      this.anim.setXY(nMesh, (i * 2.399) % 6.283, estado === ANDANDO ? 1 : 0);
+      this.anim.setXYZ(nMesh, (i * 2.399) % 6.283, estado === ANDANDO ? 1 : 0, estado === SENTADO ? 1 : 0);
       this.visiveis.push(i);
       nMesh++;
     }

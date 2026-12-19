@@ -406,13 +406,18 @@ if (new URLSearchParams(location.search).has('debug')) {
       velocidade: (v: number) => enviar({ tipo: 'velocidade', valor: v }),
       ensinar: (k: number) => enviar({ tipo: 'debugEnsinar', k }),
       /** Aproxima a câmera da n-ésima construção do tipo dado. */
-      verConstrucao(tipo: number, n = 0, dist = 30) {
+      verConstrucao(tipo: number, n = 0, dist = 30, incl?: number) {
         let k = 0;
         for (let o = 0; o < ultimasConstrucoes.length; o += 6) {
           if (ultimasConstrucoes[o] !== tipo) continue;
           if (k++ === n) {
             camera.posicionar(ultimasConstrucoes[o + 1], ultimasConstrucoes[o + 2], dist);
-            return true;
+            if (incl !== undefined) camera.inclinar(incl);
+            return [
+              ultimasConstrucoes[o + 1],
+              ultimasConstrucoes[o + 2],
+              altura(ultimasConstrucoes[o + 1], ultimasConstrucoes[o + 2]),
+            ];
           }
         }
         return false;

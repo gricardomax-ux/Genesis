@@ -1,10 +1,10 @@
 import { nomeCom } from './social/grupos';
-import { alturaEm } from '../shared/terreno-util';
+import { alturaEm, indiceMaisProximo } from '../shared/terreno-util';
 import { Rng } from '../shared/rng';
 import { dataDoTempo, SEGUNDOS_POR_ANO, SEGUNDOS_POR_DIA } from '../shared/calendario';
 import type { ConfigMundo, DadosCenario, DadosTerreno } from '../shared/tipos';
 import type { DescobertaVista, DetalhesPessoa, EventoVisto, RelacaoVista } from '../shared/protocolo';
-import { CAMPOS_APARENCIA, CAMPOS_QUADRO, TICK_DT, TICKS_ENTRE_DECISOES } from './constantes';
+import { CAMPOS_APARENCIA, CAMPOS_QUADRO, MAX_PESSOAS, TICK_DT, TICKS_ENTRE_DECISOES } from './constantes';
 import { GradeEstatica } from './espacial';
 import { GradeDinamica } from './espacial-dinamico';
 import { gerarCenario, gerarTerreno } from './mundo/terreno';
@@ -95,6 +95,20 @@ const CRENCA_BASE: Partial<Record<C, number>> = {
  */
 /** Ações que cada objetivo de bando estimula (mesma ordem de OBJETIVOS). */
 const SEM_BONUS = new Float32Array(N_ACOES);
+/** No escuro, o trabalho de mato perde a graça: quase todo mundo volta para o acampamento. */
+const PENA_NOITE = new Float32Array(N_ACOES);
+for (const [a, v] of [
+  [Acao.Explorar, 0.3],
+  [Acao.Forragear, 0.25],
+  [Acao.Cacar, 0.45],
+  [Acao.Pescar, 0.3],
+  [Acao.FazerFerramenta, 0.15],
+  [Acao.PintarCaverna, 0.2],
+  [Acao.Plantar, 0.3],
+  [Acao.Domesticar, 0.3],
+  [Acao.Migrar, 0.4],
+] as const)
+  PENA_NOITE[a] = v;
 const BONUS_OBJETIVO: Float32Array[] = [
   [
     [Acao.Cacar, 0.12],
@@ -133,6 +147,8 @@ export class Simulacao {
   readonly grupos: Grupo[] = [];
   /** Índices dos membros vivos de cada grupo. */
   readonly membros: number[][] = [];
+  /** Onde cada pessoa dorme: casa * 8 + vaga, ou -1 (só vale enquanto a ação é Dormir). */
+  readonly cama = new Int32Array(MAX_PESSOAS).fill(-1);
   /** Relação entre grupos (-1 a 1), chave "a:b" com a < b. */
   readonly relGrupos = new Map<string, number>();
   readonly animais: Animais;
@@ -554,9 +570,11 @@ export class Simulacao {
         if (this.construcoes.contar(TipoConstrucao.Cabana, p.x[i], p.z[i], 6) > 0) alvo += 40;
         else if (this.construcoes.contar(TipoConstrucao.Abrigo, p.x[i], p.z[i], 6) > 0) alvo += 25;
       }
-      alvo += 8; // dormir junto dos outros aquece
+      // Dormir colado nos outros aquece; sozinho, não.
+      alvo += Math.min(4, this.vizinhosPerto[i]) * 3;
     }
-    if (this.fogoAcesoPerto(p.x[i], p.z[i], 7) >= 0) alvo = Math.max(alvo, 95);
+    const fogoPerto = this.fogoAcesoPerto(p.x[i], p.z[i], 7) >= 0;
+    if (fogoPerto) alvo = Math.max(alvo, 95);
     this.calorAlvo[i] = Math.min(100, alvo);
     this.vizinhosPerto[i] = Math.min(255, this.gradePessoas.consultar(p.x[i], p.z[i], 10, this.bufTemp) - 1);
     const velCalor = (p.sabe(i, K.Roupa) ? 20 : 40) * porDia * 4;
@@ -575,7 +593,13 @@ export class Simulacao {
     p.status[i] = Math.max(Math.min(p.status[i], piso), p.status[i] - 5 * porDia);
     p.sentido[i] = Math.max(0, p.sentido[i] - 8 * (0.2 + p.traco(i, T.Fe)) * porDia);
     p.curiosidade[i] = Math.max(0, p.curiosidade[i] - 14 * (0.2 + p.traco(i, T.Curiosidade)) * porDia);
-    p.seguranca[i] = Math.min(100, p.seguranca[i] + 15 * porDia);
+    // Sozinho no mato a pessoa fica insegura (de noite, muito mais); junto dos outros, tranquila.
+    const sozinho = this.vizinhosPerto[i] === 0;
+    p.seguranca[i] = Math.max(
+      0,
+      Math.min(100, p.seguranca[i] + (sozinho ? (this.ehNoite ? -45 : -12) : 15) * porDia),
+    );
+    if (sozinho && this.ehNoite && !fogoPerto) this.perigoDaNoite(i, dormindo);
 
     // Emoções voltam ao normal com o tempo.
     const k = porDia * 3;
@@ -612,6 +636,48 @@ export class Simulacao {
                 : 'de doença';
       this.morrer(i, causa);
     }
+  }
+
+  /**
+   * De noite, quem está sozinho longe do fogo pode ser atacado por uma fera
+   * (dormindo, a chance é bem maior). Em grupo ou perto do fogo, nada acontece.
+   */
+  private perigoDaNoite(i: number, dormindo: boolean): void {
+    const p = this.pessoas;
+    const dentro =
+      dormindo &&
+      this.cama[i] >= 0 &&
+      this.construcoes.ativo[this.cama[i] >> 3] &&
+      this.construcoes.tipo[this.cama[i] >> 3] === TipoConstrucao.Cabana;
+    if (dentro) return;
+    // ~6% por noite dormindo sozinho ao relento, ~1,5% acordado.
+    if (!this.rng.chance(dormindo ? 0.0003 : 0.000075)) return;
+    const grave = this.rng.entre(25, 70) * (p.idade[i] < 12 ? 1.5 : 1);
+    p.saude[i] = Math.max(0, p.saude[i] - grave);
+    p.medo[i] = 1;
+    p.seguranca[i] = 0;
+    const nome = p.nomes[i];
+    const o = p.sexo[i] === 0 ? 'a' : 'o';
+    if (p.saude[i] <= 0) {
+      this.morrer(i, `atacad${o} por uma fera, sozinh${o} na noite`);
+      return;
+    }
+    p.lembrar(i, {
+      tipo: 'fera',
+      texto: `Uma fera me atacou quando eu estava sozinh${o} no escuro.`,
+      forca: 1,
+      tempo: this.tempo,
+      x: p.x[i],
+      z: p.z[i],
+    });
+    p.registrar(i, `${this.dataCurta()}: foi atacad${o} por uma fera durante a noite, sozinh${o}.`);
+    this.eventoPessoal(
+      i,
+      'violencia',
+      `${nome} foi atacad${o} por uma fera enquanto estava sozinh${o} no escuro.`,
+    );
+    // Aprende do jeito difícil que é perigoso ficar longe do grupo.
+    if (p.idade[i] >= 6) p.definirCrenca(i, C.TriboPrimeiro, p.crenca(i, C.TriboPrimeiro) + 0.08);
   }
 
   /** Executa a ação atual de uma pessoa e decide uma nova quando for a hora. */
@@ -726,6 +792,7 @@ export class Simulacao {
         continue;
       }
       u += p.pesoAcao[o + a] + p.habito[o + a] + bonusObjetivo[a];
+      if (this.ehNoite) u -= PENA_NOITE[a];
       if (def.imitavel && c.acoes[a] > 0) u += Math.min(4, c.acoes[a]) * 0.04 * (0.3 + conformismo);
       pts[a] = u;
       if (u > max) max = u;
@@ -1004,6 +1071,11 @@ export class Simulacao {
       const h = alturaEm(this.terreno, x + dx, z + dz);
       if (h < min) min = h;
       if (h > max) max = h;
+      // Também precisa ser seco: longe da praia e da beira do rio ou lago.
+      if (h < 1) return false;
+      const k = indiceMaisProximo(this.terreno, x + dx * 1.8, z + dz * 1.8);
+      const agua = this.terreno.aguaDoce[k];
+      if (!Number.isNaN(agua) && agua > this.terreno.alturas[k] - 0.5) return false;
     }
     return max - min < raio * 0.45;
   }

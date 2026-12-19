@@ -125,7 +125,8 @@ describe('conhecimento e influência (marco 4)', () => {
   it('só eventos de pessoas marcadas vão para a tela', () => {
     const s = new Simulacao(config(150, 'marcados'));
     avancar(s, 6);
-    expect(s.eventosNovos().length).toBe(0); // ninguém marcado
+    // Ninguém marcado: só notícias públicas (alguém virou líder) chegam à tela.
+    expect(s.eventosNovos().filter((e) => e.tipo !== 'lider').length).toBe(0);
     const p = s.pessoas;
     for (let i = 0; i < p.usados; i++) if (p.vivo[i]) s.marcados.add(p.uid[i]);
     avancar(s, 6);
