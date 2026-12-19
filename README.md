@@ -6,7 +6,7 @@ Simulador de civilização pré-histórica para celular em que você é Deus. Sa
 
 No Android, abra o link no Chrome e use **⋮ → Adicionar à tela inicial** (ou "Instalar app"). Depois do primeiro acesso o jogo funciona offline e avisa quando houver versão nova.
 
-## Estado atual: marco 5 + vida mais real
+## Estado atual: marco 6
 
 - **Marco 1:** Vite + TypeScript (strict) + three.js, PWA instalável e offline, deploy automático, terreno procedural (ilha, vale, litoral), câmera de toque.
 - **Marco 2:**
@@ -52,6 +52,12 @@ No Android, abra o link no Chrome e use **⋮ → Adicionar à tela inicial** (o
   - Animações das ações, com objetos na mão: vara de pescar, lança na caçada, pedra sendo lascada, graveto e fumaça ao acender o fogo, trouxa nos braços, colher de joelhos, martelar, gesticular, rezar, comer, beber, pintar, cavar, lutar e ninar.
   - **Ideias nascendo à vista:** quando alguém tem uma ideia nova para o grupo, aparece um balão com o que passou pela cabeça ("E se eu prender essa pedra pontuda num pau?"), e quem está perto chega para ver.
   - Correções: a água de rios e lagos agora acompanha o terreno, sem degraus nem "flutuar". As construções ficam em chão plano e seco, nunca penduradas em encostas nem na beira da água.
+  - Pesca na beira da água (a vara fica sobre a água), pinturas desenhadas na própria rocha da caverna e líderes marcados com um losango na cor do seu povo, visível de longe.
+- **Marco 6: observar e mexer.**
+  - Mexer na mente: no painel da pessoa (aba Mente), "Mexer na mente" abre controles deslizantes para cada um dos 32 traços e para a força de cada crença. A pessoa só sente "algo mudar por dentro".
+  - Sociedade (estatísticas): pessoas vivas, nascimentos, mortes, felicidade média, atos de violência, causas de morte e gráficos de evolução (toque no gráfico para ver o valor do dia). Aba Grupos com tamanho, objetivo e líder (toque no líder para ir até ele). Aba Crenças com a evolução das crenças mais populares. Aba Descobertas com a linha do tempo.
+  - Diário do mundo: tudo o que aconteceu, em linguagem natural e com data ("Ano 3, verão: Raka matou Uvo por causa de comida."), filtrável por tipo (nascimentos, mortes, violência, líderes e grupos, alianças, casais, descobertas, ideias), por nome e só com os marcados. Toque num acontecimento para ir até a pessoa.
+  - Camadas: pintar as pessoas (roupa de perto, pontinho de longe) por grupo, humor, ideologia (crença mais forte) ou força de uma crença escolhida, com legenda na tela. Linhas de relação da pessoa selecionada: família (azul), amizade (verde) e inimizade (laranja).
 
 ## Como rodar
 

@@ -63,6 +63,16 @@ export interface AcoesPainel {
   estaMarcado: (uid: number) => boolean;
   /** Abre a lupa para plantar uma ideia nesta pessoa. */
   plantarIdeia: () => void;
+  /** Deus muda a mente: traços (0 a 1) e crenças (-1 a 1). */
+  editarMente: (uid: number, tracos: [number, number][], crencas: [number, number][]) => void;
+}
+
+function rotuloCrenca(v: number): string {
+  if (v > 0.6) return 'acredita muito';
+  if (v > 0.15) return 'acredita';
+  if (v >= -0.15) return 'tanto faz';
+  if (v >= -0.6) return 'rejeita';
+  return 'rejeita muito';
 }
 
 /**
@@ -74,6 +84,10 @@ export class PainelPessoa {
   private aba: Aba = 'resumo';
   private seguindo = false;
   private ultimo: DetalhesPessoa | null = null;
+  /** Modo de edição da mente (controles deslizantes na aba Mente). */
+  private editando = false;
+  /** O conteúdo de edição já está na tela (não redesenha enquanto o jogador mexe). */
+  private edicaoNaTela = 0;
   uid = 0;
 
   constructor(private readonly acoes: AcoesPainel) {
@@ -107,6 +121,7 @@ export class PainelPessoa {
     this.el.querySelectorAll<HTMLButtonElement>('[data-aba]').forEach((b) => {
       b.onclick = () => {
         this.aba = b.dataset.aba as Aba;
+        this.edicaoNaTela = 0;
         this.render();
       };
     });
@@ -123,6 +138,8 @@ export class PainelPessoa {
     if (uid !== this.uid) {
       this.ultimo = null;
       this.definirSeguindo(false);
+      this.editando = false;
+      this.edicaoNaTela = 0;
     }
     this.uid = uid;
     this.mostrarMarca();
@@ -170,11 +187,72 @@ export class PainelPessoa {
     nome.textContent = d.nome;
     const filhos = d.filhos ? ` · ${d.filhos} ${d.filhos === 1 ? 'filho' : 'filhos'}` : '';
     sub.textContent = `${d.sexo}, ${d.idade} ${d.idade === 1 ? 'ano' : 'anos'} · ${d.bando}${d.lider ? ' (líder)' : ''}${filhos}`;
+    // Editando a mente: mantém os controles parados enquanto o jogador mexe.
+    if (this.aba === 'mente' && this.editando) {
+      if (this.edicaoNaTela !== d.uid) this.montarEdicao(conteudo, d);
+      return;
+    }
+    this.edicaoNaTela = 0;
     const rolagem = conteudo.scrollTop;
     conteudo.innerHTML = this.conteudo(d);
     conteudo.scrollTop = rolagem;
+    conteudo.querySelector<HTMLButtonElement>('[data-editar]')?.addEventListener('click', () => {
+      this.editando = true;
+      this.render();
+    });
     conteudo.querySelectorAll<HTMLElement>('[data-uid]').forEach((el) => {
       el.onclick = () => this.acoes.selecionar(Number(el.dataset.uid));
+    });
+  }
+
+  /** Aba Mente em modo de edição: um controle para cada crença e cada traço. */
+  private montarEdicao(conteudo: HTMLElement, d: DetalhesPessoa): void {
+    this.edicaoNaTela = d.uid;
+    const crencas = d.crencas.length
+      ? d.crencas
+          .map(
+            (c) => `<div class="editar-linha crenca">
+              <span class="texto">${escapar(c.texto)}</span>
+              <input type="range" min="-100" max="100" step="1" value="${Math.round(c.forca * 100)}" data-crenca="${c.id}" aria-label="${escapar(c.texto)}" />
+              <span class="num" data-rotulo>${rotuloCrenca(c.forca)}</span></div>`,
+          )
+          .join('')
+      : '<p class="vazio">Sem crenças. Use a 💡 para plantar uma ideia.</p>';
+    const grupos: Record<string, string[]> = {};
+    d.tracos.forEach((v, t) => {
+      const def = TRACOS[t];
+      (grupos[def.grupo] ??= []).push(`<div class="editar-linha">
+        <span class="texto">${def.nome}</span>
+        <input type="range" min="0" max="100" step="1" value="${Math.round(v * 100)}" data-traco="${t}" aria-label="${def.nome}" />
+        <span class="num" data-rotulo>${Math.round(v * 100)}</span></div>`);
+    });
+    conteudo.innerHTML = `
+      <div class="aviso-divino">Você está mexendo na mente de ${escapar(d.nome)}. Ela não sabe por que, mas vai sentir e agir diferente.</div>
+      <button class="botao-divino" data-pronto>Pronto</button>
+      <h3>Crenças</h3>${crencas}
+      ${Object.entries(grupos)
+        .map(
+          ([g, linhas]) =>
+            `<h3>Personalidade: ${g === 'Sombrios' ? 'lado sombrio' : g === 'Outros' ? 'outros traços' : g}</h3>${linhas.join('')}`,
+        )
+        .join('')}`;
+    conteudo.scrollTop = 0;
+    conteudo.querySelector<HTMLButtonElement>('[data-pronto]')!.onclick = () => {
+      this.editando = false;
+      this.edicaoNaTela = 0;
+      this.render();
+    };
+    conteudo.querySelectorAll<HTMLInputElement>('input[type=range]').forEach((inp) => {
+      const rotulo = inp.parentElement!.querySelector<HTMLElement>('[data-rotulo]')!;
+      const valor = () => Number(inp.value) / 100;
+      inp.oninput = () => {
+        rotulo.textContent = inp.dataset.crenca !== undefined ? rotuloCrenca(valor()) : inp.value;
+      };
+      inp.onchange = () => {
+        if (inp.dataset.crenca !== undefined)
+          this.acoes.editarMente(this.uid, [], [[Number(inp.dataset.crenca), valor()]]);
+        else this.acoes.editarMente(this.uid, [[Number(inp.dataset.traco), valor()]], []);
+      };
     });
   }
 
@@ -225,6 +303,7 @@ export class PainelPessoa {
           ? `<div class="etiquetas">${d.conhecimentos.map((c) => `<span>${escapar(c)}</span>`).join('')}</div>`
           : '<p class="vazio">Ainda não sabe fazer nada especial.</p>';
         return `
+          <button class="botao-divino" data-editar>✋ Mexer na mente de ${escapar(d.nome)}</button>
           <h3>Emoções</h3><div class="barras">${emo}</div>
           <h3>Outras necessidades</h3><div class="barras">${nec}</div>
           <h3>Crenças</h3>${crencas}

@@ -5,7 +5,7 @@
  */
 import './ui/estilo.css';
 import * as THREE from 'three';
-import type { AlvoIdeia, MsgDaSim, MsgParaSim } from './shared/protocolo';
+import type { AlvoIdeia, DetalhesPessoa, MsgDaSim, MsgParaSim } from './shared/protocolo';
 import { BuscaIdeias } from './ideias/busca';
 import type { ConfigMundo, DadosTerreno } from './shared/tipos';
 import { alturaEm } from './shared/terreno-util';
@@ -22,8 +22,11 @@ import { Ceu } from './render/ceu';
 import { Hud, sementeAleatoria } from './ui/hud';
 import { PainelPessoa } from './ui/painel-pessoa';
 import { FeedEventos } from './ui/eventos';
+import { PainelDiario } from './ui/diario';
+import { COR_AMIZADE, COR_FAMILIA, COR_INIMIZADE, PainelCamadas } from './ui/camadas';
 import { Marcados } from './ui/marcados';
-import { htmlDescobertas, htmlMarcados, PainelLista } from './ui/listas';
+import { htmlMarcados, PainelLista } from './ui/listas';
+import { PainelEstatisticas } from './ui/estatisticas';
 import { MenuIdeias } from './ui/lupa';
 import { Reacoes } from './render/reacoes';
 import { Fumaca } from './render/fumaca';
@@ -73,7 +76,35 @@ const marcados = new Marcados((uids) => {
   painelMarcados.atualizar(htmlMarcados(marcados.lista()));
 });
 const painelMarcados = new PainelLista('★ Marcados', (uid) => selecionarUid(uid, true));
-const painelDescobertas = new PainelLista('Linha do tempo', (uid) => selecionarUid(uid, true));
+const painelStats = new PainelEstatisticas(
+  (oque) => enviar({ tipo: oque }),
+  (uid) => selecionarUid(uid, true),
+);
+const painelDiario = new PainelDiario(
+  (tipos, busca, soMarcados, limite) => enviar({ tipo: 'diario', tipos, busca, soMarcados, limite }),
+  (uid) => selecionarUid(uid, true),
+);
+const painelCamadas = new PainelCamadas(
+  (modo, crenca) => {
+    enviar({ tipo: 'camada', modo, crenca });
+    if (modo === 'nenhuma') pessoas.definirCamada(null);
+  },
+  (ligado) => {
+    if (!ligado) pessoas.definirRelacoes(0, []);
+  },
+);
+
+/** Linhas de relação da pessoa selecionada: família, amizade e inimizade. */
+function linhasDeRelacao(d: DetalhesPessoa): { uid: number; cor: number }[] {
+  const out: { uid: number; cor: number }[] = [];
+  for (const r of d.relacoes) {
+    if (!r.vivo) continue;
+    if (r.papel) out.push({ uid: r.uid, cor: COR_FAMILIA });
+    else if (r.afeto > 0.25) out.push({ uid: r.uid, cor: COR_AMIZADE });
+    else if (r.afeto < -0.15) out.push({ uid: r.uid, cor: COR_INIMIZADE });
+  }
+  return out;
+}
 
 // Estrelas douradas sobre a cabeça dos marcados (sempre do mesmo tamanho na tela).
 const texturaEstrela = (() => {
@@ -173,9 +204,24 @@ const painel = new PainelPessoa({
     hud.fecharPaineis();
     lupa.abrir(true);
   },
+  editarMente: (uid, tracos, crencas) => {
+    enviar({ tipo: 'editarMente', uid, tracos, crencas });
+    navigator.vibrate?.(8);
+  },
 });
 const feed = new FeedEventos((uid) => selecionarUid(uid, true));
-document.getElementById('ui')!.append(feed.el, painel.el, painelMarcados.el, painelDescobertas.el, lupa.el);
+document
+  .getElementById('ui')!
+  .append(
+    feed.el,
+    painelCamadas.chip,
+    painel.el,
+    painelMarcados.el,
+    painelStats.el,
+    painelDiario.el,
+    painelCamadas.el,
+    lupa.el,
+  );
 
 const camera = new CameraControle(cena.camera, canvas, {
   limite: 800,
@@ -190,15 +236,15 @@ const hud = new Hud({
   alternarFps: (ligado) => (mostrarFps = ligado),
   abrirMarcados: () => painelMarcados.abrir(htmlMarcados(marcados.lista())),
   abrirIdeias: () => lupa.abrir(),
-  abrirDescobertas: () => {
-    painelDescobertas.abrir('<p class="nota">Carregando…</p>');
-    enviar({ tipo: 'descobertas' });
-  },
+  abrirEstatisticas: () => painelStats.abrir(),
+  abrirDiario: () => painelDiario.abrir(),
+  abrirCamadas: () => painelCamadas.abrir(),
 });
 
-// Com a linha do tempo aberta, atualiza a cada 2 s.
+// Com as estatísticas abertas, atualiza a cada 2 s.
 setInterval(() => {
-  if (painelDescobertas.aberto) enviar({ tipo: 'descobertas' });
+  painelStats.pedirDados();
+  painelDiario.pedirDados();
 }, 2000);
 
 /** Toque rápido no mapa: seleciona a pessoa mais próxima ou fecha o painel. */
@@ -231,6 +277,7 @@ function selecionarUid(uid: number, irAte: boolean): void {
 }
 
 function desselecionar(): void {
+  pessoas.definirRelacoes(0, []);
   selecionado = -1;
   uidSelecionado = 0;
   painel.fechar();
@@ -318,9 +365,24 @@ worker.onmessage = (ev: MessageEvent<MsgDaSim>) => {
       selecionado = msg.detalhes.indice;
       ultimoDetalhe = { uid: msg.uid, nome: msg.detalhes.nome, bando: msg.detalhes.bando };
       painel.atualizar(msg.detalhes);
+      pessoas.definirRelacoes(
+        painelCamadas.linhas ? msg.uid : 0,
+        painelCamadas.linhas ? linhasDeRelacao(msg.detalhes) : [],
+      );
       break;
     case 'descobertas':
-      painelDescobertas.atualizar(htmlDescobertas(msg.lista, msg.populacao));
+      painelStats.receberDescobertas(msg.lista, msg.populacao);
+      break;
+    case 'estatisticas':
+      painelStats.receber(msg.dados);
+      break;
+    case 'diario':
+      painelDiario.receber(msg.eventos, msg.total, msg.contagem);
+      break;
+    case 'camada':
+      if (msg.modo !== painelCamadas.modo) break;
+      pessoas.definirCamada(msg.modo === 'nenhuma' ? null : msg.cores);
+      painelCamadas.receber(msg.modo, msg.legenda, msg.crencas);
       break;
     case 'nomes':
       lupa.receberNomes(msg.pessoas, msg.grupos, msg.ideias);
@@ -436,6 +498,7 @@ if (new URLSearchParams(location.search).has('debug')) {
       },
       tempo: () => tempoMundo,
       /** Mostra um balão de ideia sobre a pessoa do espaço i. */
+      selecionar: (i: number) => selecionarUid(pessoas.uids[i], true),
       balao: (i: number, texto: string) => reacoes.ideia(pessoas.uids[i], texto, performance.now()),
       /** Força animação (Anim) e pose (0 em pé, 1 sentado, 2 agachado) em todos; -1 desliga. */
       forcarAnim: (a: number, pose = -1) => {

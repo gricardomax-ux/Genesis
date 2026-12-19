@@ -188,6 +188,9 @@ function texturaLosango(): THREE.CanvasTexture {
  * de longe, pontinhos (THREE.Points). Corta quem está fora da câmera.
  * As posições chegam do worker e são interpoladas entre dois quadros para ficarem suaves.
  */
+/** Máximo de linhas de relação desenhadas. */
+const MAX_LINHAS = 40;
+
 export class PessoasMesh {
   readonly grupo = new THREE.Group();
   private mesh: THREE.InstancedMesh;
@@ -218,6 +221,12 @@ export class PessoasMesh {
   debugPose = -1;
   /** Espaços desenhados como boneco neste quadro (para seleção por toque). */
   private visiveis: number[] = [];
+  /** Cor de cada espaço na camada ativa (RGB + 1; 0 = cor normal), ou null sem camada. */
+  private camada: Uint32Array | null = null;
+  /** Linhas de relação da pessoa selecionada. */
+  private linhas: THREE.LineSegments;
+  private relOrigem = 0;
+  private relAlvos: { uid: number; cor: number }[] = [];
 
   constructor(
     capacidade: number,
@@ -368,7 +377,62 @@ export class PessoasMesh {
     );
     this.lideres.frustumCulled = false;
     this.lideres.renderOrder = 3;
-    this.grupo.add(this.mesh, this.pontos, this.lideres);
+    const geoLinhas = new THREE.BufferGeometry();
+    geoLinhas.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAX_LINHAS * 6), 3));
+    geoLinhas.setAttribute('color', new THREE.BufferAttribute(new Float32Array(MAX_LINHAS * 6), 3));
+    this.linhas = new THREE.LineSegments(
+      geoLinhas,
+      new THREE.LineBasicMaterial({
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.85,
+        depthTest: false,
+        fog: false,
+      }),
+    );
+    this.linhas.frustumCulled = false;
+    this.linhas.renderOrder = 2;
+    this.grupo.add(this.mesh, this.pontos, this.lideres, this.linhas);
+  }
+
+  /** Liga (cores por espaço) ou desliga (null) a camada de cores. */
+  definirCamada(cores: Uint32Array | null): void {
+    this.camada = cores;
+    // Com camada, os pontinhos crescem um pouco para a cor ser lida de longe.
+    (this.pontos.material as THREE.PointsMaterial).size = cores ? 7 : 5;
+  }
+
+  /** Linhas da pessoa `origem` até cada alvo (cor RGB empacotada). origem 0 = sem linhas. */
+  definirRelacoes(origem: number, alvos: { uid: number; cor: number }[]): void {
+    this.relOrigem = origem;
+    this.relAlvos = alvos.slice(0, MAX_LINHAS);
+  }
+
+  private atualizarLinhas(): void {
+    const geo = this.linhas.geometry;
+    const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+    const cor = geo.getAttribute('color') as THREE.BufferAttribute;
+    let n = 0;
+    const de = this.relOrigem ? this.uids.indexOf(this.relOrigem) : -1;
+    if (de >= 0 && !Number.isNaN(this.posicoes[de * 3])) {
+      const x0 = this.posicoes[de * 3];
+      const y0 = this.posicoes[de * 3 + 1] + 1.2;
+      const z0 = this.posicoes[de * 3 + 2];
+      for (const a of this.relAlvos) {
+        const j = this.uids.indexOf(a.uid);
+        if (j < 0 || j * 3 >= this.posicoes.length || Number.isNaN(this.posicoes[j * 3])) continue;
+        const r = ((a.cor >> 16) & 255) / 255;
+        const g = ((a.cor >> 8) & 255) / 255;
+        const b = (a.cor & 255) / 255;
+        pos.setXYZ(n * 2, x0, y0, z0);
+        pos.setXYZ(n * 2 + 1, this.posicoes[j * 3], this.posicoes[j * 3 + 1] + 1.2, this.posicoes[j * 3 + 2]);
+        cor.setXYZ(n * 2, r, g, b);
+        cor.setXYZ(n * 2 + 1, r, g, b);
+        n++;
+      }
+    }
+    geo.setDrawRange(0, n * 2);
+    pos.needsUpdate = cor.needsUpdate = true;
   }
 
   /** Novo quadro de posições do worker. */
@@ -448,9 +512,13 @@ export class PessoasMesh {
         corLider.setXYZ(nLideres, ((c >> 16) & 255) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255);
         nLideres++;
       }
+      const cc = this.camada && i < this.camada.length ? this.camada[i] : 0;
+      const cr = cc ? (((cc - 1) >> 16) & 255) / 255 : this.aparencia[a + 3];
+      const cg = cc ? (((cc - 1) >> 8) & 255) / 255 : this.aparencia[a + 4];
+      const cb = cc ? ((cc - 1) & 255) / 255 : this.aparencia[a + 5];
       if (d2 > DIST_PONTO * DIST_PONTO) {
         posPontos.setXYZ(nPontos, x, y + 1, z);
-        corPontos.setXYZ(nPontos, this.aparencia[a + 3], this.aparencia[a + 4], this.aparencia[a + 5]);
+        corPontos.setXYZ(nPontos, cr, cg, cb);
         nPontos++;
         continue;
       }
@@ -479,7 +547,7 @@ export class PessoasMesh {
       this.mesh.setMatrixAt(nMesh, m);
       // Cores e animação acompanham o índice da instância desenhada.
       this.corPele.setXYZ(nMesh, this.aparencia[a], this.aparencia[a + 1], this.aparencia[a + 2]);
-      this.corRoupa.setXYZ(nMesh, this.aparencia[a + 3], this.aparencia[a + 4], this.aparencia[a + 5]);
+      this.corRoupa.setXYZ(nMesh, cr, cg, cb);
       this.corCabelo.setXYZ(nMesh, this.aparencia[a + 6], this.aparencia[a + 7], this.aparencia[a + 8]);
       this.anim.setXYZW(
         nMesh,
@@ -501,6 +569,7 @@ export class PessoasMesh {
     corLider.needsUpdate = true;
     posPontos.needsUpdate = true;
     corPontos.needsUpdate = true;
+    this.atualizarLinhas();
   }
 
   /**

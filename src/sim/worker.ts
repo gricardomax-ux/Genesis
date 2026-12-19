@@ -4,7 +4,8 @@
  * Roda ticks fixos (TICK_DT) na velocidade pedida e manda para a tela,
  * no máximo ~30 vezes por segundo, só o necessário em arrays transferíveis.
  */
-import type { MsgDaSim, MsgParaSim } from '../shared/protocolo';
+import type { ModoCamada, MsgDaSim, MsgParaSim } from '../shared/protocolo';
+import { coresDaCamada, crencasComuns } from './social/camadas';
 import { SEGUNDOS_POR_ANO } from '../shared/calendario';
 import { TICK_DT, TICKS_POR_SEGUNDO } from './constantes';
 import { Simulacao } from './simulacao';
@@ -33,6 +34,18 @@ let ticksPulo = 0; // ticks restantes de "pular 1 ano"
 let ticksPuloTotal = 0;
 /** Marcados pelo jogador (guardados aqui também para valer no próximo mundo criado). */
 let marcados: number[] = [];
+let camada: ModoCamada = 'nenhuma';
+let crencaCamada = -1;
+let ultimaCamada = 0;
+const INTERVALO_CAMADA_MS = 1000;
+
+/** Cores da camada de visualização ativa (e a legenda), de tempos em tempos. */
+function enviarCamada(): void {
+  if (!sim) return;
+  ultimaCamada = performance.now();
+  const { cores, legenda } = coresDaCamada(sim, camada, crencaCamada);
+  enviar({ tipo: 'camada', modo: camada, cores, legenda, crencas: crencasComuns(sim) }, [cores.buffer]);
+}
 
 function enviar(msg: MsgDaSim, transferir: Transferable[] = []): void {
   self.postMessage(msg, transferir);
@@ -84,6 +97,7 @@ function enviarQuadro(agora: number): void {
     transf,
   );
   ultimoQuadro = agora;
+  if (camada !== 'nenhuma' && agora - ultimaCamada > INTERVALO_CAMADA_MS) enviarCamada();
 }
 
 /** Laço principal: roda os ticks devidos dentro do orçamento de tempo. */
@@ -182,6 +196,25 @@ self.onmessage = (ev: MessageEvent<MsgParaSim>) => {
         break;
       case 'detalhes':
         if (sim) enviar({ tipo: 'detalhes', uid: msg.uid, detalhes: sim.detalhes(msg.uid) });
+        break;
+      case 'estatisticas':
+        if (sim) enviar({ tipo: 'estatisticas', dados: sim.stats.vista(sim) });
+        break;
+      case 'diario':
+        if (sim)
+          enviar({
+            tipo: 'diario',
+            ...sim.diarioFiltrado(msg.tipos, msg.busca, msg.soMarcados, msg.limite),
+          });
+        break;
+      case 'camada':
+        camada = msg.modo;
+        crencaCamada = msg.crenca ?? -1;
+        enviarCamada();
+        break;
+      case 'editarMente':
+        if (sim && sim.editarMente(msg.uid, msg.tracos, msg.crencas))
+          enviar({ tipo: 'detalhes', uid: msg.uid, detalhes: sim.detalhes(msg.uid) });
         break;
       case 'marcados':
         marcados = msg.uids;

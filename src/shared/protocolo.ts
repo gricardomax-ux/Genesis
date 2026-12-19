@@ -46,7 +46,7 @@ export interface DetalhesPessoa {
   emocoes: { felicidade: number; medo: number; raiva: number; tristeza: number };
   /** Traços (0 a 1) na ordem da lista de traços. */
   tracos: number[];
-  crencas: { texto: string; forca: number }[];
+  crencas: { id: number; texto: string; forca: number }[];
   conhecimentos: string[];
   relacoes: RelacaoVista[];
   memorias: { texto: string; forca: number; quando: string }[];
@@ -56,6 +56,31 @@ export interface DetalhesPessoa {
   gravida: boolean;
   carregando: number;
   ferramenta: string;
+}
+
+/** Resumo da sociedade para a tela de estatísticas (séries por amostra diária). */
+export interface EstatisticasVistas {
+  dias: number[];
+  populacao: number[];
+  nascimentos: number[];
+  mortes: number[];
+  violencia: number[];
+  felicidade: number[];
+  grupos: {
+    id: number;
+    nome: string;
+    tamanho: number;
+    lider: string;
+    liderUid: number;
+    objetivo: string;
+    cor: [number, number, number];
+  }[];
+  /** As crenças com mais crentes hoje, com a evolução (crentes por amostra). */
+  crencas: { id: number; texto: string; crentes: number; serie: number[] }[];
+  causas: [string, number][];
+  totalNascimentos: number;
+  totalMortes: number;
+  totalViolencia: number;
 }
 
 /** Nomes das necessidades para a interface (mesma ordem de NECESSIDADES na simulação). */
@@ -101,7 +126,12 @@ export type MsgParaSim =
   | { tipo: 'pularAno' }
   | { tipo: 'detalhes'; uid: number }
   | { tipo: 'marcados'; uids: number[] }
+  /** Deus mexe na mente: traços (0 a 1) e crenças (-1 a 1) de uma pessoa. */
+  | { tipo: 'editarMente'; uid: number; tracos?: [number, number][]; crencas?: [number, number][] }
   | { tipo: 'descobertas' }
+  | { tipo: 'estatisticas' }
+  | { tipo: 'diario'; tipos: string[]; busca: string; soMarcados: boolean; limite: number }
+  | { tipo: 'camada'; modo: ModoCamada; crenca?: number }
   | { tipo: 'plantarIdeia'; ideia: IdeiaEscolhida; alvo: AlvoIdeia }
   /** Pede os nomes de pessoas vivas e bandos (para a busca de ideias) e o resumo das ideias. */
   | { tipo: 'listaNomes' }
@@ -134,6 +164,15 @@ export type MsgDaSim =
   | { tipo: 'aparencias'; dados: Float32Array; uids: Uint32Array }
   | { tipo: 'detalhes'; detalhes: DetalhesPessoa | null; uid: number }
   | { tipo: 'descobertas'; lista: DescobertaVista[]; populacao: number }
+  | { tipo: 'estatisticas'; dados: EstatisticasVistas }
+  | { tipo: 'diario'; eventos: EventoVisto[]; total: number; contagem: Record<string, number> }
+  | {
+      tipo: 'camada';
+      modo: ModoCamada;
+      cores: Uint32Array;
+      legenda: ItemLegenda[];
+      crencas: { id: number; texto: string }[];
+    }
   | { tipo: 'ideiaPlantada'; texto: string; resultados: ReacaoIdeia[] }
   | {
       tipo: 'nomes';
@@ -143,3 +182,12 @@ export type MsgDaSim =
     }
   | { tipo: 'progresso'; fracao: number }
   | { tipo: 'erro'; mensagem: string };
+
+/** Como pintar as pessoas no mapa (camadas de visualização). */
+export type ModoCamada = 'nenhuma' | 'grupo' | 'humor' | 'crenca' | 'forca';
+
+/** Um item da legenda de uma camada. cor = RGB empacotado (r*65536 + g*256 + b). */
+export interface ItemLegenda {
+  cor: number;
+  texto: string;
+}

@@ -932,3 +932,319 @@ select {
 #ui:has(.painel-ideias.aberto) .folha {
   display: none;
 }
+
+/* ---------- Marco 6: editar a mente ---------- */
+.botao-divino {
+  display: block;
+  width: 100%;
+  min-height: var(--toque);
+  margin: 6px 0 10px;
+  border-radius: 12px;
+  border: 1px solid var(--divino-brilho);
+  background: linear-gradient(180deg, rgba(255, 215, 122, 0.2), rgba(255, 215, 122, 0.08));
+  color: var(--divino);
+  font-weight: 600;
+  font-size: 15px;
+}
+.aviso-divino {
+  font-size: 13px;
+  color: var(--texto-fraco);
+  line-height: 1.35;
+  padding: 8px 10px;
+  border-left: 3px solid var(--divino);
+  background: rgba(255, 215, 122, 0.06);
+  border-radius: 6px;
+}
+.editar-linha {
+  display: grid;
+  grid-template-columns: 38% 1fr 64px;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  font-size: 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+.editar-linha .num {
+  font-size: 12px;
+  color: var(--texto-fraco);
+  text-align: right;
+}
+.editar-linha input[type='range'] {
+  width: 100%;
+  height: var(--toque);
+  accent-color: var(--divino);
+  margin: 0;
+}
+
+/* ---------- Marco 6: estatísticas ---------- */
+.painel-stats .abas {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+  overflow-x: auto;
+}
+.painel-stats .abas button {
+  flex: 1 0 auto;
+}
+.painel-stats .abas button.ativo {
+  border-color: var(--divino);
+  color: var(--divino);
+}
+.blocos {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.blocos div {
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 10px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+}
+.blocos b {
+  font-size: 20px;
+  color: var(--texto);
+}
+.blocos span {
+  font-size: 11px;
+  color: var(--texto-fraco);
+}
+.grafico {
+  margin: 10px 0 14px;
+}
+.grafico-titulo {
+  font-size: 13px;
+  color: var(--texto-fraco);
+  margin-bottom: 4px;
+}
+.grafico canvas {
+  width: 100%;
+  display: block;
+  touch-action: pan-y;
+}
+.grafico-legenda {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 12px;
+  margin-top: 4px;
+}
+.grafico-legenda i,
+.cor-povo {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  margin-right: 5px;
+  vertical-align: -1px;
+}
+.linha-causa {
+  display: grid;
+  grid-template-columns: 46% 1fr 40px;
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+  padding: 5px 0;
+}
+.linha-causa .trilho .valor {
+  background: #8a7a66;
+}
+.linha-causa .num,
+.linha-grupo .num {
+  text-align: right;
+  color: var(--texto-fraco);
+  font-size: 12px;
+}
+.linha-grupo {
+  display: grid;
+  grid-template-columns: 14px 1fr 34px;
+  gap: 8px;
+  align-items: center;
+  padding: 7px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+.linha-grupo .nome {
+  font-size: 14px;
+}
+.linha-grupo .quem {
+  font-size: 12px;
+  color: var(--texto-fraco);
+  margin-bottom: 4px;
+}
+.link {
+  color: var(--divino);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.linha-causa .trilho,
+.linha-grupo .trilho {
+  display: block;
+  height: 8px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+.linha-causa .trilho .valor,
+.linha-grupo .trilho .valor {
+  display: block;
+  height: 100%;
+  border-radius: 5px;
+}
+.painel-stats {
+  max-height: 76vh;
+}
+
+/* ---------- Marco 6: diário ---------- */
+.busca-diario {
+  width: 100%;
+  height: var(--toque);
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--borda);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--texto);
+  font-size: 15px;
+  margin-bottom: 8px;
+}
+.filtros-diario {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.filtros-diario button {
+  min-height: 36px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+.filtros-diario button.ativo {
+  border-color: var(--divino);
+  color: var(--divino);
+}
+.filtros-diario small {
+  color: var(--texto-fraco);
+  margin-left: 2px;
+}
+.so-marcados {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--toque);
+  font-size: 14px;
+}
+.so-marcados input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--divino);
+}
+.lista-diario {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.linha-diario {
+  padding: 7px 10px;
+  border-left: 3px solid var(--cor, #888);
+  background: rgba(255, 255, 255, 0.04);
+  border-radius: 0 8px 8px 0;
+  font-size: 14px;
+  line-height: 1.35;
+}
+.linha-diario .quando {
+  color: var(--texto-fraco);
+  font-size: 12.5px;
+}
+.linha-diario.tocavel {
+  cursor: pointer;
+}
+
+/* ---------- Marco 6: camadas ---------- */
+.modos-camada {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.modos-camada button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 10px;
+  text-align: left;
+  min-height: 54px;
+}
+.modos-camada button small {
+  color: var(--texto-fraco);
+  font-size: 12px;
+}
+.modos-camada button.ativo {
+  border-color: var(--divino);
+  box-shadow: 0 0 0 1px var(--divino) inset;
+}
+.escolha-crenca {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 14px;
+}
+.escolha-crenca select {
+  flex: 1;
+  min-width: 0;
+  height: var(--toque);
+  border-radius: 10px;
+  border: 1px solid var(--borda);
+  background: var(--fundo-forte);
+  color: var(--texto);
+  font-size: 14px;
+}
+.legenda-camada {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-bottom: 8px;
+}
+.item-legenda {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.item-legenda i {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  flex: none;
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.35);
+}
+.chip-camada {
+  position: absolute;
+  right: calc(10px + var(--seg-dir));
+  bottom: calc(var(--seg-base) + 100px);
+  max-width: min(220px, 50%);
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--fundo);
+  border: 1px solid var(--borda);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  z-index: 2;
+  cursor: pointer;
+}
+.chip-camada[hidden] {
+  display: none;
+}
+.chip-camada b {
+  font-size: 12px;
+  color: var(--divino);
+}
+.chip-camada .item-legenda {
+  font-size: 11.5px;
+}
+#ui:has(.painel.aberto) .chip-camada {
+  display: none;
+}

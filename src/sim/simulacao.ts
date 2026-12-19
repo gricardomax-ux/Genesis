@@ -32,6 +32,7 @@ import { C, CRENCAS_BASICAS, RegistroCrencas } from './cultura/crencas';
 import { efeitosDiarios, type DefIdeia } from './cultura/ideias';
 import { CHANCE_INICIAL, CONHECIMENTOS, K, N_CONHECIMENTOS } from './cultura/conhecimentos';
 import { Diario, type TipoEvento } from './social/diario';
+import { Estatisticas } from './social/estatisticas';
 import {
   ajustarRelacaoGrupos,
   criarGrupo,
@@ -155,6 +156,8 @@ export class Simulacao {
   readonly grupos: Grupo[] = [];
   /** Índices dos membros vivos de cada grupo. */
   readonly membros: number[][] = [];
+  /** Último dia em que Deus mexeu na mente de cada pessoa (para o histórico). */
+  private readonly ultimaEdicao = new Map<number, number>();
   /** Balões de ideia ainda não enviados à tela. */
   private baloes: { uid: number; texto: string }[] = [];
   /** Onde cada pessoa dorme: casa * 8 + vaga, ou -1 (só vale enquanto a ação é Dormir). */
@@ -187,6 +190,8 @@ export class Simulacao {
   hora = 7;
   estacao = 'Primavera';
   mortes = 0;
+  /** Séries diárias para a tela de estatísticas. */
+  readonly stats = new Estatisticas();
   nascimentos = 0;
   /** Versão da aparência: muda quando alguém nasce, morre ou cresce. */
   versaoAparencia = 0;
@@ -496,12 +501,14 @@ export class Simulacao {
   }
 
   evento(tipo: TipoEvento, texto: string, uids: number[] = []): void {
+    if (tipo === 'violencia') this.stats.contarViolencia();
     this.diario.registrar(this.tempo, tipo, texto, uids);
   }
 
   /** Evento pequeno da vida de alguém: só vai para o diário se a pessoa estiver marcada. */
   eventoPessoal(i: number, tipo: TipoEvento, texto: string): void {
     if (this.marcados.has(this.pessoas.uid[i])) this.evento(tipo, texto, [this.pessoas.uid[i]]);
+    else if (tipo === 'violencia') this.stats.contarViolencia();
   }
 
   nomeDoMorto(uid: number): string {
@@ -1066,6 +1073,25 @@ export class Simulacao {
     }
   }
 
+  /**
+   * Deus mexe direto na mente de alguém: traços (0 a 1) e força de crenças (-1 a 1).
+   * Fica no histórico da pessoa uma vez por dia ("sentiu algo mudar por dentro").
+   */
+  editarMente(uid: number, tracos: [number, number][] = [], crencas: [number, number][] = []): boolean {
+    const p = this.pessoas;
+    const i = p.indiceDoUid(uid);
+    if (i < 0 || !p.vivo[i]) return false;
+    for (const [t, v] of tracos)
+      if (t >= 0 && t < N_TRACOS) p.tracos[i * N_TRACOS + t] = Math.max(0, Math.min(1, v));
+    for (const [id, v] of crencas) if (id >= 0) p.definirCrenca(i, id, Math.max(-1, Math.min(1, v)));
+    const dia = Math.floor(this.tempo / SEGUNDOS_POR_DIA);
+    if (this.ultimaEdicao.get(uid) !== dia) {
+      this.ultimaEdicao.set(uid, dia);
+      p.registrar(i, `${this.dataCurta()}: sentiu algo mudar por dentro, sem saber por quê.`);
+    }
+    return true;
+  }
+
   /** Balões de ideia novos (para a tela), esvaziando a lista. */
   baloesNovos(): { uid: number; texto: string }[] {
     const b = this.baloes;
@@ -1395,6 +1421,7 @@ export class Simulacao {
     p.matar(i, causa);
     this.nomesMortos.set(uid, nome);
     this.mortes++;
+    this.stats.contarMorte(assassino >= 0 ? 'violência' : causa);
     this.versaoAparencia++;
     this.construcoes.criar(
       TipoConstrucao.Corpo,
@@ -1491,6 +1518,7 @@ export class Simulacao {
     this.calorAlvo[b] = 70;
     this.ultimoParto[b] = -1e9;
     this.nascimentos++;
+    this.stats.contarNascimento();
     this.versaoAparencia++;
     const filho = sexo === 0 ? 'filha' : 'filho';
     this.evento(
@@ -1527,6 +1555,7 @@ export class Simulacao {
   /** Uma vez por dia: envelhecimento, doenças, partos, líderes, memórias, adoções. */
   private rotinaDiaria(): void {
     const p = this.pessoas;
+    this.stats.amostrar(this, Math.floor(this.tempo / SEGUNDOS_POR_DIA));
     const rng = this.rng;
     this.versaoAparencia++;
     this.animais.diario(this.estacao, SEGUNDOS_POR_DIA);
@@ -1839,6 +1868,40 @@ export class Simulacao {
     );
   }
 
+  /**
+   * Diário do mundo filtrado: os eventos mais recentes primeiro. busca procura no texto (nomes),
+   * sem diferenciar maiúsculas nem acentos.
+   */
+  diarioFiltrado(
+    tipos: string[],
+    busca: string,
+    soMarcados: boolean,
+    limite: number,
+  ): { eventos: EventoVisto[]; total: number; contagem: Record<string, number> } {
+    const norm = (t: string) =>
+      t
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase();
+    const b = norm(busca.trim());
+    const aceitos = new Set(tipos);
+    const eventos: EventoVisto[] = [];
+    const contagem: Record<string, number> = {};
+    let total = 0;
+    const ev = this.diario.eventos;
+    for (let k = ev.length - 1; k >= 0; k--) {
+      const e = ev[k];
+      if (soMarcados && !e.uids.some((u) => this.marcados.has(u))) continue;
+      if (b && !norm(e.texto).includes(b)) continue;
+      contagem[e.tipo] = (contagem[e.tipo] ?? 0) + 1;
+      if (aceitos.size && !aceitos.has(e.tipo)) continue;
+      total++;
+      if (eventos.length < limite)
+        eventos.push({ tempo: e.tempo, tipo: e.tipo, texto: e.texto, uids: e.uids });
+    }
+    return { eventos, total, contagem };
+  }
+
   /** Detalhes de uma pessoa para o painel (pedido sob demanda pela tela). */
   detalhes(uid: number): DetalhesPessoa | null {
     const p = this.pessoas;
@@ -1885,12 +1948,12 @@ export class Simulacao {
     }
     relacoes.sort((a, b) => (b.papel ? 1 : 0) - (a.papel ? 1 : 0) || Math.abs(b.afeto) - Math.abs(a.afeto));
 
-    const crencas: { texto: string; forca: number }[] = [];
+    const crencas: { id: number; texto: string; forca: number }[] = [];
     const oc = i * MAX_CRENCAS;
     for (let k = 0; k < MAX_CRENCAS; k++) {
       const id = p.crencaId[oc + k];
       if (id >= 0 && Math.abs(p.crencaForca[oc + k]) > 0.05)
-        crencas.push({ texto: this.crencas.texto(id), forca: p.crencaForca[oc + k] });
+        crencas.push({ id, texto: this.crencas.texto(id), forca: p.crencaForca[oc + k] });
     }
     crencas.sort((a, b) => Math.abs(b.forca) - Math.abs(a.forca));
 
