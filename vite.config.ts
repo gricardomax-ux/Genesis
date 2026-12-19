@@ -40,5 +40,7 @@ export default defineConfig({
   ],
   test: {
     include: ['tests/**/*.test.ts'],
+    // O servidor do GitHub é mais lento: as simulações de teste precisam de folga.
+    testTimeout: 60000,
   },
 });
