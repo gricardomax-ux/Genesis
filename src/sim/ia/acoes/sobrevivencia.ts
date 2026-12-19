@@ -675,10 +675,21 @@ export const construir: DefAcao = {
     const obra = s.obraNecessaria(p.bando[i], i);
     if (obra < 0) return false;
     p.alvoRecurso[i] = obra;
-    const raio = obra === TipoConstrucao.Cerca ? 0 : s.rng.entre(7, 14);
-    const a = s.rng.entre(0, Math.PI * 2);
-    irPara(s, i, g.x + Math.sin(a) * raio, g.z + Math.cos(a) * raio, 1.5);
-    return true;
+    if (obra === TipoConstrucao.Cerca) {
+      irPara(s, i, g.x, g.z, 1.5);
+      return true;
+    }
+    // Procura um lugar plano e livre perto do acampamento (ninguém constrói pendurado num barranco).
+    for (let t = 0; t < 10; t++) {
+      const raio = s.rng.entre(7, 14 + t);
+      const a = s.rng.entre(0, Math.PI * 2);
+      const x = g.x + Math.sin(a) * raio;
+      const z = g.z + Math.cos(a) * raio;
+      if (!s.nav.passavel(x, z) || !s.planoEm(x, z, 2.5) || !s.lugarLivre(x, z, 4)) continue;
+      irPara(s, i, x, z, 1.5);
+      return true;
+    }
+    return false;
   },
   chegar: (s, i) => fazerAqui(s, i, 25),
   fazer: (s, i, dt) => {

@@ -44,10 +44,31 @@ describe('gramática das ideias', () => {
   it('frase e contração', () => {
     const v = VERBOS.findIndex((x) => x.texto === 'ter medo de');
     const a = ALVOS.findIndex((x) => x.texto === 'o fogo');
-    expect(textoIdeia({ tipo: 'gerada', verbo: v, alvo: a, int: 3, mod: -1 })).toBe('Ter medo do fogo muito');
+    expect(textoIdeia({ tipo: 'gerada', verbo: v, alvo: a, int: 3, mod: -1 })).toBe(
+      'Tenham muito medo do fogo',
+    );
     const r = resolver({ tipo: 'gerada', verbo: v, alvo: a, int: 5, mod: 0 });
-    expect(r.chave).toBe('Ter medo do fogo');
+    expect(r.chave).toBe('Devemos ter medo do fogo');
     expect(r.contagio).toBe(2);
+  });
+
+  it('frases naturais', () => {
+    const v = (t: string) => VERBOS.findIndex((x) => x.texto === t);
+    const a = (t: string) => ALVOS.findIndex((x) => x.texto === t);
+    expect(textoIdeia({ tipo: 'gerada', verbo: v('amar'), alvo: a('Deus'), int: 6, mod: -1 })).toBe(
+      'Amem a Deus acima de tudo',
+    );
+    expect(textoIdeia({ tipo: 'gerada', verbo: v('ter medo de'), alvo: a('o fogo'), int: 1, mod: -1 })).toBe(
+      'Tenham um pouco de medo do fogo',
+    );
+    expect(textoIdeia({ tipo: 'gerada', verbo: v('caçar'), alvo: a('o mamute'), int: 4, mod: -1 })).toBe(
+      'Cacem o mamute todo dia',
+    );
+    const pa = PRESETS.findIndex((p) => p.texto.startsWith('Inventar a agricultura'));
+    expect(textoIdeia({ tipo: 'preset', id: pa, int: 3 })).toBe(
+      'Inventem a agricultura: façam um risco no chão, ponham a semente, cubram e reguem',
+    );
+    expect(resolver({ tipo: 'preset', id: pa, int: 3 }).chave).toBe('Devemos inventar a agricultura');
   });
 
   it('ideia aleatória é sempre coerente', () => {
@@ -66,20 +87,20 @@ describe('busca da lupa', () => {
       const t0 = performance.now();
       const r = busca.buscar(q);
       const dt = performance.now() - t0;
-      expect(r[0].texto).toMatch(/^Temer o fogo/);
+      expect(r[0].texto).toMatch(/^Temam muito o fogo/);
       expect(dt).toBeLessThan(50);
     },
   );
 
   it('acha intensidade, modificador, ideia pronta e nomes', () => {
-    expect(busca.buscar('adorar sol obsessivamente')[0].texto).toBe('Adorar o sol obsessivamente');
-    expect(busca.buscar('temer fogo muito so a noite')[0].texto).toBe('Temer o fogo muito, só à noite');
+    expect(busca.buscar('adorar sol obsessivamente')[0].texto).toBe('Adorem o sol do fundo da alma');
+    expect(busca.buscar('temer fogo muito so a noite')[0].texto).toBe('Temam muito o fogo, só à noite');
     expect(busca.buscar('agricultura').some((r) => r.ideia.tipo === 'preset')).toBe(true);
     busca.definirNomes([
       { uid: 7, nome: 'Ayla' },
       { grupo: 2, nome: 'Bando do Rio' },
     ]);
-    expect(busca.buscar('amar ayla')[0].texto).toBe('Amar Ayla muito');
+    expect(busca.buscar('amar ayla')[0].texto).toBe('Amem muito Ayla');
     expect(busca.buscar('xyzzy qwrt')[0].ideia.tipo).toBe('livre');
   });
 });
@@ -144,7 +165,7 @@ describe('ideias na simulação', () => {
     let r;
     do r = plantarIdeia(s, { ...ideia, int: 6 } as typeof ideia, { tipo: 'pessoa', uid: g.lider });
     while (r.resultados[0].resultado !== 2);
-    const id = s.crencas.lista.findIndex((c) => c.texto === 'Temer o fogo');
+    const id = s.crencas.lista.findIndex((c) => c.texto === 'Devemos temer o fogo');
     expect(id).toBeGreaterThan(0);
     expect(p.crenca(i, id)).toBeGreaterThan(0.5);
     const contar = () => {

@@ -196,6 +196,14 @@ function texturaBrilho(): THREE.Texture {
  * Construções que as pessoas fazem: fogueiras (com chama e brilho), abrigos, cabanas, cercas,
  * totens, pinturas, pilhas de comida, corpos e túmulos.
  */
+/** Pontos da base usados para apoiar as construções no chão. */
+const BASE = [
+  [2.2, 0],
+  [-2.2, 0],
+  [0, 2.2],
+  [0, -2.2],
+];
+
 export class ConstrucoesMesh {
   readonly grupo = new THREE.Group();
   private readonly malhas: THREE.InstancedMesh[] = [];
@@ -287,7 +295,9 @@ export class ConstrucoesMesh {
       const x = dados[k + 1];
       const z = dados[k + 2];
       const valor = dados[k + 3];
-      const y = this.altura(x, z);
+      // Apoia no ponto mais baixo da base: em encosta a construção entra no barranco em vez de flutuar.
+      let y = this.altura(x, z);
+      for (const [dx, dz] of BASE) y = Math.min(y, this.altura(x + dx, z + dz));
       let e = 1;
       if (tipo === PILHA) {
         if (valor < 2) continue;

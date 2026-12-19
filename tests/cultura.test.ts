@@ -65,16 +65,16 @@ describe('conhecimento e influência (marco 4)', () => {
   it('se todos que sabem morrem, o conhecimento se perde (e pode ser redescoberto)', () => {
     const s = new Simulacao(config(40, 'perda'));
     const p = s.pessoas;
-    const k = K.Pintura;
+    const k = K.Musica;
     for (let i = 0; i < p.usados; i++) if (p.vivo[i]) p.conhece[i * N_CONHECIMENTOS + k] = 0;
     for (let i = 0; i < p.usados; i++) p.conheceBits[i] &= ~(1 << k);
     s.aprenderConhecimento(0, k, 'teste', true);
-    expect(s.descobertas().some((d) => d.nome === 'Pintura' && d.tipo !== 'esquecido')).toBe(true);
+    expect(s.descobertas().some((d) => d.nome === 'Música' && d.tipo !== 'esquecido')).toBe(true);
     s.morrer(0, 'de velhice');
     avancar(s, 1.05);
-    expect(s.descobertas().some((d) => d.nome === 'Pintura' && d.tipo === 'esquecido')).toBe(true);
+    expect(s.descobertas().some((d) => d.nome === 'Música' && d.tipo === 'esquecido')).toBe(true);
     s.aprenderConhecimento(1, k, 'teste', true);
-    expect(s.descobertas().some((d) => d.nome === 'Pintura' && d.tipo === 'redescoberta')).toBe(true);
+    expect(s.descobertas().some((d) => d.nome === 'Música' && d.tipo === 'redescoberta')).toBe(true);
   });
 
   it('o conhecimento se espalha com o tempo', () => {

@@ -74,6 +74,11 @@ export class CameraControle {
     return { x: this.alvoS.x, z: this.alvoS.z, dist: this.distS };
   }
 
+  /** Inclinação da câmera (para testes visuais). */
+  inclinar(v: number): void {
+    this.incl = this.inclS = v;
+  }
+
   posicionar(x: number, z: number, dist = this.dist): void {
     this.alvo.set(x, 0, z);
     this.alvoS.copy(this.alvo);

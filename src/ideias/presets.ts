@@ -198,7 +198,7 @@ const DEFS: Def[] = [
   // Deus (o jogador).
   ['Existe um Deus que nos observa', 'Deus', 'c:Deus+0.9 c:CeuFala+0.3 a:Ritual+0.1', 'deus observa'],
   ['Deus fala comigo nos sonhos', 'Deus', 'c:Deus+0.8 c:CeuFala+0.4', 'deus sonhos'],
-  ['Adorar Deus acima de tudo', 'Deus', 'c:Deus+1 a:Ritual+0.3 t:Fe+0.05', 'adorar deus'],
+  ['Adorar a Deus acima de tudo', 'Deus', 'c:Deus+1 a:Ritual+0.3 t:Fe+0.05', 'adorar deus'],
   ['Deus não existe', 'Deus', 'c:Deus-0.9 c:CeuFala-0.3', 'ateu deus nao existe'],
   [
     'Deus castiga quem rouba',
@@ -512,7 +512,7 @@ const DEFS: Def[] = [
     'equilibrio natureza',
   ],
   [
-    'Comer junto todas as noites',
+    'Comer juntos todas as noites',
     'Comida',
     'a:DividirComida+0.2 a:Conversar+0.15 c:TriboPrimeiro+0.2',
     'refeicao juntos',

@@ -418,6 +418,23 @@ if (new URLSearchParams(location.search).has('debug')) {
         return false;
       },
       tempo: () => tempoMundo,
+      irPara: (x: number, z: number, dist = 60, incl?: number) => {
+        camera.posicionar(x, z, dist);
+        if (incl !== undefined) camera.inclinar(incl);
+      },
+      /** Pontos de água doce (amostra), para testes visuais. */
+      pontosAgua() {
+        const t = terreno;
+        if (!t) return [];
+        const r: [number, number][] = [];
+        for (let k = 0; k < t.aguaDoce.length; k += 97) {
+          if (Number.isNaN(t.aguaDoce[k])) continue;
+          const i = k % t.n;
+          const j = Math.floor(k / t.n);
+          r.push([(i / (t.n - 1)) * t.tamanho - t.tamanho / 2, (j / (t.n - 1)) * t.tamanho - t.tamanho / 2]);
+        }
+        return r;
+      },
       /** Planta uma ideia buscada por texto (para testes automatizados). */
       plantarTexto(texto: string, alvo: AlvoIdeia) {
         const r = new BuscaIdeias().buscar(texto)[0];

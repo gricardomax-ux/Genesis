@@ -2,6 +2,7 @@ import { INTENSIDADES, INTENSIDADE_PADRAO, MODIFICADORES } from './partes';
 import { VERBOS, type TipoRelacao, type Verbo } from './verbos';
 import { ALVOS, alvoGrupo, alvoPessoa, type Alvo } from './alvos';
 import { PRESETS } from './presets';
+import { classeDoVerbo, comoCrenca, crencaDePronta, ehAfirmacao, falaInfinitivo, falaVerbo } from './fala';
 import { efeitoVazio, lerEfeito, type EfeitoDados } from './nomes';
 
 /**
@@ -31,6 +32,8 @@ export interface IdeiaResolvida {
   texto: string;
   /** Texto da crença criada (sem intensidade): plantar de novo reforça a mesma crença. */
   chave: string;
+  /** A ideia curta no infinitivo, para o pensamento de quem ouve ("Ter medo do fogo"). */
+  pensamento: string;
   forca: number;
   efeito: EfeitoDados;
   contagio: number;
@@ -103,17 +106,31 @@ export function alvoDe(e: { alvo: number; alvoUid?: number; alvoGrupo?: number; 
   return ALVOS[e.alvo];
 }
 
-/** Frase da ideia, como aparece na tela: "Temer o fogo muito, só à noite". */
+const PREPOSICOES = new Set(['de', 'em', 'com', 'para', 'a', 'por', 'sobre', 'contra', 'perto', 'diante']);
+
+/** Texto do alvo como entra na frase ("Deus" depois de verbo sem preposição vira "a Deus"). */
+function alvoNaFrase(v: Verbo, a: Alvo): string {
+  const ultima = v.texto.split(' ').pop() ?? '';
+  if (a.categoria === 'deus' && !PREPOSICOES.has(ultima) && !/^(o|a|os|as) /.test(a.texto))
+    return `a ${a.texto}`;
+  return a.texto;
+}
+
+/** Verbo + alvo no infinitivo, já contraído: "ter medo do fogo", "amar a Deus". */
+export function baseIdeia(v: Verbo, a: Alvo): string {
+  return juntar(v.texto, alvoNaFrase(v, a));
+}
+
+/** Frase da ideia, como Deus fala: "Tenham muito medo do fogo, só à noite". */
 export function textoIdeia(e: IdeiaEscolhida): string {
-  const int = INTENSIDADES[e.int] ?? INTENSIDADES[INTENSIDADE_PADRAO];
-  if (e.tipo === 'preset') {
-    const p = PRESETS[e.id];
-    return e.int === INTENSIDADE_PADRAO ? p.texto : `${p.texto} (${int.texto})`;
-  }
+  if (e.tipo === 'preset') return falaInfinitivo(PRESETS[e.id].texto);
   if (e.tipo === 'livre') return maiuscula(e.texto);
-  const base = juntar(VERBOS[e.verbo].texto, alvoDe(e).texto);
+  const v = VERBOS[e.verbo];
+  // "todo dia" no detalhe já diz a frequência: não repete a intensidade de costume.
+  const repete = MODIFICADORES[e.mod]?.texto === 'todo dia' && classeDoVerbo(v.texto) !== 'sentimento';
+  const fala = falaVerbo(v.texto, alvoNaFrase(v, alvoDe(e)), repete ? -1 : e.int, juntar);
   const mod = e.mod >= 0 ? `, ${MODIFICADORES[e.mod].texto}` : '';
-  return `${maiuscula(base)} ${int.texto}${mod}`;
+  return fala + mod;
 }
 
 /** Transforma a escolha em dados de efeito. */
@@ -123,7 +140,8 @@ export function resolver(e: IdeiaEscolhida): IdeiaResolvida {
     const p = PRESETS[e.id];
     return {
       texto: textoIdeia(e),
-      chave: p.texto,
+      chave: crencaDePronta(p.texto),
+      pensamento: ehAfirmacao(p.texto) ? p.texto : p.texto.split(':')[0],
       forca: int.forca,
       efeito: lerEfeito(p.efeito),
       contagio: 1,
@@ -137,6 +155,7 @@ export function resolver(e: IdeiaEscolhida): IdeiaResolvida {
     return {
       texto: textoIdeia(e),
       chave: textoIdeia(e),
+      pensamento: textoIdeia(e),
       forca: int.forca,
       efeito: efeitoVazio(),
       contagio: 1,
@@ -164,10 +183,12 @@ export function resolver(e: IdeiaEscolhida): IdeiaResolvida {
     contagio = m.contagio ?? 1;
     forca = Math.min(1, forca * (m.mult ?? 1));
   }
-  const chave = e.tipo === 'livre' ? maiuscula(e.texto) : maiuscula(juntar(v.texto, a.texto));
+  const base = baseIdeia(v, a);
+  const chave = e.tipo === 'livre' ? maiuscula(e.texto) : comoCrenca(base);
   return {
     texto: textoIdeia(e),
     chave,
+    pensamento: e.tipo === 'livre' ? maiuscula(e.texto) : maiuscula(base),
     forca,
     efeito,
     contagio,

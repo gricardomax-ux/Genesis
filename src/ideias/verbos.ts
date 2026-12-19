@@ -61,7 +61,7 @@ const DEFS: Def[] = [
   ['negar a existência de', -1, 'deus conceito elemento', { sin: 'negar existe' }],
   ['ignorar', 0, TUDO, { sin: 'nao ligar' }],
   ['esquecer', 0, TUDO, { sin: 'esquece' }],
-  ['pensar sempre em', 1, TUDO, { sin: 'pensar' }],
+  ['pensar em', 1, TUDO, { sin: 'pensar' }],
   ['sonhar com', 1, TUDO, { sin: 'sonho' }],
   ['rir de', -1, TUDO, { rel: 'desprezo', efeito: 'a:Conversar+0.05', sin: 'zombar' }],
   ['zombar de', -1, TUDO, { rel: 'desprezo', sin: 'rir caçoar' }],
@@ -108,7 +108,7 @@ const DEFS: Def[] = [
   ['pintar', 1, TUDO, { efeito: 'a:PintarCaverna+0.3 k:Pintura', sin: 'pintura desenhar' }],
   ['desenhar', 1, TUDO, { efeito: 'a:PintarCaverna+0.25 k:Pintura', sin: 'desenho' }],
   ['contar histórias sobre', 1, TUDO, { efeito: 'a:Conversar+0.15', sin: 'historia contar' }],
-  ['falar sempre de', 1, TUDO, { efeito: 'a:Conversar+0.1', sin: 'falar' }],
+  ['falar de', 1, TUDO, { efeito: 'a:Conversar+0.1', sin: 'falar' }],
   ['dar um nome a', 1, TUDO, { sin: 'nomear nome' }],
 
   // Conhecer e aprender.
@@ -248,7 +248,7 @@ const DEFS: Def[] = [
   ['roubar', 1, COISAS, { efeito: 'a:RoubarComida+0.25', sin: 'furtar pegar' }],
   ['colecionar', 1, 'objeto planta animal comida corpo', { sin: 'juntar colecao' }],
   ['juntar', 1, 'objeto planta comida', { efeito: 'a:Coletar+0.15', sin: 'coletar' }],
-  ['carregar sempre', 1, 'objeto planta comida', { sin: 'levar' }],
+  ['carregar', 1, 'objeto planta comida', { sin: 'levar' }],
   ['usar', 1, 'objeto planta elemento', { ensina: true, sin: 'usar' }],
   ['enfeitar-se com', 1, 'objeto planta animal', { efeito: 't:Narcisismo+0.02', sin: 'enfeite adorno' }],
   ['esconder', 0, 'objeto comida planta', { efeito: 'a:GuardarComida+0.1 t:Egoismo+0.02', sin: 'ocultar' }],

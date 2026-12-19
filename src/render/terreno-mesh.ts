@@ -78,34 +78,82 @@ export function criarMeshTerreno(t: DadosTerreno): THREE.Group {
   return grupo;
 }
 
-/** Quadrados de água no nível do rio/lago, só onde existe água doce. */
+/**
+ * Superfície da água doce: uma malha contínua na mesma grade do terreno. Cada vértice fica no
+ * nível da água (que desce suave ao longo do rio, sem degraus). Fora da água, o vértice afunda para
+ * baixo do chão, então a borda some dentro da margem e nunca fica "flutuando" sobre um barranco.
+ * A cor escurece com a profundidade e clareia na beira.
+ */
 function criarMeshAguaDoce(t: DadosTerreno): THREE.Mesh | null {
-  const { n, tamanho, aguaDoce } = t;
-  const pos: number[] = [];
-  const passo = tamanho / (n - 1);
-  for (let j = 0; j < n - 1; j++) {
-    for (let i = 0; i < n - 1; i++) {
-      const ks = [j * n + i, j * n + i + 1, (j + 1) * n + i, (j + 1) * n + i + 1];
-      let nivel = -Infinity;
-      for (const k of ks) if (!Number.isNaN(aguaDoce[k])) nivel = Math.max(nivel, aguaDoce[k]);
-      if (nivel === -Infinity || nivel < 0.05) continue;
-      const x0 = i * passo - tamanho / 2;
-      const z0 = j * passo - tamanho / 2;
-      const y = nivel + 0.1;
-      // Expande um pouco cada quadrado para não deixar frestas na margem.
-      const m = passo * 0.6;
-      pos.push(x0 - m, y, z0 - m, x0 - m, y, z0 + passo + m, x0 + passo + m, y, z0 - m);
-      pos.push(x0 + passo + m, y, z0 - m, x0 - m, y, z0 + passo + m, x0 + passo + m, y, z0 + passo + m);
+  const { n, tamanho, aguaDoce, alturas } = t;
+  const nivel = new Float32Array(n * n).fill(NaN);
+  const molhado = (k: number) => !Number.isNaN(aguaDoce[k]) && aguaDoce[k] >= 0.05;
+  for (let j = 0; j < n; j++) {
+    for (let i = 0; i < n; i++) {
+      const k = j * n + i;
+      if (molhado(k)) {
+        nivel[k] = aguaDoce[k];
+        continue;
+      }
+      // Vértice seco: usa o nível dos vizinhos molhados, mas nunca acima do próprio chão.
+      let soma = 0;
+      let cont = 0;
+      for (let dj = -1; dj <= 1; dj++)
+        for (let di = -1; di <= 1; di++) {
+          const ii = i + di;
+          const jj = j + dj;
+          if (ii < 0 || jj < 0 || ii >= n || jj >= n) continue;
+          const kk = jj * n + ii;
+          if (molhado(kk)) {
+            soma += aguaDoce[kk];
+            cont++;
+          }
+        }
+      if (cont) nivel[k] = Math.min(soma / cont, alturas[k] - 0.15);
     }
   }
-  if (pos.length === 0) return null;
+  const pos = new Float32Array(n * n * 3);
+  const cor = new Float32Array(n * n * 3);
+  const raso = new THREE.Color('#7cc7d6');
+  const fundo = new THREE.Color('#1f5f86');
+  const c = new THREE.Color();
+  for (let j = 0; j < n; j++) {
+    for (let i = 0; i < n; i++) {
+      const k = j * n + i;
+      const y = Number.isNaN(nivel[k]) ? alturas[k] - 1 : nivel[k] + 0.08;
+      pos[k * 3] = (i / (n - 1)) * tamanho - tamanho / 2;
+      pos[k * 3 + 1] = y;
+      pos[k * 3 + 2] = (j / (n - 1)) * tamanho - tamanho / 2;
+      const prof = Math.max(0, y - alturas[k]);
+      c.copy(raso).lerp(fundo, Math.min(1, prof / 3));
+      cor[k * 3] = c.r;
+      cor[k * 3 + 1] = c.g;
+      cor[k * 3 + 2] = c.b;
+    }
+  }
+  const indices: number[] = [];
+  for (let j = 0; j < n - 1; j++) {
+    for (let i = 0; i < n - 1; i++) {
+      const a = j * n + i;
+      const b = a + 1;
+      const d = a + n;
+      const e = d + 1;
+      if (!(molhado(a) || molhado(b) || molhado(d) || molhado(e))) continue;
+      if ([a, b, d, e].some((k) => Number.isNaN(nivel[k]))) continue;
+      if ((i + j) % 2 === 0) indices.push(a, d, b, b, d, e);
+      else indices.push(a, d, e, a, e, b);
+    }
+  }
+  if (indices.length === 0) return null;
   const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(cor, 3));
+  geo.setIndex(indices);
   geo.computeVertexNormals();
   const mat = new THREE.MeshLambertMaterial({
-    color: '#4f9fc4',
+    vertexColors: true,
     transparent: true,
-    opacity: 0.82,
+    opacity: 0.85,
     depthWrite: false,
   });
   const mesh = new THREE.Mesh(geo, mat);

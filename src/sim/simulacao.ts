@@ -1,3 +1,4 @@
+import { alturaEm } from '../shared/terreno-util';
 import { Rng } from '../shared/rng';
 import { dataDoTempo, SEGUNDOS_POR_ANO, SEGUNDOS_POR_DIA } from '../shared/calendario';
 import type { ConfigMundo, DadosCenario, DadosTerreno } from '../shared/tipos';
@@ -931,6 +932,24 @@ export class Simulacao {
         return this.construcoes.criar(TipoConstrucao.Curral, x, z, g, 0, ang);
     }
     return -1;
+  }
+
+  /** O chão é plano o bastante em volta do ponto para construir? */
+  planoEm(x: number, z: number, raio: number): boolean {
+    let min = Infinity;
+    let max = -Infinity;
+    for (const [dx, dz] of [
+      [0, 0],
+      [raio, 0],
+      [-raio, 0],
+      [0, raio],
+      [0, -raio],
+    ]) {
+      const h = alturaEm(this.terreno, x + dx, z + dz);
+      if (h < min) min = h;
+      if (h > max) max = h;
+    }
+    return max - min < raio * 0.45;
   }
 
   /** Não há nenhuma construção (fora corpos) a menos de `raio` do ponto? */

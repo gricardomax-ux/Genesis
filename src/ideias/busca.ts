@@ -2,6 +2,7 @@ import { INTENSIDADES, INTENSIDADE_PADRAO, MODIFICADORES } from './partes';
 import { VERBOS } from './verbos';
 import { ALVOS, alvoGrupo, alvoPessoa, type Alvo } from './alvos';
 import { PRESETS } from './presets';
+import { falaInfinitivo, imperativo } from './fala';
 import { compativel, normalizar, textoIdeia, type IdeiaEscolhida } from './gramatica';
 
 /**
@@ -94,11 +95,13 @@ export class BuscaIdeias {
   private vocabFixo = new Map<string, Postagem[]>();
 
   constructor() {
-    VERBOS.forEach((v, id) => this.add('v', id, v.texto, v.sin));
+    VERBOS.forEach((v, id) => this.add('v', id, v.texto, `${v.sin ?? ''} ${imperativo(v.texto)}`));
     ALVOS.forEach((a, id) => this.add('a', id, a.texto, a.sin, a));
     INTENSIDADES.forEach((x, id) => this.add('i', id, x.texto, x.sin));
     MODIFICADORES.forEach((x, id) => this.add('m', id, x.texto, x.sin));
-    PRESETS.forEach((p, id) => this.add('p', id, p.texto, `${p.sin ?? ''} ${p.categoria}`));
+    PRESETS.forEach((p, id) =>
+      this.add('p', id, p.texto, `${p.sin ?? ''} ${p.categoria} ${falaInfinitivo(p.texto)}`),
+    );
     this.nFixas = this.partes.length;
     this.vocabFixo = new Map([...this.vocab].map(([k, v]) => [k, [...v]]));
   }

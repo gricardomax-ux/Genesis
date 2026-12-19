@@ -45,21 +45,21 @@ export interface Modificador {
 const m = (texto: string, extra: Omit<Modificador, 'id' | 'texto'> = {}) => ({ texto, ...extra });
 
 export const MODIFICADORES: Modificador[] = [
-  m('e ensinar isso aos outros', {
+  m('e ensinem isso aos outros', {
     contagio: 2,
     efeito: 'a:Ensinar+0.15 a:Conversar+0.1',
-    sin: 'espalhar contar',
+    sin: 'espalhar contar ensinar',
   }),
   m('em segredo', { contagio: 0.4, efeito: 't:Desonestidade+0.03', sin: 'escondido' }),
   m('só à noite', { efeito: 'a:Ritual+0.05', sin: 'noite escuro' }),
   m('todo dia', { mult: 1.1, sin: 'sempre diariamente' }),
-  m('quando estiver com fome', { mult: 0.9, sin: 'fome faminto' }),
+  m('quando estiverem com fome', { mult: 0.9, sin: 'fome faminto estiver' }),
   m('para agradar os espíritos', { efeito: 'c:Espiritos+0.2 a:Ritual+0.08', sin: 'espirito' }),
   m('custe o que custar', { mult: 1.2, efeito: 't:Coragem+0.04', sin: 'qualquer preco' }),
-  m('e punir quem discordar', {
+  m('e castiguem quem discordar', {
     contagio: 1.3,
     efeito: 'c:ViolenciaResolve+0.2 a:Ameacar+0.1',
-    sin: 'castigar',
+    sin: 'castigar punir',
   }),
   m('a partir de hoje', { mult: 1.1, sin: 'agora hoje' }),
   m('como os antigos faziam', {
@@ -68,7 +68,7 @@ export const MODIFICADORES: Modificador[] = [
   }),
   m('junto com a família', { efeito: 'a:CuidarFilho+0.05', sin: 'familia parentes' }),
   m('junto com o grupo', { contagio: 1.3, efeito: 'c:TriboPrimeiro+0.1', sin: 'tribo bando todos' }),
-  m('sozinho', { contagio: 0.6, sin: 'solitario' }),
+  m('cada um sozinho', { contagio: 0.6, sin: 'solitario sozinho' }),
   m('para ser respeitado', { efeito: 't:Ambicao+0.04', sin: 'respeito status' }),
   m('para proteger as crianças', { efeito: 'a:Proteger+0.1 t:Protecao+0.03', sin: 'filhos criancas' }),
   m('em nome de Deus', { contagio: 1.2, efeito: 'c:Deus+0.2 c:CeuFala+0.1', sin: 'deus divino' }),
@@ -82,15 +82,19 @@ export const MODIFICADORES: Modificador[] = [
   m('com medo', { mult: 0.9, efeito: 't:Neuroticismo+0.03', sin: 'medo' }),
   m('com alegria', { efeito: 't:Extroversao+0.02', sin: 'feliz alegre' }),
   m('sem contar a ninguém', { contagio: 0.3, sin: 'segredo calado' }),
-  m('e convencer os amigos', { contagio: 1.7, efeito: 'a:Conversar+0.1', sin: 'amigos convencer' }),
-  m('e desconfiar de quem não fizer', { contagio: 1.2, efeito: 't:Desconfianca+0.04', sin: 'desconfiar' }),
+  m('e convençam os amigos', { contagio: 1.7, efeito: 'a:Conversar+0.1', sin: 'amigos convencer' }),
+  m('e desconfiem de quem não fizer o mesmo', {
+    contagio: 1.2,
+    efeito: 't:Desconfianca+0.04',
+    sin: 'desconfiar',
+  }),
   m('mesmo com dor', { mult: 1.1, efeito: 't:Coragem+0.03', sin: 'dor sofrer' }),
   m('para não morrer', { mult: 1.15, sin: 'sobreviver morte' }),
   m('para ter sorte na caça', { efeito: 'a:Cacar+0.08', sin: 'caca sorte' }),
   m('para chover', { efeito: 'a:Ritual+0.06 c:CeuFala+0.1', sin: 'chuva' }),
   m('pelos mortos', { efeito: 'c:EnterrarMortos+0.15 a:Enterrar+0.05', sin: 'mortos ancestrais' }),
   m('pelos filhos', { efeito: 'a:CuidarFilho+0.08', sin: 'filhos' }),
-  m('e se orgulhar disso', { efeito: 't:Narcisismo+0.03', sin: 'orgulho' }),
+  m('e se orgulhem disso', { efeito: 't:Narcisismo+0.03', sin: 'orgulho orgulhar' }),
   m('sem pensar duas vezes', { mult: 1.1, efeito: 't:Impulsividade+0.04', sin: 'impulso' }),
   m('com calma', { mult: 0.95, efeito: 't:Paciencia+0.04', sin: 'paciencia devagar' }),
   m('na frente de todos', { contagio: 1.5, sin: 'publico todos' }),

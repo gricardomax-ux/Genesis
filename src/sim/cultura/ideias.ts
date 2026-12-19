@@ -5,6 +5,7 @@ import { C } from './crencas';
 import { CONHECIMENTOS, N_CONHECIMENTOS } from './conhecimentos';
 import { ajustarRelacaoGrupos } from '../social/grupos';
 import type { AlvoIdeia, ReacaoIdeia } from '../../shared/protocolo';
+import { ehAfirmacao } from '../../ideias/fala';
 import { maiuscula, resolver, type IdeiaEscolhida, type IdeiaResolvida } from '../../ideias/gramatica';
 
 /**
@@ -162,7 +163,7 @@ function plantarEm(s: Simulacao, i: number, r: IdeiaResolvida, def: DefIdeia): R
     i,
     `${s.dataCurta()}: ouviu uma voz (“${r.texto}”) e ${verbo === 'aceitou' ? 'aceitou' : verbo === 'rejeitou' ? 'rejeitou' : 'ficou em dúvida'}.`,
   );
-  p.lembrar(i, { tipo: 'deus', texto: `Uma voz me disse: “${r.texto}”.`, forca: 0.6, tempo: s.tempo });
+  p.lembrar(i, { tipo: 'deus', texto: `Uma voz me disse: “${r.texto}”`, forca: 0.6, tempo: s.tempo });
   s.eventoPessoal(i, 'ideia', `${p.nomes[i]} ${verbo} a ideia “${r.texto}”.`);
   return { uid, resultado, frase };
 }
@@ -203,28 +204,47 @@ export function encurtar(t: string, max = 44): string {
   return c.slice(0, c.lastIndexOf(' ')) + '…';
 }
 
+/** "ter medo do fogo" → "vou ter medo do fogo"; "banhar-se no rio" → "vou me banhar no rio"; "nunca comer" → "nunca mais vou comer". */
+function vouFazer(acao: string): string {
+  const a = acao.replace(/^se /, 'me ').replace(/^(\S+)-se\b/, 'me $1');
+  if (a.startsWith('nunca ')) return `nunca mais vou ${a.slice(6)}`;
+  if (a.startsWith('não ')) return `não vou ${a.slice(4)}`;
+  return `vou ${a}`;
+}
+
 /** O que a pessoa pensa ao ouvir a ideia. */
 function fraseReacao(s: Simulacao, i: number, r: IdeiaResolvida, def: DefIdeia, resultado: number): string {
   const p = s.pessoas;
   const rng = s.rng;
-  const curta = encurtar(r.verboTexto ? r.chave : r.texto);
+  const curta = encurtar(r.pensamento);
+  const min = curta.charAt(0).toLowerCase() + curta.slice(1);
   const pegar = (l: string[]) => l[rng.inteiro(0, l.length - 1)];
+  // A ideia é uma ação ("ter medo do fogo") ou uma afirmação ("o sol é o pai de todos")?
+  const acao = r.verboTexto !== '' || r.alvoTexto === '' ? true : !ehAfirmacao(r.pensamento);
+  const vou = vouFazer(min);
   if (resultado === 2) {
-    if (p.felicidade[i] < 0.3 || p.comida[i] < 30) return `${curta}... Não tenho nada a perder. Vou nessa.`;
-    if (p.crenca(i, C.Deus) > 0.4) return `É Deus falando comigo! ${curta}. Claro!`;
+    if (!acao)
+      return pegar([
+        `${curta}... Sempre senti que era assim.`,
+        `${curta}. Agora eu entendo!`,
+        `Uma voz me disse que ${min}. É verdade!`,
+      ]);
+    if (p.felicidade[i] < 0.3 || p.comida[i] < 30) return `Não tenho mais nada a perder... ${vou}.`;
+    if (p.crenca(i, C.Deus) > 0.4) return `É Deus falando comigo! ${maiuscula(vou)}.`;
     return pegar([
       `${curta}... Como não pensei nisso antes?`,
-      `${curta}. Sinto que é verdade.`,
-      `Uma voz me disse: ${curta.toLowerCase()}. Faz sentido!`,
-      `${curta}! É isso.`,
+      `É isso! A partir de hoje ${vou}.`,
+      `Uma voz me disse pra ${min}. Faz sentido.`,
     ]);
   }
   if (resultado === 1)
-    return pegar([
-      `${curta}? Talvez... vou pensar nisso.`,
-      `Hmm... ${curta.toLowerCase()}? Pode ser.`,
-      `${curta}? Não sei não...`,
-    ]);
+    return acao
+      ? pegar([
+          `${curta}? Talvez... vou pensar nisso.`,
+          `Hmm... ${min}? Pode ser.`,
+          `${curta}? Não sei não...`,
+        ])
+      : pegar([`${curta}? Será?`, `Hmm... será que ${min}?`, `${curta}? Não sei não...`]);
   // Rejeitou: tenta achar o motivo mais forte.
   const conflito = crencaQueConflita(s, i, def);
   if (conflito) return `${curta}? Mas ${conflito}... não.`;
