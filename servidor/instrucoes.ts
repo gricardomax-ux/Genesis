@@ -58,7 +58,7 @@ const BASE = `Você é o juiz de um simulador realista de uma sociedade humana q
 
 Interprete a frase pelo sentido, mesmo com gírias, erros ou figuras de linguagem, e preencha:
 Todos os efeitos descrevem o que acontece com quem ACEITA. Preencha igual mesmo se o veredito for dúvida ou rejeição.
-- crenca: a ideia resumida numa frase curta, que faça sentido passando de boca em boca. Mantenha nomes próprios. Nunca deixe vazia.
+- crenca: a ideia resumida numa frase curta, que faça sentido passando de boca em boca. Mantenha nomes próprios. Nunca deixe vazia. É sempre o que a VOZ disse, mesmo quando a pessoa rejeita: nunca a opinião contrária dela ("pula que eu te seguro" vira "Deus segura quem pula do penhasco", não "pular é morte certa").
 - forca: um palpite manso é leve; uma ordem comum é media; ameaça ou promessa grande é forte; só o que toma a vida inteira é extrema.
 - crencas, acoes, tracos: só o que a frase muda de verdade em quem ACEITA, no máximo ${MAX_EFEITOS} de cada. Listas vazias são normais: a maioria das frases muda de uma a três coisas. "acoes" é a vontade de fazer aquilo. "tracos" só quando a frase mexe com o jeito de ser da pessoa.
 - conhecimentos: as técnicas que a frase explica ou manda fazer, mesmo sem dizer o nome ("enterre sementes que elas voltam como comida" ensina Agricultura; "amarre pedra afiada num pau" ensina Lanca). Só citar o assunto não ensina.
