@@ -12,6 +12,7 @@ const CORES: Record<string, string> = {
   casal: '#e6a0c4',
   descoberta: '#b9a6e6',
   ideia: '#ffd77a',
+  deus: '#fff2b8',
   outro: '#c8c8c8',
 };
 

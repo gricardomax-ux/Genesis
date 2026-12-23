@@ -1,5 +1,6 @@
 import type { ConfigMundo, DadosCenario, DadosTerreno } from './tipos';
 import type { IdeiaEscolhida } from '../ideias/gramatica';
+import type { EfeitoVisto, LeituraDoPovo, Poder, TipoClima } from './poderes';
 
 /** Em quem plantar uma ideia. */
 export type AlvoIdeia =
@@ -140,6 +141,7 @@ export type MsgParaSim =
   | { tipo: 'diario'; tipos: string[]; busca: string; soMarcados: boolean; limite: number }
   | { tipo: 'camada'; modo: ModoCamada; crenca?: number }
   | { tipo: 'plantarIdeia'; ideia: IdeiaEscolhida; alvo: AlvoIdeia }
+  | { tipo: 'poder'; poder: Poder; x: number; z: number }
   /** Pede os nomes de pessoas vivas e bandos (para a busca de ideias) e o resumo das ideias. */
   | { tipo: 'listaNomes' }
   /** Só para testes automatizados (?debug): ensina um conhecimento a todos. */
@@ -160,7 +162,7 @@ export type MsgDaSim =
       mortes: number;
       /** Nível de frutas (0 a 255) por fonte, enviado de vez em quando. */
       frutos?: Uint8Array;
-      /** [x, z, rumo, tipo] por animal vivo. */
+      /** [x, z, rumo, tipo, espaço] por animal vivo. */
       animais: Float32Array;
       /** Construções [tipo, x, z, valor, rot, grupo], enviadas de vez em quando. */
       construcoes?: Float32Array;
@@ -168,6 +170,11 @@ export type MsgDaSim =
       eventos?: EventoVisto[];
       /** Alguém teve uma ideia: balão sobre a cabeça. */
       baloes?: { uid: number; texto: string }[];
+      clima: TipoClima;
+      /** Raios, curas... que aconteceram agora. */
+      efeitos?: EfeitoVisto[];
+      /** O que o povo concluiu de algo que Deus fez. */
+      leituras?: LeituraDoPovo[];
       /** Quantos grupos ativos existem. */
       grupos: number;
     }

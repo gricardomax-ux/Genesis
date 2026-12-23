@@ -80,8 +80,8 @@ export class Recursos {
   }
 
   /** Renova as frutas. `dias` = fração de dia de jogo passada. */
-  crescer(dias: number, estacao: string): void {
-    const m = CRESCIMENTO_ESTACAO[estacao] ?? 1;
+  crescer(dias: number, estacao: string, clima = 1): void {
+    const m = (CRESCIMENTO_ESTACAO[estacao] ?? 1) * clima;
     for (let i = 0; i < this.frutos.length; i++) {
       const f = this.frutos[i] + this.taxa[i] * m * dias;
       this.frutos[i] = f > this.maximo[i] ? this.maximo[i] : f;

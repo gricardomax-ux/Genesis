@@ -138,6 +138,9 @@ export class Pessoas {
   readonly gravidez = new Float32Array(this.cap); // dias restantes (0 = não está grávida)
   readonly paiBebe = new Uint32Array(this.cap);
   readonly abandonado = new Uint8Array(this.cap);
+  /** Dias de praga que faltam (0 = não está com ela) e até quando não pega de novo. */
+  readonly doente = new Float32Array(this.cap);
+  readonly imuneAte = new Float32Array(this.cap);
 
   // Posição e movimento.
   readonly x = new Float32Array(this.cap);
@@ -249,6 +252,7 @@ export class Pessoas {
     this.mae[i] = this.pai[i] = this.parceiro[i] = this.paiBebe[i] = 0;
     this.gravidez[i] = 0;
     this.abandonado[i] = 0;
+    this.doente[i] = this.imuneAte[i] = 0;
     this.x[i] = this.alvoX[i] = dados.x;
     this.z[i] = this.alvoZ[i] = dados.z;
     this.rumo[i] = 0;

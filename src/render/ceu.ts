@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Rng } from '../shared/rng';
 import type { Cena } from './cena';
+import type { TipoClima } from '../shared/poderes';
 import { AMBIENTE } from './texturas';
 
 /** Cor do céu ao longo do dia (fração do dia → cor). */
@@ -49,6 +50,10 @@ export class Ceu {
   private corEstacao = new THREE.Color();
   /** 0 = dia claro, 1 = noite fechada (usado também pelas fogueiras no futuro). */
   noite = 0;
+  /** Quanto o céu está fechado e quanto a terra está seca (0 a 1, mudam aos poucos). */
+  nublado = 0;
+  private seco = 0;
+  private clarao = 0;
 
   constructor(
     private readonly cena: Cena,
@@ -87,11 +92,17 @@ export class Ceu {
     this.materiaisEstacao.push(...materiais);
   }
 
+  /** O tempo que faz e o clarão de um raio neste instante. */
+  definirClima(clima: TipoClima, clarao: number, dt: number): void {
+    const nuvens = clima === 'tempestade' ? 1 : clima === 'chuva' ? 0.65 : 0;
+    this.nublado += (nuvens - this.nublado) * Math.min(1, dt * 0.7);
+    this.seco += ((clima === 'seca' ? 1 : 0) - this.seco) * Math.min(1, dt * 0.25);
+    this.clarao = clarao;
+  }
+
   atualizar(fracaoDia: number, fracaoAno: number): void {
     const { cena, sol, ambiente, camera } = this.cena;
     amostrar(CEU, fracaoDia, this.corCeu);
-    (cena.background as THREE.Color).copy(this.corCeu);
-    (cena.fog as THREE.Fog).color.copy(this.corCeu);
 
     // Elevação do sol: nasce às 6h, meio-dia no alto, põe às 18h.
     const ang = (fracaoDia - 0.25) * Math.PI * 2;
@@ -109,18 +120,30 @@ export class Ceu {
       sol.color.set('#9fb4ff');
       sol.intensity = 0.55 * Math.min(1, -elev * 3);
     }
+    const n = this.nublado;
+    this.corCeu.lerp(new THREE.Color('#5f6a74').multiplyScalar(0.12 + dia * 0.88), n * 0.85);
+    this.corCeu.lerp(new THREE.Color('#e6cfa0').multiplyScalar(dia), this.seco * 0.35 * dia);
+    this.corCeu.lerp(new THREE.Color('#dfe6ff'), this.clarao * 0.5);
+    (cena.background as THREE.Color).copy(this.corCeu);
+    const nevoa = cena.fog as THREE.Fog;
+    nevoa.color.copy(this.corCeu);
+    nevoa.near = 700 - n * 450;
+    nevoa.far = 2600 - n * 1000;
+    sol.intensity *= 1 - n * 0.75;
     AMBIENTE.uSol.value.copy(sol.position).normalize();
     AMBIENTE.uLuzSol.value.copy(sol.color).multiplyScalar(sol.intensity * 0.6);
     ambiente.intensity = 0.8 + 0.5 * dia;
+    ambiente.intensity = ambiente.intensity * (1 - n * 0.2) + this.clarao * 2.6;
     ambiente.color.set('#6273b8').lerp(new THREE.Color('#dcefff'), dia);
     ambiente.groundColor.set('#1d1a2a').lerp(new THREE.Color('#6b5a3e'), dia);
 
     const mat = this.estrelas.material as THREE.PointsMaterial;
-    mat.opacity = this.noite * 0.9;
+    mat.opacity = this.noite * 0.9 * (1 - n);
     this.estrelas.visible = mat.opacity > 0.02;
     this.estrelas.position.copy(camera.position);
 
     amostrar(ESTACOES, fracaoAno, this.corEstacao);
+    this.corEstacao.lerp(new THREE.Color('#dcb478'), this.seco * 0.75);
     for (const m of this.materiaisEstacao) (m as THREE.MeshLambertMaterial).color.copy(this.corEstacao);
   }
 }

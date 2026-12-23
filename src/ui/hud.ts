@@ -1,9 +1,17 @@
 import { dataDoTempo, formatarData } from '../shared/calendario';
 import { aoMudarPreferencias, montarConfiguracoes } from './config';
+import type { TipoClima } from '../shared/poderes';
 import { ICONES } from './icones';
 
 /** Velocidades de tempo disponíveis (0 = pausado). */
 export const VELOCIDADES = [0, 1, 2, 5, 20, 100];
+
+const NOME_CLIMA: Record<TipoClima, string> = {
+  limpo: '',
+  chuva: ' · Chuva',
+  tempestade: ' · Tempestade',
+  seca: ' · Seca',
+};
 
 export interface AcoesHud {
   mudarVelocidade: (v: number) => void;
@@ -15,6 +23,7 @@ export interface AcoesHud {
   abrirDiario: () => void;
   abrirCamadas: () => void;
   abrirIdeias: () => void;
+  abrirPoderes: () => void;
 }
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, classe = '', html = '') => {
@@ -81,6 +90,7 @@ export class Hud {
     const base = el('div', 'barra-base');
     const itens: [keyof typeof ICONES, string, string | (() => void)][] = [
       ['lupa', 'Ideias', () => this.acoes.abrirIdeias()],
+      ['poder', 'Poderes', () => this.acoes.abrirPoderes()],
       ['estrela', 'Marcados', () => this.acoes.abrirMarcados()],
       ['grafico', 'Sociedade', () => this.acoes.abrirEstatisticas()],
       ['diario', 'Diário', () => this.acoes.abrirDiario()],
@@ -157,8 +167,8 @@ export class Hud {
     barra.style.width = `${fracao * 100}%`;
   }
 
-  atualizarTempo(segundos: number): void {
-    this.data.textContent = formatarData(dataDoTempo(segundos));
+  atualizarTempo(segundos: number, clima: TipoClima): void {
+    this.data.textContent = formatarData(dataDoTempo(segundos)) + NOME_CLIMA[clima];
   }
 
   atualizarFps(fps: number, pixelRatio: number): void {

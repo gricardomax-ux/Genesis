@@ -35,6 +35,9 @@ import { PainelEstatisticas } from './ui/estatisticas';
 import { MenuIdeias } from './ui/lupa';
 import { Reacoes } from './render/reacoes';
 import { Fumaca } from './render/fumaca';
+import { EfeitosPoderes } from './render/poderes';
+import { CartaoLeitura, PainelPoderes } from './ui/poderes';
+import type { Poder, TipoClima } from './shared/poderes';
 import { iniciarPwa } from './pwa';
 
 const canvas = document.getElementById('tela') as HTMLCanvasElement;
@@ -170,6 +173,9 @@ const reacoes = new Reacoes();
 cena.cena.add(reacoes.grupo);
 const fumaca = new Fumaca();
 cena.cena.add(fumaca.pontos);
+const efeitosPoderes = new EfeitosPoderes(altura);
+cena.cena.add(efeitosPoderes.grupo);
+let clima: TipoClima = 'limpo';
 let ultimoDetalhe: { uid: number; nome: string; bando: string } | null = null;
 
 const lupa = new MenuIdeias({
@@ -215,6 +221,18 @@ const painel = new PainelPessoa({
     vibrar(8);
   },
 });
+const AVISO_CLIMA: Record<string, string> = {
+  chuva: 'Vai chover.',
+  tempestade: 'Uma tempestade está chegando.',
+  seca: 'Começou uma seca. O povo vai perceber aos poucos.',
+  limpar: 'O céu está abrindo.',
+};
+const painelPoderes = new PainelPoderes((p) => {
+  vibrar([30, 40, 60]);
+  hud.mostrarAviso(AVISO_CLIMA[p.id] ?? p.nome);
+  enviar({ tipo: 'poder', poder: p.id, x: 0, z: 0 });
+});
+const cartaoLeitura = new CartaoLeitura((uid) => selecionarUid(uid, true));
 const feed = new FeedEventos((uid) => selecionarUid(uid, true));
 document
   .getElementById('ui')!
@@ -227,6 +245,9 @@ document
     painelDiario.el,
     painelCamadas.el,
     lupa.el,
+    painelPoderes.el,
+    painelPoderes.mira,
+    cartaoLeitura.el,
   );
 
 const camera = new CameraControle(cena.camera, canvas, {
@@ -242,6 +263,10 @@ const hud = new Hud({
   sair: () => sair(),
   abrirMarcados: () => painelMarcados.abrir(htmlMarcados(marcados.lista())),
   abrirIdeias: () => lupa.abrir(),
+  abrirPoderes: () => {
+    desselecionar();
+    painelPoderes.abrir();
+  },
   abrirEstatisticas: () => painelStats.abrir(),
   abrirDiario: () => painelDiario.abrir(),
   abrirCamadas: () => painelCamadas.abrir(),
@@ -253,9 +278,34 @@ setInterval(() => {
   painelDiario.pedirDados();
 }, 2000);
 
+/** Ponto do terreno embaixo de um toque na tela. */
+function pontoNoChao(x: number, y: number): THREE.Vector3 | null {
+  const dir = new THREE.Vector3((x / canvas.clientWidth) * 2 - 1, 1 - (y / canvas.clientHeight) * 2, 0.5)
+    .unproject(cena.camera)
+    .sub(cena.camera.position)
+    .normalize();
+  const p = cena.camera.position.clone();
+  // Anda pelo raio com passos proporcionais à altura sobre o chão.
+  for (let k = 0; k < 400; k++) {
+    const sobra = p.y - Math.max(0, altura(p.x, p.z));
+    if (sobra < 0.15) return Math.max(Math.abs(p.x), Math.abs(p.z)) < 800 ? p : null;
+    p.addScaledVector(dir, Math.max(0.1, sobra * 0.5));
+    if (p.distanceTo(cena.camera.position) > 4000) return null;
+  }
+  return p;
+}
+
 /** Toque rápido no mapa: seleciona a pessoa mais próxima ou fecha o painel. */
 function tocar(x: number, y: number): void {
-  hud.fecharPaineis();
+  if (hud.fecharPaineis() && painelPoderes.naMao) return;
+  if (painelPoderes.naMao) {
+    // Com um poder na mão, o toque é o lugar onde ele cai.
+    const c = pontoNoChao(x, y);
+    if (!c) return;
+    vibrar(painelPoderes.naMao.id === 'raio' ? [80, 40, 120] : [30, 40, 60]);
+    enviar({ tipo: 'poder', poder: painelPoderes.naMao.id, x: c.x, z: c.z });
+    return;
+  }
   const i = pessoas.escolher(x, y, cena.camera, canvas.clientWidth, canvas.clientHeight);
   if (i < 0) {
     desselecionar();
@@ -373,6 +423,9 @@ function irAoMenu(): void {
   hud.fecharPaineis();
   desselecionar();
   feed.limpar();
+  painelPoderes.guardar();
+  cartaoLeitura.fechar();
+  efeitosPoderes.limpar();
   raizUi.classList.add('sem-mundo');
   avisoDeitar.definirNoMundo(false);
   void menu.abrir();
@@ -392,7 +445,7 @@ document.addEventListener('visibilitychange', () => {
 // Botão voltar do celular: fecha o que estiver aberto; sem nada aberto, salva e volta ao menu.
 window.addEventListener('popstate', () => {
   if (!noMundo) return;
-  const fechou = hud.fecharPaineis() || uidSelecionado !== 0;
+  const fechou = painelPoderes.guardar() || hud.fecharPaineis() || uidSelecionado !== 0;
   history.pushState({ mundo: true }, '');
   if (fechou) desselecionar();
   else sair();
@@ -461,7 +514,10 @@ worker.onmessage = (ev: MessageEvent<MsgDaSim>) => {
     case 'quadro':
       tempoMundo = msg.tempo;
       pessoas.receberQuadro(msg.posicoes, performance.now());
-      hud.atualizarTempo(msg.tempo);
+      clima = msg.clima;
+      hud.atualizarTempo(msg.tempo, clima);
+      for (const e of msg.efeitos ?? []) efeitosPoderes.mostrar(e, performance.now(), cena.camera);
+      if (msg.leituras?.length) cartaoLeitura.mostrar(msg.leituras[msg.leituras.length - 1]);
       hud.atualizarPopulacao(msg.populacao);
       if (msg.frutos && cenario) cenario.atualizarFrutos(msg.frutos);
       animais.receber(msg.animais);
@@ -566,11 +622,13 @@ function quadro(agora: number): void {
   camera.atualizar(dt);
   const data = dataDoTempo(tempoMundo);
   AMBIENTE.uTempo.value = (agora / 1000) % 10000;
+  ceu.definirClima(clima, efeitosPoderes.clarao, dt);
   ceu.atualizar(data.fracaoDia, data.fracaoAno);
   pessoas.atualizar(cena.camera, agora, agora / 1000);
   animais.desenhar(Math.min(0.1, dt));
   construcoes.atualizar(agora / 1000, 1 - ceu.luzDia, cena.camera, pessoas.fontesFumaca);
   fumaca.atualizar(Math.min(0.1, dt), pessoas.fontesFumaca, window.innerHeight, ceu.luzDia);
+  efeitosPoderes.atualizar(agora, dt, cena.camera, clima, ceu.luzDia);
   atualizarEstrelas();
   reacoes.atualizar(agora, pessoas.uids, (i) => pessoas.posicaoDe(i));
   const pos = pessoas.posicaoDe(selecionado);
@@ -631,6 +689,8 @@ if (parametros.has('debug')) {
         });
         return feito;
       },
+      poder: (poder: Poder, x: number, z: number) => enviar({ tipo: 'poder', poder, x, z }),
+      ondeEsta: (i: number) => pessoas.posicaoDe(i),
       velocidade: (v: number) => enviar({ tipo: 'velocidade', valor: v }),
       ensinar: (k: number) => enviar({ tipo: 'debugEnsinar', k }),
       /** Aproxima a câmera da n-ésima construção do tipo dado. */

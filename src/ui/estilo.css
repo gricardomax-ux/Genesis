@@ -138,8 +138,8 @@ select {
   left: 50%;
   transform: translateX(-50%);
   display: flex;
-  gap: 6px;
-  padding: 6px;
+  gap: 4px;
+  padding: 5px;
   background: var(--fundo);
   border: 1px solid var(--borda);
   border-radius: 18px;
@@ -153,6 +153,7 @@ select {
   justify-content: center;
   gap: 2px;
   width: 54px;
+  min-width: 0;
   height: 54px;
   padding: 0;
   font-size: 10px;
@@ -163,13 +164,130 @@ select {
   height: 24px;
   stroke: var(--texto);
 }
-.barra-base button.lupa svg {
+.barra-base button.lupa svg,
+.barra-base button.poder svg {
   stroke: var(--divino);
   filter: drop-shadow(0 0 4px var(--divino-brilho));
 }
 
 .barra-base .grafico {
   margin: 0;
+}
+
+/* Poderes de Deus. */
+.painel-poderes h3 {
+  margin: 12px 0 6px;
+  font-size: 13px;
+  color: var(--texto-fraco);
+}
+.grade-poderes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 6px;
+}
+.poder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 6px;
+  text-align: center;
+}
+.poder svg {
+  width: 26px;
+  height: 26px;
+  stroke: var(--divino);
+}
+.poder.castigos svg {
+  stroke: #ef8a6a;
+}
+.poder.tempo svg {
+  stroke: #9cc7e6;
+}
+.poder b {
+  font-size: 14px;
+}
+.poder span {
+  font-size: 11px;
+  line-height: 1.25;
+  color: var(--texto-fraco);
+}
+.mira {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--seg-base) + 84px);
+  transform: translateX(-50%);
+  display: none;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 4px 4px 12px;
+  white-space: nowrap;
+  font-size: 14px;
+  background: var(--fundo-forte);
+  border: 1px solid var(--divino);
+  border-radius: 14px;
+  box-shadow: 0 0 16px var(--divino-brilho);
+}
+.mira.visivel {
+  display: flex;
+}
+.mira svg {
+  width: 22px;
+  height: 22px;
+  stroke: var(--divino);
+}
+.leitura {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--seg-topo) + 120px);
+  transform: translateX(-50%);
+  width: min(360px, calc(100% - 16px));
+  padding: 8px 12px 12px;
+  background: var(--fundo-forte);
+  border: 1px solid var(--borda);
+  border-radius: 14px;
+  font-size: 13px;
+  line-height: 1.3;
+  display: none;
+  z-index: 4;
+}
+.leitura.visivel {
+  display: block;
+}
+.leitura-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--divino);
+}
+.leitura-topo button {
+  border: none;
+  background: none;
+  margin-right: -10px;
+}
+.leitura-item {
+  display: grid;
+  grid-template-columns: 34px 1fr;
+  gap: 8px;
+  margin-top: 6px;
+}
+.leitura-item > span {
+  text-align: right;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.leitura-item i {
+  display: block;
+  height: 3px;
+  margin-top: 3px;
+  border-radius: 2px;
+  background: var(--divino);
+}
+.leitura-profeta {
+  width: 100%;
+  margin-top: 10px;
+  font-size: 13px;
 }
 
 /* Painéis flutuantes. */
@@ -1601,8 +1719,45 @@ input:focus-visible {
     letter-spacing: -0.02em;
   }
   .barra-base button svg {
-    width: 22px;
-    height: 22px;
+    width: 20px;
+    height: 20px;
+  }
+  .mira {
+    left: auto;
+    right: calc(var(--seg-dir) + var(--coluna) + 12px);
+    bottom: calc(var(--seg-base) + 10px);
+    transform: none;
+  }
+  .painel.painel-poderes {
+    width: min(700px, calc(100% - var(--seg-esq) - var(--seg-dir) - var(--coluna) - 24px));
+  }
+  .painel-poderes.aberto {
+    display: grid;
+    padding-top: 6px;
+    grid-template-columns: 3fr 2fr;
+    gap: 0 14px;
+    align-content: start;
+  }
+  .painel-poderes .painel-cabeca,
+  .painel-poderes .tempo-mundo {
+    grid-column: 1 / -1;
+  }
+  .painel-poderes h3 {
+    margin: 4px 0;
+  }
+  .grade-poderes {
+    grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
+  }
+  .leitura {
+    left: calc(var(--seg-esq) + 8px);
+    top: auto;
+    bottom: calc(var(--seg-base) + 8px);
+    transform: none;
+    width: min(330px, 46%);
+  }
+  /* Com o cartão aberto, os acontecimentos dão lugar a ele. */
+  #ui:has(.leitura.visivel) .eventos {
+    display: none;
   }
   .painel,
   .painel-ideias {

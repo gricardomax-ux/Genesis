@@ -12,6 +12,7 @@ import { Simulacao } from './simulacao';
 import { fotografar, restaurar } from './salvar';
 import { gravarMundo, lerMundo } from '../shared/saves';
 import type { ConfigMundo } from '../shared/tipos';
+import { usarPoder } from './deus';
 import { plantarIdeia, resumoIdeias } from './cultura/ideias';
 
 declare const self: DedicatedWorkerGlobalScope;
@@ -86,6 +87,9 @@ function enviarQuadro(agora: number): void {
   }
   const eventos = sim.eventosNovos();
   const baloes = sim.baloesNovos();
+  const { efeitos, leituras } = sim;
+  if (efeitos.length) sim.efeitos = [];
+  if (leituras.length) sim.leituras = [];
   enviar(
     {
       tipo: 'quadro',
@@ -98,6 +102,9 @@ function enviarQuadro(agora: number): void {
       construcoes,
       eventos: eventos.length ? eventos.slice(-30) : undefined,
       baloes: baloes.length ? baloes : undefined,
+      clima: sim.clima.tipo,
+      efeitos: efeitos.length ? efeitos : undefined,
+      leituras: leituras.length ? leituras : undefined,
       grupos: sim.gruposAtivos(),
     },
     transf,
@@ -126,6 +133,7 @@ function laco(): void {
     if (ticksPulo === 0) {
       // As ideias do ano pulado não viram balão (já passaram).
       sim.baloesNovos();
+      sim.efeitos = [];
       enviarQuadro(performance.now());
     }
     return;
@@ -279,6 +287,12 @@ self.onmessage = (ev: MessageEvent<MsgParaSim>) => {
         if (sim) {
           const r = plantarIdeia(sim, msg.ideia, msg.alvo);
           enviar({ tipo: 'ideiaPlantada', texto: r.texto, resultados: r.resultados });
+        }
+        break;
+      case 'poder':
+        if (sim) {
+          usarPoder(sim, msg.poder, msg.x, msg.z);
+          enviarQuadro(performance.now());
         }
         break;
       case 'listaNomes':

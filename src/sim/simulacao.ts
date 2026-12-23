@@ -43,6 +43,9 @@ import {
   recontarMembros,
   saoAliados,
 } from './social/grupos';
+import { Clima } from './mundo/clima';
+import { abrigado, cairRaio, passoClima, sofrerPraga } from './deus';
+import type { EfeitoVisto, LeituraDoPovo } from '../shared/poderes';
 import { Contexto } from './ia/contexto';
 import { ACOES } from './ia/acoes';
 import { Modo, alvoValido, fazerAqui, irAPessoa, terminar } from './ia/util';
@@ -174,6 +177,14 @@ export class Simulacao {
   /** Última vez que cada pessoa propôs unir famílias (uid → tempo). */
   readonly ultimaProposta = new Map<number, number>();
   readonly pensamentosDeus = new Map<number, { texto: string; ate: number }>();
+  /** O tempo que faz, com sorteio próprio. */
+  readonly clima = new Clima();
+  readonly rngClima: Rng;
+  /** Quantas vezes o povo viu cada fenômeno há pouco (o que se repete impressiona menos). */
+  readonly costume = new Map<string, { n: number; tempo: number }>();
+  /** Raios, curas... e o que o povo concluiu, ainda não enviados à tela. */
+  efeitos: EfeitoVisto[] = [];
+  leituras: LeituraDoPovo[] = [];
   readonly gradePessoas: GradeDinamica;
   readonly gradePedras: GradeEstatica;
   /** Entradas de cavernas alcançáveis: [x, z, rotação] por caverna. */
@@ -226,6 +237,7 @@ export class Simulacao {
 
   constructor(readonly config: ConfigMundo) {
     this.rng = new Rng(config.semente + ':sim');
+    this.rngClima = new Rng(config.semente + ':clima');
     this.maldade = config.maldade ?? 0.5;
     this.diversidade = config.diversidade ?? 0.5;
     this.terreno = gerarTerreno(config);
@@ -545,9 +557,14 @@ export class Simulacao {
     this.dtConstrucoes += dt;
     if (Math.floor(this.tempo) !== Math.floor(antes)) {
       this.atualizarRelogio();
-      this.recursos.crescer((this.tempo - this.ultimoCrescimento) / SEGUNDOS_POR_DIA, this.estacao);
+      this.recursos.crescer(
+        (this.tempo - this.ultimoCrescimento) / SEGUNDOS_POR_DIA,
+        this.estacao,
+        this.clima.crescimento,
+      );
       this.ultimoCrescimento = this.tempo;
       this.construcoes.atualizar(this.dtConstrucoes, SEGUNDOS_POR_DIA);
+      passoClima(this, this.dtConstrucoes);
       this.dtConstrucoes = 0;
       this.listarFogos();
     }
@@ -594,6 +611,7 @@ export class Simulacao {
       // Dormir colado nos outros aquece; sozinho, não.
       alvo += Math.min(4, this.vizinhosPerto[i]) * 3;
     }
+    if (this.clima.frio && !abrigado(this, i)) alvo -= this.clima.frio;
     const fogoPerto = this.fogoAcesoPerto(p.x[i], p.z[i], 7) >= 0;
     if (fogoPerto) alvo = Math.max(alvo, 95);
     this.calorAlvo[i] = Math.min(100, alvo);
@@ -641,12 +659,15 @@ export class Simulacao {
     if (p.agua[i] <= 0) saude -= TAXA.saudeSede * porDia;
     if (p.energia[i] <= 0) saude -= TAXA.saudeExaustao * porDia;
     if (p.calor[i] < 15) saude -= TAXA.saudeFrio * porDia;
-    if (p.comida[i] > 35 && p.agua[i] > 35 && p.energia[i] > 20 && p.calor[i] > 25)
+    if (!p.doente[i] && p.comida[i] > 35 && p.agua[i] > 35 && p.energia[i] > 20 && p.calor[i] > 25)
       saude += TAXA.saudeRecupera * porDia;
     p.saude[i] = Math.min(100, saude);
+    const comPraga = p.doente[i] > 0;
+    if (comPraga) sofrerPraga(this, i, porDia);
     if (p.saude[i] <= 0) {
-      const causa =
-        p.agua[i] <= 0
+      const causa = comPraga
+        ? 'da praga'
+        : p.agua[i] <= 0
           ? 'de sede'
           : p.comida[i] <= 0
             ? 'de fome'
@@ -1051,8 +1072,7 @@ export class Simulacao {
     for (const j of this.membros[p.bando[i]] ?? []) if (j !== i && p.vivo[j] && p.sabe(j, k)) return;
     const falas = FALAS_IDEIA[k];
     const texto = falas ? falas[this.rng.inteiro(0, falas.length - 1)] : 'Tive uma ideia!';
-    this.baloes.push({ uid: p.uid[i], texto });
-    if (this.baloes.length > 8) this.baloes.shift();
+    this.balao(p.uid[i], texto);
     this.pensamentosDeus.set(p.uid[i], { texto, ate: this.tempo + 40 });
     const n = this.gradePessoas.consultar(p.x[i], p.z[i], 20, this.bufTemp);
     for (let q = 0; q < n; q++) {
@@ -1092,6 +1112,12 @@ export class Simulacao {
       p.registrar(i, `${this.dataCurta()}: sentiu algo mudar por dentro, sem saber por quê.`);
     }
     return true;
+  }
+
+  /** Alguém diz algo em voz alta: aparece num balão. */
+  balao(uid: number, texto: string): void {
+    this.baloes.push({ uid, texto });
+    if (this.baloes.length > 8) this.baloes.shift();
   }
 
   /** Balões de ideia novos (para a tela), esvaziando a lista. */
@@ -1233,8 +1259,7 @@ export class Simulacao {
       const x = a[k * 4];
       const z = a[k * 4 + 1];
       if (this.gradePessoas.consultar(x, z, 150, this.bufTemp) === 0) continue;
-      this.construcoes.criar(TipoConstrucao.Fogueira, x + 1.5, z, -1, 500);
-      this.construcoes.versao++;
+      cairRaio(this, x + 1.5, z, false);
       return;
     }
   }
@@ -1561,6 +1586,7 @@ export class Simulacao {
     const rng = this.rng;
     this.versaoAparencia++;
     this.animais.diario(this.estacao, SEGUNDOS_POR_DIA);
+    this.clima.diario(this.tempo, this.estacao, this.rngClima);
     const inverno = this.estacao === 'Inverno';
     for (let i = 0; i < p.usados; i++) {
       if (!p.vivo[i]) continue;
@@ -1672,7 +1698,10 @@ export class Simulacao {
           this.versaoAparencia++;
           continue;
         }
-        c.valor[k] = Math.min(150, c.valor[k] + (semCuidado < 2 ? 18 : 6) * (fator[this.estacao] ?? 1));
+        c.valor[k] = Math.min(
+          150,
+          c.valor[k] + (semCuidado < 2 ? 18 : 6) * (fator[this.estacao] ?? 1) * this.clima.crescimento,
+        );
         // Deu certo! Quem plantou de tentativa vê a comida brotar e entende de verdade.
         if (c.valor[k] >= 40) {
           const autor = p.indiceDoUid(c.uid[k]);
@@ -2012,6 +2041,7 @@ export class Simulacao {
       if (deus.ate > this.tempo) return deus.texto;
       this.pensamentosDeus.delete(p.uid[i]);
     }
+    if (p.doente[i] > 0 && a !== Acao.Dormir) return 'Minha cabeça queima... meu corpo todo dói.';
     if (p.fase[i] === Fase.Livre) return 'Hmm... o que eu faço agora?';
     if (p.saude[i] < 25 && a !== Acao.Dormir)
       return `Estou muito ${p.sexo[i] === 0 ? 'fraca' : 'fraco'}... não sei se aguento.`;
