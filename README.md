@@ -6,7 +6,7 @@ Simulador de civilização pré-histórica para celular em que você é Deus. Sa
 
 No Android, abra o link no Chrome e use **⋮ → Adicionar à tela inicial** (ou "Instalar app"). Depois do primeiro acesso o jogo funciona offline e avisa quando houver versão nova.
 
-## Estado atual: marco 6
+## Estado atual: v1 (marco 7)
 
 - **Marco 1:** Vite + TypeScript (strict) + three.js, PWA instalável e offline, deploy automático, terreno procedural (ilha, vale, litoral), câmera de toque.
 - **Marco 2:**
@@ -58,6 +58,13 @@ No Android, abra o link no Chrome e use **⋮ → Adicionar à tela inicial** (o
   - Sociedade (estatísticas): pessoas vivas, nascimentos, mortes, felicidade média, atos de violência, causas de morte e gráficos de evolução (toque no gráfico para ver o valor do dia). Aba Grupos com tamanho, objetivo e líder (toque no líder para ir até ele). Aba Crenças com a evolução das crenças mais populares. Aba Descobertas com a linha do tempo.
   - Diário do mundo: tudo o que aconteceu, em linguagem natural e com data ("Ano 3, verão: Raka matou Uvo por causa de comida."), filtrável por tipo (nascimentos, mortes, violência, líderes e grupos, alianças, casais, descobertas, ideias), por nome e só com os marcados. Toque num acontecimento para ir até a pessoa.
   - Camadas: pintar as pessoas (roupa de perto, pontinho de longe) por grupo, humor, ideologia (crença mais forte) ou força de uma crença escolhida, com legenda na tela. Linhas de relação da pessoa selecionada: família (azul), amizade (verde) e inimizade (laranja).
+- **Marco 7: criar universo, salvar e polimento.**
+  - Menu inicial: Continuar, Novo mundo, Carregar mundo e Configurações. Ao criar, você escolhe nome, semente, terreno, população (50 a 800), comida na terra, maldade e diversidade de personalidades. Só a Pré-história está ativa; as outras eras aparecem como "em breve".
+  - **Mundos salvos no aparelho (IndexedDB):** vários mundos, salvos a cada 2 minutos, ao sair e ao minimizar. Dá para exportar para um arquivo JSON e importar em outro aparelho (sempre entra como um mundo novo). Com o jogo minimizado, o mundo fica parado.
+  - **Tela deitada:** ao entrar num mundo, o jogo vai para tela cheia e deita (Android). Onde o navegador não deixa travar, como no iPhone, um aviso pede para virar o celular. Dá para desligar nas configurações. Deitado, os botões ficam à direita e os painéis à esquerda, com o mapa visível ao lado.
+  - Botão voltar do celular: fecha o que estiver aberto; sem nada aberto, salva e volta ao menu.
+  - Visual: chão com capim, terra, pedra nas encostas e areia molhada; água com ondas, reflexo do céu, brilho do sol e espuma na praia; árvores irregulares que balançam com o vento; sombras no chão. Todas as texturas são feitas por código.
+  - Qualidade baixa, média ou alta (nitidez e a distância em que as pessoas viram pontinhos), além da resolução que se ajusta sozinha.
 
 ## Como rodar
 
@@ -100,3 +107,9 @@ src/
 - **Movimento:** para água e acampamentos, **campos de fluxo** (Dijkstra a partir dos destinos, calculado uma vez); para os outros destinos, desvio simples de obstáculos. **Grades espaciais** acham a fruta mais próxima e os vizinhos de cada pessoa rápido.
 - **Desenho das pessoas:** um único `InstancedMesh` com balanço de pernas e braços no shader; de longe, viram pontinhos; quem está fora da câmera não é desenhado.
 - O terreno é uma grade de 257 × 257 vértices cobrindo 1,6 km × 1,6 km: forma geral (ilha/vale/litoral) + ruído simplex fractal + cristas, depois o lago e o rio são escavados e cada vértice recebe um bioma.
+
+### Como o salvamento funciona
+
+`src/sim/salvar.ts` tira uma "foto" só do que muda: pessoas, grupos, crenças, construções, animais, diário, estatísticas e o estado do gerador de números aleatórios. Terreno, cenário e caminhos são refeitos pela semente. Ao abrir, um mundo novo é criado com a mesma configuração e a foto é aplicada por cima. Um teste garante que o mundo aberto continua idêntico ao que nunca foi salvo.
+
+**Cuidado ao mudar o jogo:** os mundos salvos dependem de o gerador de terreno dar sempre o mesmo resultado para a mesma semente. Ações, conhecimentos e traços novos devem entrar no **fim** das listas, para não embaralhar os mundos antigos.

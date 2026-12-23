@@ -188,6 +188,19 @@ function texturaLosango(): THREE.CanvasTexture {
  * de longe, pontinhos (THREE.Points). Corta quem está fora da câmera.
  * As posições chegam do worker e são interpoladas entre dois quadros para ficarem suaves.
  */
+function texturaSombra(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d')!;
+  const r = g.createRadialGradient(32, 32, 2, 32, 32, 31);
+  r.addColorStop(0, 'rgba(8,10,6,0.55)');
+  r.addColorStop(0.45, 'rgba(8,10,6,0.35)');
+  r.addColorStop(1, 'rgba(8,10,6,0)');
+  g.fillStyle = r;
+  g.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+}
+
 /** Máximo de linhas de relação desenhadas. */
 const MAX_LINHAS = 40;
 
@@ -216,6 +229,8 @@ export class PessoasMesh {
   posicoes: Float32Array = new Float32Array(0);
   /** De onde sai fumaça neste quadro (quem está acendendo fogo): x, y, z. */
   readonly fontesFumaca: number[] = [];
+  /** A partir desta distância (m), a pessoa vira um pontinho. */
+  distPonto = DIST_PONTO;
   /** Só para testes (?debug): força uma animação e pose em todo mundo (-1 = desligado). */
   debugAnim = -1;
   debugPose = -1;
@@ -223,6 +238,8 @@ export class PessoasMesh {
   private visiveis: number[] = [];
   /** Cor de cada espaço na camada ativa (RGB + 1; 0 = cor normal), ou null sem camada. */
   private camada: Uint32Array | null = null;
+  /** Sombra redonda e macia no chão, embaixo de cada boneco. */
+  private sombras: THREE.InstancedMesh;
   /** Linhas de relação da pessoa selecionada. */
   private linhas: THREE.LineSegments;
   private relOrigem = 0;
@@ -377,6 +394,20 @@ export class PessoasMesh {
     );
     this.lideres.frustumCulled = false;
     this.lideres.renderOrder = 3;
+    this.sombras = new THREE.InstancedMesh(
+      new THREE.PlaneGeometry(1.5, 1.5).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({
+        map: texturaSombra(),
+        transparent: true,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -4,
+        polygonOffsetUnits: -4,
+      }),
+      capacidade,
+    );
+    this.sombras.frustumCulled = false;
+    this.sombras.count = 0;
     const geoLinhas = new THREE.BufferGeometry();
     geoLinhas.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAX_LINHAS * 6), 3));
     geoLinhas.setAttribute('color', new THREE.BufferAttribute(new Float32Array(MAX_LINHAS * 6), 3));
@@ -392,7 +423,7 @@ export class PessoasMesh {
     );
     this.linhas.frustumCulled = false;
     this.linhas.renderOrder = 2;
-    this.grupo.add(this.mesh, this.pontos, this.lideres, this.linhas);
+    this.grupo.add(this.mesh, this.sombras, this.pontos, this.lideres, this.linhas);
   }
 
   /** Liga (cores por espaço) ou desliga (null) a camada de cores. */
@@ -507,7 +538,7 @@ export class PessoasMesh {
       const lider = this.atual[o + 5] ?? 0;
       if (lider > 0) {
         const c = lider - 1;
-        const longe = d2 > DIST_PONTO * DIST_PONTO;
+        const longe = d2 > this.distPonto * this.distPonto;
         posLider.setXYZ(nLideres, x, y + (longe ? 1 : 2.5 * escala), z);
         corLider.setXYZ(nLideres, ((c >> 16) & 255) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255);
         nLideres++;
@@ -516,7 +547,7 @@ export class PessoasMesh {
       const cr = cc ? (((cc - 1) >> 16) & 255) / 255 : this.aparencia[a + 3];
       const cg = cc ? (((cc - 1) >> 8) & 255) / 255 : this.aparencia[a + 4];
       const cb = cc ? ((cc - 1) & 255) / 255 : this.aparencia[a + 5];
-      if (d2 > DIST_PONTO * DIST_PONTO) {
+      if (d2 > this.distPonto * this.distPonto) {
         posPontos.setXYZ(nPontos, x, y + 1, z);
         corPontos.setXYZ(nPontos, cr, cg, cb);
         nPontos++;
@@ -545,6 +576,8 @@ export class PessoasMesh {
       }
       m.compose(pos, q, esc);
       this.mesh.setMatrixAt(nMesh, m);
+      m.makeScale(escala, 1, escala).setPosition(x, y + 0.06, z);
+      this.sombras.setMatrixAt(nMesh, m);
       // Cores e animação acompanham o índice da instância desenhada.
       this.corPele.setXYZ(nMesh, this.aparencia[a], this.aparencia[a + 1], this.aparencia[a + 2]);
       this.corRoupa.setXYZ(nMesh, cr, cg, cb);
@@ -559,7 +592,8 @@ export class PessoasMesh {
       this.visiveis.push(i);
       nMesh++;
     }
-    this.mesh.count = nMesh;
+    this.mesh.count = this.sombras.count = nMesh;
+    this.sombras.instanceMatrix.needsUpdate = true;
     this.mesh.instanceMatrix.needsUpdate = true;
     this.corPele.needsUpdate = this.corRoupa.needsUpdate = this.corCabelo.needsUpdate = true;
     this.anim.needsUpdate = true;

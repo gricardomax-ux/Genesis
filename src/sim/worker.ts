@@ -9,6 +9,9 @@ import { coresDaCamada, crencasComuns } from './social/camadas';
 import { SEGUNDOS_POR_ANO } from '../shared/calendario';
 import { TICK_DT, TICKS_POR_SEGUNDO } from './constantes';
 import { Simulacao } from './simulacao';
+import { fotografar, restaurar } from './salvar';
+import { gravarMundo, lerMundo } from '../shared/saves';
+import type { ConfigMundo } from '../shared/tipos';
 import { plantarIdeia, resumoIdeias } from './cultura/ideias';
 
 declare const self: DedicatedWorkerGlobalScope;
@@ -22,6 +25,9 @@ const INTERVALO_CONSTRUCOES_MS = 1500;
 const ESCALA_PULO = 10;
 
 let sim: Simulacao | null = null;
+/** Identidade do mundo atual, para salvar. */
+let mundo: { id: string; config: ConfigMundo; criadoEm: number } | null = null;
+let segundoPlano = false;
 let velocidade = 1;
 let acumulado = 0;
 let ultimo = performance.now();
@@ -105,7 +111,7 @@ function laco(): void {
   const agora = performance.now();
   const decorrido = Math.min(0.25, (agora - ultimo) / 1000);
   ultimo = agora;
-  if (!sim) return;
+  if (!sim || segundoPlano) return;
   const fim = agora + ORCAMENTO_MS;
 
   if (ticksPulo > 0) {
@@ -146,46 +152,89 @@ function laco(): void {
 
 setInterval(laco, 8);
 
+/** Troca o mundo atual e manda terreno e cenário para a tela montar. */
+function comecar(nova: Simulacao, id: string, config: ConfigMundo, criadoEm: number): void {
+  sim = nova;
+  mundo = { id, config, criadoEm };
+  for (const u of marcados) sim.marcados.add(u);
+  // Copia os arrays do terreno para transferir sem perder a cópia do worker.
+  const t = {
+    ...sim.terreno,
+    alturas: sim.terreno.alturas.slice(),
+    biomas: sim.terreno.biomas.slice(),
+    aguaDoce: sim.terreno.aguaDoce.slice(),
+  };
+  const c = sim.cenario;
+  const cenario = {
+    arvores: c.arvores.slice(),
+    pedras: c.pedras.slice(),
+    arbustos: c.arbustos.slice(),
+    cavernas: sim.cavernas.slice(),
+  };
+  enviar({ tipo: 'mundoPronto', config, terreno: t, cenario }, [
+    t.alturas.buffer,
+    t.biomas.buffer,
+    t.aguaDoce.buffer,
+    cenario.arvores.buffer,
+    cenario.pedras.buffer,
+    cenario.arbustos.buffer,
+    cenario.cavernas.buffer,
+  ]);
+  versaoAparenciaEnviada = -1;
+  acumulado = 0;
+  ticksPulo = 0;
+  ultimoFrutos = 0;
+  versaoConstrucoesEnviada = -1;
+  sim.eventosNovos();
+  sim.baloesNovos();
+  enviarQuadro(performance.now());
+}
+
+async function abrir(id: string): Promise<void> {
+  try {
+    const { resumo, foto } = await lerMundo(id);
+    comecar(restaurar(resumo.config, foto), id, resumo.config, resumo.criadoEm);
+  } catch (e) {
+    enviar({ tipo: 'mundoFalhou', mensagem: e instanceof Error ? e.message : String(e) });
+  }
+}
+
+/** A foto é tirada na hora; a gravação no aparelho termina depois, sem travar a simulação. */
+async function salvar(): Promise<void> {
+  if (!sim || !mundo) {
+    enviar({ tipo: 'salvo' });
+    return;
+  }
+  try {
+    const resumo = { ...mundo, tempo: sim.tempo, populacao: sim.pessoas.vivos, salvoEm: Date.now() };
+    await gravarMundo(resumo, fotografar(sim));
+    enviar({ tipo: 'salvo' });
+  } catch (e) {
+    enviar({ tipo: 'salvo', erro: e instanceof Error ? e.message : String(e) });
+  }
+}
+
 self.onmessage = (ev: MessageEvent<MsgParaSim>) => {
   const msg = ev.data;
   try {
     switch (msg.tipo) {
-      case 'criarMundo': {
-        sim = new Simulacao(msg.config);
-        for (const u of marcados) sim.marcados.add(u);
-        // Copia os arrays do terreno para transferir sem perder a cópia do worker.
-        const t = {
-          ...sim.terreno,
-          alturas: sim.terreno.alturas.slice(),
-          biomas: sim.terreno.biomas.slice(),
-          aguaDoce: sim.terreno.aguaDoce.slice(),
-        };
-        const c = sim.cenario;
-        const cenario = {
-          arvores: c.arvores.slice(),
-          pedras: c.pedras.slice(),
-          arbustos: c.arbustos.slice(),
-          cavernas: sim.cavernas.slice(),
-        };
-        enviar({ tipo: 'mundoPronto', config: msg.config, terreno: t, cenario }, [
-          t.alturas.buffer,
-          t.biomas.buffer,
-          t.aguaDoce.buffer,
-          cenario.arvores.buffer,
-          cenario.pedras.buffer,
-          cenario.arbustos.buffer,
-          cenario.cavernas.buffer,
-        ]);
-        versaoAparenciaEnviada = -1;
-        acumulado = 0;
-        ticksPulo = 0;
-        ultimoFrutos = 0;
-        versaoConstrucoesEnviada = -1;
-        sim.eventosNovos();
-        sim.baloesNovos();
-        enviarQuadro(performance.now());
+      case 'criarMundo':
+        comecar(new Simulacao(msg.config), msg.id, msg.config, Date.now());
         break;
-      }
+      case 'abrirMundo':
+        void abrir(msg.id);
+        break;
+      case 'salvar':
+        void salvar();
+        break;
+      case 'fecharMundo':
+        sim = null;
+        mundo = null;
+        ticksPulo = 0;
+        break;
+      case 'segundoPlano':
+        segundoPlano = msg.valor;
+        break;
       case 'velocidade':
         velocidade = msg.valor;
         break;
@@ -252,6 +301,7 @@ self.onmessage = (ev: MessageEvent<MsgParaSim>) => {
         break;
     }
   } catch (e) {
-    enviar({ tipo: 'erro', mensagem: e instanceof Error ? e.message : String(e) });
+    const mensagem = e instanceof Error ? e.message : String(e);
+    enviar({ tipo: msg.tipo === 'criarMundo' ? 'mundoFalhou' : 'erro', mensagem });
   }
 };

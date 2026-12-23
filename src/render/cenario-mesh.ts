@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { DadosCenario, DadosTerreno } from '../shared/tipos';
+import { materialNatural } from './texturas';
 import { alturaEm } from '../shared/terreno-util';
 
 /** Pinta uma geometria inteira de uma cor (atributo "color"), para juntar peças num só desenho. */
@@ -40,24 +41,89 @@ function geometriaFrutas(): THREE.BufferGeometry {
   return mergeGeometries(frutas)!;
 }
 
-/** Geometrias low poly: árvore comum, frutífera e pinheiro. */
-function geometriasArvores(): THREE.BufferGeometry[] {
-  const copa = new THREE.IcosahedronGeometry(2.6, 0);
-  copa.scale(1, 0.9, 1);
-  copa.translate(0, 5.2, 0);
-  const comum = mergeGeometries([tronco(3.5), pintar(copa, '#3f7d34')])!;
+/** Número entre 0 e 1 que só depende da posição (vértices repetidos recebem o mesmo valor). */
+function acaso(x: number, y: number, z: number): number {
+  const v = Math.sin(x * 12.98 + y * 78.23 + z * 37.71) * 43758.55;
+  return v - Math.floor(v);
+}
 
-  const copaF = new THREE.IcosahedronGeometry(2.3, 0);
-  copaF.translate(0, 4.4, 0);
-  const frutifera = mergeGeometries([tronco(3), pintar(copaF, '#5c9b3b')])!;
-
-  const camadas: THREE.BufferGeometry[] = [tronco(2)];
-  for (let c = 0; c < 3; c++) {
-    const cone = new THREE.ConeGeometry(2.6 - c * 0.7, 3, 6);
-    cone.translate(0, 3.2 + c * 1.9, 0);
-    camadas.push(pintar(cone, '#2f6537'));
+/** Amassa a forma, para não parecer um sólido perfeito. */
+function amassar(g: THREE.BufferGeometry, forca: number): THREE.BufferGeometry {
+  const p = g.getAttribute('position') as THREE.BufferAttribute;
+  for (let i = 0; i < p.count; i++) {
+    const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
+    const k = 1 + (acaso(Math.round(x * 50), Math.round(y * 50), Math.round(z * 50)) - 0.5) * forca;
+    p.setXYZ(i, x * k, y * k, z * k);
   }
-  const pinheiro = mergeGeometries(camadas)!;
+  return g;
+}
+
+/**
+ * Folhagem: vários tufos irregulares. A luz trata a copa como um volume só (normais para fora do
+ * centro), e as folhas de baixo e de dentro ficam mais escuras.
+ */
+function folhagem(tufos: [number, number, number, number][], cor: string, base = 0.45): THREE.BufferGeometry {
+  const g = mergeGeometries(
+    tufos.map(([x, y, z, r]) => {
+      const t = amassar(new THREE.IcosahedronGeometry(r, 1), 0.34);
+      t.translate(x, y, z);
+      return pintar(t, cor);
+    }),
+  )!;
+  g.computeBoundingBox();
+  const cx = g.boundingBox!;
+  const centro = cx.getCenter(new THREE.Vector3());
+  const alto = cx.max.y - cx.min.y;
+  const p = g.getAttribute('position') as THREE.BufferAttribute;
+  const c = g.getAttribute('color') as THREE.BufferAttribute;
+  const n = g.getAttribute('normal') as THREE.BufferAttribute;
+  const v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i).sub(centro);
+    const luz = base + (1.15 - base) * ((p.getY(i) - cx.min.y) / alto);
+    c.setXYZ(i, c.getX(i) * luz, c.getY(i) * luz, c.getZ(i) * luz);
+    v.y += alto * 0.15;
+    v.normalize();
+    n.setXYZ(i, v.x, v.y, v.z);
+  }
+  return g;
+}
+
+/** Árvore comum, frutífera e pinheiro. */
+function geometriasArvores(): THREE.BufferGeometry[] {
+  const comum = mergeGeometries([
+    tronco(4),
+    folhagem(
+      [
+        [0.2, 5.9, 0, 2.1],
+        [1.5, 4.7, 0.6, 1.6],
+        [-1.4, 4.9, 0.7, 1.7],
+        [0, 4.6, -1.5, 1.6],
+      ],
+      '#467a31',
+    ),
+  ])!;
+  const frutifera = mergeGeometries([
+    tronco(3.2),
+    folhagem(
+      [
+        [0, 4.9, 0, 1.9],
+        [1.2, 4, 0.7, 1.4],
+        [-1.1, 4, -0.5, 1.5],
+      ],
+      '#5d9238',
+    ),
+  ])!;
+  const camadas: THREE.BufferGeometry[] = [];
+  for (let c = 0; c < 5; c++) {
+    const cone = amassar(new THREE.ConeGeometry(2.5 - c * 0.45, 2.3, 9, 1, true), 0.22);
+    cone.rotateY(c * 1.3);
+    cone.translate(0, 2.6 + c * 1.25, 0);
+    // Ponta dos galhos mais clara, miolo escuro.
+    const g = pintar(cone, '#2c5a33');
+    camadas.push(g);
+  }
+  const pinheiro = mergeGeometries([tronco(2.4), ...camadas])!;
   return [comum, frutifera, pinheiro];
 }
 
@@ -96,8 +162,9 @@ export class CenarioMesh {
   private nFrutiferas = 0;
 
   constructor(t: DadosTerreno, c: DadosCenario) {
-    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    const mat = materialNatural({ side: THREE.DoubleSide }, 'planta');
     this.materiais.push(mat);
+    const matiz = new THREE.Color();
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const eixoY = new THREE.Vector3(0, 1, 0);
@@ -122,6 +189,9 @@ export class CenarioMesh {
         q.setFromAxisAngle(eixoY, (x * 13.37 + z * 7.11) % (Math.PI * 2));
         s.set(e, e * (0.9 + ((x * 3.1) % 0.3)), e);
         m.compose(p, q, s);
+        // Cada árvore com um tom um pouco diferente.
+        const v = acaso(x, 0, z);
+        inst.setColorAt(k, matiz.setRGB(0.8 + v * 0.5, 0.85 + acaso(z, 1, x) * 0.3, 0.75 + v * 0.2));
         inst.setMatrixAt(k++, m);
         if (tipo === 1) this.matrizesFrutas.push(m.clone());
       }
@@ -141,9 +211,10 @@ export class CenarioMesh {
     // Pedras.
     const nPedras = c.pedras.length / 4;
     if (nPedras > 0) {
-      const geo = pintar(new THREE.DodecahedronGeometry(1, 0), '#9a958d');
+      const geo = pintar(amassar(new THREE.IcosahedronGeometry(1.05, 1), 0.3), '#a39c92');
+      geo.computeVertexNormals();
       geo.scale(1.2, 0.7, 1);
-      const matPedra = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+      const matPedra = materialNatural({ flatShading: true }, 'pedra');
       const inst = new THREE.InstancedMesh(geo, matPedra, nPedras);
       for (let i = 0; i < nPedras; i++) {
         const x = c.pedras[i * 4];
@@ -167,11 +238,7 @@ export class CenarioMesh {
       const boca = new THREE.CircleGeometry(2.6, 10, 0, Math.PI);
       boca.translate(0, 0, 1.7);
       const geo = mergeGeometries([pintar(rocha, '#7d776f'), pintar(boca, '#0d0b0a')])!;
-      const matCav = new THREE.MeshLambertMaterial({
-        vertexColors: true,
-        flatShading: true,
-        side: THREE.DoubleSide,
-      });
+      const matCav = materialNatural({ flatShading: true, side: THREE.DoubleSide }, 'pedra');
       const inst = new THREE.InstancedMesh(geo, matCav, nCav);
       for (let i = 0; i < nCav; i++) {
         const x = c.cavernas[i * 3];
@@ -194,11 +261,16 @@ export class CenarioMesh {
     const nArb = c.arbustos.length / 4;
     for (let i = 0; i < this.nFrutiferas; i++) this.instanciaArbusto.push(-1);
     if (nArb > 0) {
-      const folhas = new THREE.IcosahedronGeometry(1.1, 0);
-      folhas.scale(1.2, 0.8, 1.2);
-      folhas.translate(0, 0.6, 0);
-      const geo = pintar(folhas, '#ffffff');
-      const matArb = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+      const geo = folhagem(
+        [
+          [0, 0.7, 0, 0.95],
+          [0.7, 0.45, 0.3, 0.7],
+          [-0.6, 0.45, -0.4, 0.75],
+        ],
+        '#ffffff',
+        0.4,
+      );
+      const matArb = materialNatural({}, 'planta');
       this.materiais.push(matArb);
       const inst = new THREE.InstancedMesh(geo, matArb, nArb);
       for (let i = 0; i < nArb; i++) {

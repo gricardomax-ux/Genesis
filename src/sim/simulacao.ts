@@ -254,6 +254,8 @@ export class Simulacao {
     this.criarPopulacaoInicial(config.populacao);
     this.atualizarRelogio();
     this.gradePessoas.reconstruir(this.pessoas.usados, this.pessoas.vivo, this.pessoas.x, this.pessoas.z);
+    // Primeira amostra, para a tela Sociedade já ter números no primeiro dia.
+    this.stats.amostrar(this, 0);
   }
 
   /** Garante que a entrada de cada caverna fica num ponto onde dá para andar. */

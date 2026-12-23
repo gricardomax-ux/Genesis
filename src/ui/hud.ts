@@ -1,5 +1,5 @@
 import { dataDoTempo, formatarData } from '../shared/calendario';
-import type { ConfigMundo, TipoTerreno } from '../shared/tipos';
+import { aoMudarPreferencias, montarConfiguracoes } from './config';
 import { ICONES } from './icones';
 
 /** Velocidades de tempo disponíveis (0 = pausado). */
@@ -8,8 +8,8 @@ export const VELOCIDADES = [0, 1, 2, 5, 20, 100];
 export interface AcoesHud {
   mudarVelocidade: (v: number) => void;
   pularAno: () => void;
-  gerarMundo: (config: ConfigMundo) => void;
-  alternarFps: (ligado: boolean) => void;
+  salvar: () => void;
+  sair: () => void;
   abrirMarcados: () => void;
   abrirEstatisticas: () => void;
   abrirDiario: () => void;
@@ -24,15 +24,9 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, classe = '', html = '
   return e;
 };
 
-/** Gera uma semente legível, como "vale-48213". Fora da simulação, então pode usar crypto. */
-export function sementeAleatoria(): string {
-  const n = crypto.getRandomValues(new Uint32Array(1))[0] % 100000;
-  return String(n).padStart(5, '0');
-}
-
 /**
  * Interface sobre o canvas (HTML/CSS puro): barra superior, barra inferior,
- * painel de menu (com o gerador de mundo de teste do marco 1), avisos e fps.
+ * painel de menu (salvar, configurações, sair), avisos e fps.
  */
 export class Hud {
   private raiz: HTMLElement;
@@ -55,7 +49,6 @@ export class Hud {
     this.montarTopo();
     this.montarBase();
     this.montarMenu();
-    this.fps.style.display = 'none';
     this.raiz.append(this.fps, this.aviso, this.painelMenu, this.carregando);
   }
 
@@ -112,66 +105,28 @@ export class Hud {
     this.raiz.append(base);
   }
 
-  /** Menu provisório do marco 1: gerar mundos de teste e opções. */
   private montarMenu(): void {
-    let tipo: TipoTerreno = 'ilha';
     this.painelMenu.innerHTML = `
-      <h2>Mundo de teste</h2>
-      <div class="linha"><label>Terreno</label><div class="grupo-botoes" data-tipos></div></div>
-      <div class="linha"><label>Semente</label><input data-semente inputmode="text" maxlength="24" /><button data-sortear aria-label="Sortear semente">🎲</button></div>
-      <div class="linha"><label>População</label><input data-pop type="range" min="50" max="800" step="10" value="300" /><span data-pop-valor>300</span></div>
-      <button class="principal" data-gerar>Gerar mundo</button>
-      <h2 style="margin-top:20px">Configurações</h2>
-      <div class="linha"><label>Mostrar fps</label><button data-fps>Desligado</button></div>
-      <p class="nota">Versão do marco 6: mexer na mente das pessoas, estatísticas da sociedade, diário do mundo e camadas de cor no mapa.
-      Toque numa pessoa para ver o que ela pensa e use a ★ para marcar (só marcados notificam). A tela de criar universo completa chega no marco 7.<br/>
-      Celular: 1 dedo move, pinça dá zoom, 2 dedos girando giram, 2 dedos para cima/baixo inclinam.<br/>
-      PC: arraste com o botão esquerdo, gire com o direito, roda dá zoom, WASD, Q/E e R/F.</p>`;
-    const semente = this.painelMenu.querySelector<HTMLInputElement>('[data-semente]')!;
-    semente.value = sementeAleatoria();
-    const tipos = this.painelMenu.querySelector<HTMLElement>('[data-tipos]')!;
-    const nomesTipo: Record<TipoTerreno, string> = { ilha: 'Ilha', vale: 'Vale', litoral: 'Litoral' };
-    const botoesTipo: HTMLButtonElement[] = [];
-    for (const t of Object.keys(nomesTipo) as TipoTerreno[]) {
-      const b = el('button', t === tipo ? 'ativo' : '', nomesTipo[t]) as HTMLButtonElement;
-      b.onclick = () => {
-        tipo = t;
-        botoesTipo.forEach((x) => x.classList.toggle('ativo', x === b));
-      };
-      botoesTipo.push(b);
-      tipos.append(b);
-    }
-    const pop = this.painelMenu.querySelector<HTMLInputElement>('[data-pop]')!;
-    const popValor = this.painelMenu.querySelector<HTMLElement>('[data-pop-valor]')!;
-    pop.oninput = () => (popValor.textContent = pop.value);
-    this.painelMenu.querySelector<HTMLButtonElement>('[data-sortear]')!.onclick = () => {
-      semente.value = sementeAleatoria();
-    };
-    this.painelMenu.querySelector<HTMLButtonElement>('[data-gerar]')!.onclick = () => {
-      this.painelMenu.classList.remove('aberto');
-      const s = semente.value.trim() || sementeAleatoria();
-      this.acoes.gerarMundo({
-        nome: `${nomesTipo[tipo]} ${s}`,
-        semente: s,
-        tipoTerreno: tipo,
-        abundancia: 0.5,
-        populacao: Number(pop.value),
-      });
-    };
-    const botaoFps = this.painelMenu.querySelector<HTMLButtonElement>('[data-fps]')!;
-    let fpsLigado = localStorage.getItem('genesis:fps') === '1';
-    const aplicarFps = () => {
-      botaoFps.textContent = fpsLigado ? 'Ligado' : 'Desligado';
-      botaoFps.classList.toggle('ativo', fpsLigado);
-      this.fps.style.display = fpsLigado ? '' : 'none';
-      this.acoes.alternarFps(fpsLigado);
-    };
-    botaoFps.onclick = () => {
-      fpsLigado = !fpsLigado;
-      localStorage.setItem('genesis:fps', fpsLigado ? '1' : '0');
-      aplicarFps();
-    };
-    aplicarFps();
+      <h2>Menu</h2>
+      <div class="linha acoes-menu"><button data-salvar>Salvar agora</button><button data-sair>Salvar e sair</button></div>
+      <p class="nota" data-salvo>O mundo é salvo sozinho a cada 2 minutos e quando você sai do jogo.</p>
+      <h3>Configurações</h3>
+      <div data-config></div>
+      <h3>Controles</h3>
+      <p class="nota">Um dedo move o mapa. Pinça dá zoom. Dois dedos girando giram, e subindo ou descendo inclinam.
+      Toque numa pessoa para ver o que ela pensa.<br/>
+      No computador: arraste para mover, botão direito gira, roda dá zoom, WASD, Q/E e R/F.</p>`;
+    montarConfiguracoes(this.painelMenu.querySelector('[data-config]')!);
+    this.painelMenu.querySelector<HTMLButtonElement>('[data-salvar]')!.onclick = () => this.acoes.salvar();
+    this.painelMenu.querySelector<HTMLButtonElement>('[data-sair]')!.onclick = () => this.acoes.sair();
+    aoMudarPreferencias((p) => (this.fps.style.display = p.fps ? '' : 'none'));
+  }
+
+  /** Mostra no menu a hora do último salvamento. */
+  marcarSalvo(): void {
+    const hora = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    this.painelMenu.querySelector('[data-salvo]')!.textContent =
+      `Salvo às ${hora}. O mundo é salvo sozinho a cada 2 minutos e quando você sai do jogo.`;
   }
 
   marcarVelocidade(v: number): void {
@@ -194,7 +149,6 @@ export class Hud {
     if (fracao === null) {
       this.carregando.classList.remove('com-progresso');
       this.mostrarCarregando(false);
-      sub.textContent = 'Criando o mundo…';
       return;
     }
     this.mostrarCarregando(true);
@@ -211,7 +165,8 @@ export class Hud {
     this.fps.textContent = `${fps.toFixed(0)} fps · res ${pixelRatio.toFixed(2)}`;
   }
 
-  mostrarCarregando(sim: boolean): void {
+  mostrarCarregando(sim: boolean, texto = 'Criando o mundo…'): void {
+    if (sim) this.carregando.querySelector('.sub')!.textContent = texto;
     this.carregando.classList.toggle('some', !sim);
   }
 
@@ -224,8 +179,10 @@ export class Hud {
     if (ms > 0) this.timerAviso = window.setTimeout(() => this.aviso.classList.remove('visivel'), ms);
   }
 
-  fecharPaineis(): void {
-    this.painelMenu.classList.remove('aberto');
-    for (const p of this.raiz.querySelectorAll('.painel-lista.aberto')) p.classList.remove('aberto');
+  /** Fecha os painéis abertos. Devolve se havia algum. */
+  fecharPaineis(): boolean {
+    const abertos = this.raiz.querySelectorAll('.painel.aberto');
+    abertos.forEach((p) => p.classList.remove('aberto'));
+    return abertos.length > 0;
   }
 }

@@ -19,12 +19,17 @@ import { PessoasMesh } from './render/pessoas-mesh';
 import { AnimaisMesh } from './render/animais-mesh';
 import { ConstrucoesMesh } from './render/construcoes-mesh';
 import { Ceu } from './render/ceu';
-import { Hud, sementeAleatoria } from './ui/hud';
+import { AMBIENTE } from './render/texturas';
+import { Hud } from './ui/hud';
+import { MenuInicial, sementeAleatoria } from './ui/menu-inicial';
+import { aoMudarPreferencias, preferencias, vibrar } from './ui/config';
+import { AvisoDeitar, deitarTela } from './ui/tela-deitada';
+import { apagarMundo, deArquivo, gravarMundo, lerMundo, listarMundos, paraArquivo } from './shared/saves';
 import { PainelPessoa } from './ui/painel-pessoa';
 import { FeedEventos } from './ui/eventos';
 import { PainelDiario } from './ui/diario';
 import { COR_AMIZADE, COR_FAMILIA, COR_INIMIZADE, PainelCamadas } from './ui/camadas';
-import { Marcados } from './ui/marcados';
+import { gravarMarcados, lerMarcados, Marcados } from './ui/marcados';
 import { htmlMarcados, PainelLista } from './ui/listas';
 import { PainelEstatisticas } from './ui/estatisticas';
 import { MenuIdeias } from './ui/lupa';
@@ -41,7 +46,8 @@ const enviar = (msg: MsgParaSim) => worker.postMessage(msg);
 let terreno: DadosTerreno | null = null;
 let grupoMundo: THREE.Group | null = null;
 let cenario: CenarioMesh | null = null;
-let mostrarFps = false;
+/** Há um mundo aberto na tela (e não o menu inicial). */
+let noMundo = false;
 let tempoMundo = 0;
 let ultimasConstrucoes: Float32Array = new Float32Array(0);
 
@@ -177,7 +183,7 @@ const lupa = new MenuIdeias({
     };
   },
   plantar: (ideia, alvo, descricao) => {
-    navigator.vibrate?.([30, 40, 60]);
+    vibrar([30, 40, 60]);
     plantioPendente = descricao;
     enviar({ tipo: 'plantarIdeia', ideia, alvo });
   },
@@ -206,7 +212,7 @@ const painel = new PainelPessoa({
   },
   editarMente: (uid, tracos, crencas) => {
     enviar({ tipo: 'editarMente', uid, tracos, crencas });
-    navigator.vibrate?.(8);
+    vibrar(8);
   },
 });
 const feed = new FeedEventos((uid) => selecionarUid(uid, true));
@@ -232,8 +238,8 @@ const camera = new CameraControle(cena.camera, canvas, {
 const hud = new Hud({
   mudarVelocidade: (v) => enviar({ tipo: 'velocidade', valor: v }),
   pularAno: () => enviar({ tipo: 'pularAno' }),
-  gerarMundo: (config) => criarMundo(config),
-  alternarFps: (ligado) => (mostrarFps = ligado),
+  salvar: () => salvar((ok) => ok && hud.mostrarAviso('Mundo salvo.')),
+  sair: () => sair(),
   abrirMarcados: () => painelMarcados.abrir(htmlMarcados(marcados.lista())),
   abrirIdeias: () => lupa.abrir(),
   abrirEstatisticas: () => painelStats.abrir(),
@@ -290,14 +296,113 @@ setInterval(() => {
   if (uidSelecionado) enviar({ tipo: 'detalhes', uid: uidSelecionado });
 }, 400);
 
+// ---------- Menu inicial, salvar e sair ----------
+
+const raizUi = document.getElementById('ui')!;
+const avisoDeitar = new AvisoDeitar();
+const menu = new MenuInicial({
+  criar: (config) => criarMundo(config),
+  abrir: (id) => entrar(id, 'Abrindo o mundo…', { tipo: 'abrirMundo', id }),
+  listar: listarMundos,
+  apagar: async (id) => {
+    await apagarMundo(id);
+    gravarMarcados(id, []);
+  },
+  exportar: async (id) => {
+    const m = await lerMundo(id);
+    const texto = paraArquivo({ ...m, marcados: lerMarcados(id) });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([texto], { type: 'application/json' }));
+    const nome = m.resumo.config.nome.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'mundo';
+    link.download = `genesis-${nome}.json`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+  },
+  importar: async (arquivo) => {
+    const m = deArquivo(await arquivo.text());
+    // Sempre entra como um mundo novo: nunca escreve por cima de um que já existe.
+    const id = crypto.randomUUID();
+    await gravarMundo({ ...m.resumo, id, salvoEm: Date.now() }, m.foto);
+    gravarMarcados(id, m.marcados);
+    return m.resumo.config.nome;
+  },
+});
+raizUi.append(menu.el, avisoDeitar.el);
+raizUi.classList.add('sem-mundo');
+history.replaceState(null, '');
+
 function criarMundo(config: ConfigMundo): void {
+  const id = crypto.randomUUID();
+  entrar(id, 'Criando o mundo…', { tipo: 'criarMundo', id, config });
+}
+
+/** Sai do menu para um mundo. Vem sempre de um toque, então já deita a tela. */
+function entrar(id: string, texto: string, pedido: MsgParaSim): void {
+  void deitarTela();
   desselecionar();
   feed.limpar();
-  marcados.carregar(config.semente);
-  hud.mostrarCarregando(true);
+  marcados.carregar(id);
+  hud.mostrarCarregando(true, texto);
   // Dá tempo da tela de carregamento aparecer antes do trabalho pesado.
-  setTimeout(() => enviar({ tipo: 'criarMundo', config }), 50);
+  setTimeout(() => enviar(pedido), 50);
 }
+
+const esperandoSalvar: ((ok: boolean) => void)[] = [];
+
+function salvar(depois: (ok: boolean) => void = () => undefined): void {
+  if (!noMundo) return depois(true);
+  esperandoSalvar.push(depois);
+  enviar({ tipo: 'salvar' });
+}
+
+let saindo = false;
+/** Salva e volta ao menu. Se não der para salvar, só sai se o jogador confirmar. */
+function sair(): void {
+  if (saindo || !noMundo) return;
+  saindo = true;
+  salvar((ok) => {
+    saindo = false;
+    if (ok) return irAoMenu();
+    hud.mostrarAviso('Não consegui salvar. Toque aqui para sair mesmo assim.', 10000, irAoMenu);
+  });
+}
+
+function irAoMenu(): void {
+  noMundo = false;
+  enviar({ tipo: 'fecharMundo' });
+  hud.fecharPaineis();
+  desselecionar();
+  feed.limpar();
+  raizUi.classList.add('sem-mundo');
+  avisoDeitar.definirNoMundo(false);
+  void menu.abrir();
+  if ((history.state as { mundo?: boolean } | null)?.mundo) history.back();
+}
+
+// Salva a cada 2 minutos e sempre que o jogo sai da frente; escondido, o mundo fica parado.
+setInterval(() => {
+  if (document.visibilityState === 'visible') salvar();
+}, 120_000);
+document.addEventListener('visibilitychange', () => {
+  const escondido = document.visibilityState === 'hidden';
+  if (escondido) salvar();
+  enviar({ tipo: 'segundoPlano', valor: escondido });
+});
+
+// Botão voltar do celular: fecha o que estiver aberto; sem nada aberto, salva e volta ao menu.
+window.addEventListener('popstate', () => {
+  if (!noMundo) return;
+  const fechou = hud.fecharPaineis() || uidSelecionado !== 0;
+  history.pushState({ mundo: true }, '');
+  if (fechou) desselecionar();
+  else sair();
+});
+
+aoMudarPreferencias((p) => {
+  cena.definirNitidez({ baixa: 1, media: 1.5, alta: 2 }[p.qualidade]);
+  pessoas.distPonto = { baixa: 150, media: 260, alta: 400 }[p.qualidade];
+  avisoDeitar.atualizar();
+});
 
 /** Libera as malhas do mundo anterior. */
 function descartar(obj: THREE.Object3D): void {
@@ -320,7 +425,7 @@ worker.onmessage = (ev: MessageEvent<MsgDaSim>) => {
       }
       terreno = msg.terreno;
       grupoMundo = new THREE.Group();
-      const malhaTerreno = criarMeshTerreno(msg.terreno);
+      const malhaTerreno = criarMeshTerreno(msg.terreno, msg.cenario);
       cenario = new CenarioMesh(msg.terreno, msg.cenario);
       {
         const cen = cenario;
@@ -331,9 +436,28 @@ worker.onmessage = (ev: MessageEvent<MsgDaSim>) => {
       ceu.definirMateriais([malhaTerreno.userData.material as THREE.Material, ...cenario.materiais]);
       camera.posicionar(0, 0, 850);
       hud.definirNome(msg.config.nome);
+      noMundo = true;
+      menu.fechar();
+      raizUi.classList.remove('sem-mundo');
+      avisoDeitar.definirNoMundo(true);
+      enviar({ tipo: 'velocidade', valor: 1 });
+      hud.marcarVelocidade(1);
       hud.mostrarCarregando(false);
+      history.pushState({ mundo: true }, '');
+      // Já aparece em "Carregar mundo" desde o começo.
+      salvar();
+      void navigator.storage?.persist?.();
       break;
     }
+    case 'salvo':
+      if (msg.erro) hud.mostrarAviso(`Não consegui salvar: ${msg.erro}`, 6000);
+      else hud.marcarSalvo();
+      esperandoSalvar.shift()?.(!msg.erro);
+      break;
+    case 'mundoFalhou':
+      hud.mostrarCarregando(false);
+      hud.mostrarAviso(msg.mensagem, 6000);
+      break;
     case 'quadro':
       tempoMundo = msg.tempo;
       pessoas.receberQuadro(msg.posicoes, performance.now());
@@ -405,7 +529,7 @@ worker.onmessage = (ev: MessageEvent<MsgDaSim>) => {
           6000,
         );
       }
-      if (n[2] > 0) navigator.vibrate?.(80);
+      if (n[2] > 0) vibrar(80);
       break;
     }
     case 'progresso':
@@ -419,6 +543,7 @@ worker.onmessage = (ev: MessageEvent<MsgDaSim>) => {
 };
 
 // Laço de renderização.
+const deitado = matchMedia('(orientation: landscape) and (max-height: 560px)');
 let ultimo = performance.now();
 let fpsSuave = 60;
 let ultimoFpsUi = 0;
@@ -426,11 +551,21 @@ function quadro(agora: number): void {
   const dt = Math.min(0.1, (agora - ultimo) / 1000);
   ultimo = agora;
   if (dt > 0) fpsSuave += (1 / dt - fpsSuave) * 0.05;
-  // Com o painel da pessoa aberto, a imagem sobe para a pessoa não ficar escondida atrás dele.
-  cena.definirDeslocamento(painel.aberto && !painel.el.classList.contains('recolhida') ? 0.2 : 0);
+  // No menu inicial não há mundo para desenhar: poupa bateria.
+  if (!noMundo) {
+    requestAnimationFrame(quadro);
+    return;
+  }
+  // Com o painel da pessoa aberto, a imagem vai para a parte livre da tela: sobe com o celular em pé
+  // e vai para a direita com ele deitado.
+  const coberto = painel.aberto && !painel.el.classList.contains('recolhida');
+  if (!coberto) cena.definirDeslocamento(0, 0);
+  else if (deitado.matches) cena.definirDeslocamento(0, painel.el.offsetWidth / window.innerWidth / 2);
+  else cena.definirDeslocamento(0.2, 0);
   cena.animar(dt);
   camera.atualizar(dt);
   const data = dataDoTempo(tempoMundo);
+  AMBIENTE.uTempo.value = (agora / 1000) % 10000;
   ceu.atualizar(data.fracaoDia, data.fracaoAno);
   pessoas.atualizar(cena.camera, agora, agora / 1000);
   fumaca.atualizar(Math.min(0.1, dt), pessoas.fontesFumaca, window.innerHeight);
@@ -445,7 +580,7 @@ function quadro(agora: number): void {
   }
   cena.renderizar();
   cena.ajustarResolucao(fpsSuave, agora);
-  if (mostrarFps && agora - ultimoFpsUi > 500) {
+  if (preferencias.fps && agora - ultimoFpsUi > 500) {
     hud.atualizarFps(fpsSuave, cena.pixelRatio);
     ultimoFpsUi = agora;
   }
@@ -453,14 +588,24 @@ function quadro(agora: number): void {
 }
 requestAnimationFrame(quadro);
 
-iniciarPwa((atualizar) => hud.mostrarAviso('Nova versão disponível, toque para atualizar', 0, atualizar));
+iniciarPwa((atualizar) =>
+  hud.mostrarAviso('Nova versão disponível, toque para atualizar', 0, () =>
+    salvar((ok) => ok && atualizar()),
+  ),
+);
 
-// Mundo inicial.
-const s = sementeAleatoria();
-criarMundo({ nome: `Ilha ${s}`, semente: s, tipoTerreno: 'ilha', abundancia: 0.5, populacao: 300 });
+const parametros = new URLSearchParams(location.search);
+hud.mostrarCarregando(false);
+if (parametros.has('debug') && !parametros.has('menu')) {
+  // Testes automatizados entram direto num mundo.
+  const s = sementeAleatoria();
+  criarMundo({ nome: `Ilha ${s}`, semente: s, tipoTerreno: 'ilha', abundancia: 0.5, populacao: 300 });
+} else {
+  void menu.abrir();
+}
 
 // Ganchos de teste automatizado (só com ?debug na URL).
-if (new URLSearchParams(location.search).has('debug')) {
+if (parametros.has('debug')) {
   Object.assign(window, {
     genesisDebug: {
       /** Seleciona a pessoa do espaço i e aproxima a câmera dela. */

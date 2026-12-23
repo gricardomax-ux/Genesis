@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { Bioma, type DadosTerreno } from '../shared/tipos';
+import { Bioma, type DadosCenario, type DadosTerreno } from '../shared/tipos';
+import { materialAgua, materialChao } from './texturas';
 
-/** Cores chapadas de cada bioma (estilo low poly). */
+/** Cor de base de cada bioma (o shader do chão põe manchas, grão e pedra por cima). */
 const CORES: Record<number, THREE.Color> = {
   [Bioma.Mar]: new THREE.Color('#d9c48a'),
   [Bioma.AguaDoce]: new THREE.Color('#7c6a48'),
@@ -20,13 +21,13 @@ function variacao(i: number): number {
   return ((h >>> 0) % 1000) / 1000 - 0.5;
 }
 
-/** Cria a malha do terreno (sombreamento chapado) e a da água doce. O material do chão fica em `userData.material`. */
-export function criarMeshTerreno(t: DadosTerreno): THREE.Group {
+/** Cria a malha do terreno e a da água. O material do chão fica em `userData.material`. */
+export function criarMeshTerreno(t: DadosTerreno, c: DadosCenario): THREE.Group {
   const grupo = new THREE.Group();
   const { n, tamanho, alturas, biomas } = t;
   const pos = new Float32Array(n * n * 3);
   const cor = new Float32Array(n * n * 3);
-  const c = new THREE.Color();
+  const tinta = new THREE.Color();
   for (let j = 0; j < n; j++) {
     for (let i = 0; i < n; i++) {
       const k = j * n + i;
@@ -34,13 +35,13 @@ export function criarMeshTerreno(t: DadosTerreno): THREE.Group {
       pos[k * 3] = (i / (n - 1)) * tamanho - tamanho / 2;
       pos[k * 3 + 1] = h;
       pos[k * 3 + 2] = (j / (n - 1)) * tamanho - tamanho / 2;
-      c.copy(CORES[biomas[k]]);
-      if (biomas[k] === Bioma.Mar) c.lerp(FUNDO, Math.min(1, -h / 18));
+      tinta.copy(CORES[biomas[k]]);
+      if (biomas[k] === Bioma.Mar) tinta.lerp(FUNDO, Math.min(1, -h / 18));
       const v = variacao(k) * 0.07;
-      c.offsetHSL(0, 0, v);
-      cor[k * 3] = c.r;
-      cor[k * 3 + 1] = c.g;
-      cor[k * 3 + 2] = c.b;
+      tinta.offsetHSL(0, 0, v);
+      cor[k * 3] = tinta.r;
+      cor[k * 3 + 1] = tinta.g;
+      cor[k * 3 + 2] = tinta.b;
     }
   }
   const indices = new Uint32Array((n - 1) * (n - 1) * 6);
@@ -66,7 +67,7 @@ export function criarMeshTerreno(t: DadosTerreno): THREE.Group {
   geo.setIndex(new THREE.BufferAttribute(indices, 1));
   geo.computeVertexNormals();
   geo.computeBoundingSphere();
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  const mat = materialChao(t, c);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'terreno';
   grupo.add(mesh);
@@ -74,7 +75,7 @@ export function criarMeshTerreno(t: DadosTerreno): THREE.Group {
 
   const agua = criarMeshAguaDoce(t);
   if (agua) grupo.add(agua);
-  grupo.add(criarMar(tamanho));
+  grupo.add(criarMar(t));
   return grupo;
 }
 
@@ -150,12 +151,7 @@ function criarMeshAguaDoce(t: DadosTerreno): THREE.Mesh | null {
   geo.setAttribute('color', new THREE.BufferAttribute(cor, 3));
   geo.setIndex(indices);
   geo.computeVertexNormals();
-  const mat = new THREE.MeshLambertMaterial({
-    vertexColors: true,
-    transparent: true,
-    opacity: 0.85,
-    depthWrite: false,
-  });
+  const mat = materialAgua({ vertexColors: true, opacity: 0.85 }, null);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'aguaDoce';
   mesh.renderOrder = 1;
@@ -163,15 +159,10 @@ function criarMeshAguaDoce(t: DadosTerreno): THREE.Mesh | null {
 }
 
 /** Plano de mar no nível 0, bem maior que o mapa para esconder a borda. */
-function criarMar(tamanho: number): THREE.Mesh {
-  const geo = new THREE.PlaneGeometry(tamanho * 6, tamanho * 6);
+function criarMar(t: DadosTerreno): THREE.Mesh {
+  const geo = new THREE.PlaneGeometry(t.tamanho * 6, t.tamanho * 6);
   geo.rotateX(-Math.PI / 2);
-  const mat = new THREE.MeshLambertMaterial({
-    color: '#3f8fb8',
-    transparent: true,
-    opacity: 0.8,
-    depthWrite: false,
-  });
+  const mat = materialAgua({ color: '#1c6a96', opacity: 0.86 }, t);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'mar';
   mesh.renderOrder = 1;

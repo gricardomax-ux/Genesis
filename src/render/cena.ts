@@ -10,12 +10,15 @@ export class Cena {
 
   /** Pixel ratio atual (cai sozinho se o fps estiver baixo). */
   pixelRatio: number;
-  private readonly pixelRatioMax: number;
+  private pixelRatioMax: number;
   private amostrasFps: number[] = [];
   private ultimoAjuste = 0;
   /** Fração da altura da tela para "subir" a imagem (quando um painel cobre a parte de baixo). */
   private deslocamento = 0;
   private deslocamentoAlvo = 0;
+  /** O mesmo para a direita (com a tela deitada, os painéis ficam à esquerda). */
+  private deslocamentoX = 0;
+  private deslocamentoXAlvo = 0;
 
   constructor(readonly canvas: HTMLCanvasElement) {
     const dpr = window.devicePixelRatio || 1;
@@ -53,25 +56,37 @@ export class Cena {
     this.aplicarDeslocamento();
   }
 
-  /** Sobe a imagem uma fração da altura da tela, com transição suave (ver `animar`). */
-  definirDeslocamento(fracao: number): void {
-    this.deslocamentoAlvo = fracao;
+  /** Limite de nitidez da tela conforme a qualidade escolhida. */
+  definirNitidez(maximo: number): void {
+    this.pixelRatioMax = Math.min(window.devicePixelRatio || 1, maximo);
+    this.pixelRatio = this.pixelRatioMax;
+    this.amostrasFps = [];
+    this.renderer.setPixelRatio(this.pixelRatio);
+    this.redimensionar();
+  }
+
+  /** Move a imagem para a parte livre da tela: frações da altura (para cima) e da largura (para a direita). */
+  definirDeslocamento(cima: number, direita: number): void {
+    this.deslocamentoAlvo = cima;
+    this.deslocamentoXAlvo = direita;
   }
 
   private aplicarDeslocamento(): void {
     const w = window.innerWidth;
     const h = window.innerHeight;
-    if (Math.abs(this.deslocamento) < 0.001) this.camera.clearViewOffset();
-    else this.camera.setViewOffset(w, h, 0, h * this.deslocamento, w, h);
+    if (Math.abs(this.deslocamento) + Math.abs(this.deslocamentoX) < 0.001) this.camera.clearViewOffset();
+    else this.camera.setViewOffset(w, h, -w * this.deslocamentoX, h * this.deslocamento, w, h);
     this.camera.updateProjectionMatrix();
   }
 
   /** Avança a transição do deslocamento. dt em segundos. */
   animar(dt: number): void {
-    if (Math.abs(this.deslocamento - this.deslocamentoAlvo) < 0.001) return;
-    this.deslocamento += (this.deslocamentoAlvo - this.deslocamento) * (1 - Math.exp(-dt * 8));
-    if (Math.abs(this.deslocamento - this.deslocamentoAlvo) < 0.002)
-      this.deslocamento = this.deslocamentoAlvo;
+    const dy = this.deslocamentoAlvo - this.deslocamento;
+    const dx = this.deslocamentoXAlvo - this.deslocamentoX;
+    if (dx === 0 && dy === 0) return;
+    const f = 1 - Math.exp(-dt * 8);
+    this.deslocamento = Math.abs(dy) < 0.002 ? this.deslocamentoAlvo : this.deslocamento + dy * f;
+    this.deslocamentoX = Math.abs(dx) < 0.002 ? this.deslocamentoXAlvo : this.deslocamentoX + dx * f;
     this.aplicarDeslocamento();
   }
 

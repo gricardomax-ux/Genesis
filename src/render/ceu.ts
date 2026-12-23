@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Rng } from '../shared/rng';
 import type { Cena } from './cena';
+import { AMBIENTE } from './texturas';
 
 /** Cor do céu ao longo do dia (fração do dia → cor). */
 const CEU: [number, string][] = [
@@ -108,6 +109,8 @@ export class Ceu {
       sol.color.set('#9fb4ff');
       sol.intensity = 0.55 * Math.min(1, -elev * 3);
     }
+    AMBIENTE.uSol.value.copy(sol.position).normalize();
+    AMBIENTE.uLuzSol.value.copy(sol.color).multiplyScalar(sol.intensity * 0.6);
     ambiente.intensity = 0.8 + 0.5 * dia;
     ambiente.color.set('#6273b8').lerp(new THREE.Color('#dcefff'), dia);
     ambiente.groundColor.set('#1d1a2a').lerp(new THREE.Color('#6b5a3e'), dia);

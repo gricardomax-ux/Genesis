@@ -1,5 +1,26 @@
+const chaveMarcados = (idMundo: string) => `genesis-marcados-${idMundo}`;
+
+/** Marcados de um mundo salvo (para exportar). */
+export function lerMarcados(idMundo: string): [number, string][] {
+  try {
+    return JSON.parse(localStorage.getItem(chaveMarcados(idMundo)) ?? '[]') as [number, string][];
+  } catch {
+    return [];
+  }
+}
+
+/** Grava (ou apaga, se vazio) os marcados de um mundo importado ou removido. */
+export function gravarMarcados(idMundo: string, lista: [number, string][]): void {
+  try {
+    if (lista.length) localStorage.setItem(chaveMarcados(idMundo), JSON.stringify(lista));
+    else localStorage.removeItem(chaveMarcados(idMundo));
+  } catch {
+    // Sem espaço ou modo privado.
+  }
+}
+
 /**
- * Pessoas marcadas com estrela pelo jogador. Ficam salvas no aparelho por mundo (semente),
+ * Pessoas marcadas com estrela pelo jogador. Ficam salvas no aparelho por mundo,
  * e só elas geram notificações.
  */
 export class Marcados {
@@ -9,8 +30,8 @@ export class Marcados {
   constructor(private readonly aoMudar: (uids: number[]) => void) {}
 
   /** Carrega os marcados salvos para este mundo. */
-  carregar(semente: string): void {
-    this.chave = `genesis-marcados-${semente}`;
+  carregar(idMundo: string): void {
+    this.chave = chaveMarcados(idMundo);
     this.mapa.clear();
     try {
       const salvo = JSON.parse(localStorage.getItem(this.chave) ?? '[]') as [number, string][];

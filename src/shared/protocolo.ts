@@ -121,7 +121,14 @@ export interface DescobertaVista {
 
 /** Mensagens da interface para o worker da simulação. */
 export type MsgParaSim =
-  | { tipo: 'criarMundo'; config: ConfigMundo }
+  | { tipo: 'criarMundo'; id: string; config: ConfigMundo }
+  /** Abre um mundo salvo no aparelho. */
+  | { tipo: 'abrirMundo'; id: string }
+  /** Grava o mundo atual no aparelho (responde 'salvo'). */
+  | { tipo: 'salvar' }
+  | { tipo: 'fecharMundo' }
+  /** O jogo foi para segundo plano (para de simular) ou voltou. */
+  | { tipo: 'segundoPlano'; valor: boolean }
   | { tipo: 'velocidade'; valor: number }
   | { tipo: 'pularAno' }
   | { tipo: 'detalhes'; uid: number }
@@ -140,6 +147,9 @@ export type MsgParaSim =
 
 /** Mensagens do worker para a interface. */
 export type MsgDaSim =
+  | { tipo: 'salvo'; erro?: string }
+  /** Não deu para criar ou abrir o mundo. */
+  | { tipo: 'mundoFalhou'; mensagem: string }
   | { tipo: 'mundoPronto'; config: ConfigMundo; terreno: DadosTerreno; cenario: DadosCenario }
   | {
       tipo: 'quadro';

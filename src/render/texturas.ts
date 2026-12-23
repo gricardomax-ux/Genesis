@@ -1,0 +1,281 @@
+/**
+ * Texturas feitas por código (sem arquivos de imagem) e os trechos de shader que dão ao chão, à
+ * água, às plantas e às pedras uma aparência natural. Tudo é barato: poucas leituras de textura
+ * por ponto da tela, sem sombras em tempo real.
+ */
+import * as THREE from 'three';
+import { Rng } from '../shared/rng';
+import type { DadosCenario, DadosTerreno } from '../shared/tipos';
+
+/** Valores que mudam a cada quadro, divididos por todos os materiais. */
+export const AMBIENTE = {
+  uTempo: { value: 0 },
+  uSol: { value: new THREE.Vector3(0, 1, 0) },
+  uLuzSol: { value: new THREE.Color() },
+};
+
+const N = 256;
+
+/** Ruído suave que se repete sem emenda, com `celulas` por lado. */
+function camada(rng: Rng, celulas: number): Float32Array {
+  const g = new Float32Array(celulas * celulas);
+  for (let k = 0; k < g.length; k++) g[k] = rng.real();
+  const out = new Float32Array(N * N);
+  const suave = (t: number) => t * t * (3 - 2 * t);
+  for (let y = 0; y < N; y++)
+    for (let x = 0; x < N; x++) {
+      const fx = (x / N) * celulas;
+      const fy = (y / N) * celulas;
+      const x0 = Math.floor(fx);
+      const y0 = Math.floor(fy);
+      const x1 = (x0 + 1) % celulas;
+      const y1 = (y0 + 1) % celulas;
+      const tx = suave(fx - x0);
+      const ty = suave(fy - y0);
+      const a = g[y0 * celulas + x0] * (1 - tx) + g[y0 * celulas + x1] * tx;
+      const b = g[y1 * celulas + x0] * (1 - tx) + g[y1 * celulas + x1] * tx;
+      out[y * N + x] = a * (1 - ty) + b * ty;
+    }
+  return out;
+}
+
+/** Vermelho: manchas largas. Verde: grão fino. */
+function criarRuido(): THREE.DataTexture {
+  const rng = new Rng('texturas');
+  const largas = [4, 8, 16, 32].map((c) => camada(rng, c));
+  const finas = [32, 64, 128].map((c) => camada(rng, c));
+  const d = new Uint8Array(N * N * 4);
+  for (let k = 0; k < N * N; k++) {
+    d[k * 4] = 255 * (largas[0][k] * 0.4 + largas[1][k] * 0.3 + largas[2][k] * 0.2 + largas[3][k] * 0.1);
+    d[k * 4 + 1] = 255 * (finas[0][k] * 0.4 + finas[1][k] * 0.35 + finas[2][k] * 0.25);
+    d[k * 4 + 3] = 255;
+  }
+  const t = new THREE.DataTexture(d, N, N);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 4;
+  t.needsUpdate = true;
+  return t;
+}
+const RUIDO = { value: criarRuido() };
+
+/** Sombra das árvores, arbustos e pedras no chão, pintada uma vez numa imagem do mapa inteiro. */
+function criarSombras(t: DadosTerreno, c: DadosCenario): THREE.DataTexture {
+  const n = 1024;
+  const d = new Uint8Array(n * n);
+  const porMetro = n / t.tamanho;
+  const manchar = (x: number, z: number, raio: number, forca: number) => {
+    const cx = (x + t.tamanho / 2) * porMetro;
+    const cz = (z + t.tamanho / 2) * porMetro;
+    const r = raio * porMetro;
+    for (let j = Math.max(0, Math.floor(cz - r)); j <= Math.min(n - 1, cz + r); j++)
+      for (let i = Math.max(0, Math.floor(cx - r)); i <= Math.min(n - 1, cx + r); i++) {
+        const q = 1 - Math.hypot(i - cx, j - cz) / r;
+        if (q > 0) d[j * n + i] = Math.max(d[j * n + i], 255 * forca * Math.min(1, q * 1.8));
+      }
+  };
+  for (let k = 0; k < c.arvores.length; k += 4)
+    manchar(c.arvores[k], c.arvores[k + 1], 4.6 * c.arvores[k + 2], 1);
+  for (let k = 0; k < c.arbustos.length; k += 4)
+    manchar(c.arbustos[k], c.arbustos[k + 1], 2.4 * c.arbustos[k + 2], 0.8);
+  for (let k = 0; k < c.pedras.length; k += 4)
+    manchar(c.pedras[k], c.pedras[k + 1], 2.2 * c.pedras[k + 2], 0.8);
+  const tex = new THREE.DataTexture(d, n, n, THREE.RedFormat);
+  tex.magFilter = tex.minFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** Altura do chão perto do nível do mar (-4 a 4 m), para a espuma da praia. */
+function criarAlturas(t: DadosTerreno): THREE.DataTexture {
+  // Largura par de 4 em 4 evita linhas desalinhadas na placa de vídeo.
+  const d = new Uint8Array(t.n * t.n * 4);
+  for (let k = 0; k < t.n * t.n; k++) d[k * 4] = Math.max(0, Math.min(255, ((t.alturas[k] + 4) / 8) * 255));
+  const tex = new THREE.DataTexture(d, t.n, t.n);
+  tex.magFilter = tex.minFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+const VERTICE_MUNDO = `#include <begin_vertex>
+  vMundo = (modelMatrix * vec4(position, 1.0)).xyz;`;
+
+/** Chão: manchas, grão, pedra nas encostas, areia molhada e sombra das árvores. */
+export function materialChao(t: DadosTerreno, c: DadosCenario): THREE.MeshLambertMaterial {
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const sombra = { value: criarSombras(t, c) };
+  mat.addEventListener('dispose', () => sombra.value.dispose());
+  mat.onBeforeCompile = (s) => {
+    s.uniforms.uRuido = RUIDO;
+    s.uniforms.uSombra = sombra;
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vMundo;\nvarying float vPlano;')
+      .replace('#include <begin_vertex>', `${VERTICE_MUNDO}\n  vPlano = normal.y;`);
+    s.fragmentShader = s.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying vec3 vMundo;
+        varying float vPlano;
+        uniform sampler2D uRuido;
+        uniform sampler2D uSombra;`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        vec2 pm = vMundo.xz;
+        float perto = 1.0 - smoothstep(60.0, 420.0, length(vViewPosition));
+        float larga = texture2D(uRuido, pm / 310.0).r;
+        float media = texture2D(uRuido, pm / 61.0 + 0.37).r;
+        float grao = texture2D(uRuido, pm / 9.0).g;
+        float fino = texture2D(uRuido, pm.yx / 2.3).g;
+        float verde = smoothstep(0.02, 0.12, diffuseColor.g - max(diffuseColor.r, diffuseColor.b));
+        // Capim: tons quentes e frios em manchas, com tufos de perto.
+        vec3 tom = mix(vec3(0.72, 0.86, 0.70), vec3(1.22, 1.10, 0.86), smoothstep(0.3, 0.7, larga * 0.5 + media * 0.5));
+        diffuseColor.rgb *= mix(vec3(0.88 + 0.24 * media), tom, verde);
+        diffuseColor.rgb *= 1.0 + (grao - 0.5) * mix(0.5, 0.75, verde) * mix(0.35, 1.0, perto);
+        diffuseColor.rgb *= 1.0 + (fino - 0.5) * 0.9 * perto;
+        // Encostas: a terra some e aparece a pedra, em camadas.
+        float rocha = smoothstep(0.80, 0.62, vPlano + (grao - 0.5) * 0.22);
+        float veio = texture2D(uRuido, vec2(vMundo.y / 14.0, (pm.x + pm.y) / 160.0)).r;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.25, 0.225, 0.20) * (0.55 + veio * 0.6 + grao * 0.5), rocha * 0.85);
+        // Areia molhada na beira.
+        diffuseColor.rgb *= mix(0.62, 1.0, smoothstep(-0.1, 1.1, vMundo.y + (media - 0.5) * 0.8));
+        diffuseColor.rgb *= 1.0 - 0.55 * texture2D(uSombra, pm / ${t.tamanho.toFixed(1)} + 0.5).r;`,
+      )
+      .replace(
+        '#include <normal_fragment_begin>',
+        `#include <normal_fragment_begin>
+        {
+          // Relevo miúdo: inclina a luz conforme o grão, sem criar mais triângulos.
+          float e = 0.35;
+          float hx = texture2D(uRuido, (pm + vec2(e, 0.0)) / 9.0).g - grao;
+          float hz = texture2D(uRuido, (pm + vec2(0.0, e)) / 9.0).g - grao;
+          vec3 inclina = (viewMatrix * vec4(hx, 0.0, hz, 0.0)).xyz;
+          normal = normalize(normal - inclina * (0.8 + 2.4 * rocha) * perto);
+        }`,
+      );
+  };
+  return mat;
+}
+
+/** Água: ondas, reflexo do céu e brilho do sol. No mar, espuma onde encosta na praia. */
+export function materialAgua(
+  parametros: THREE.MeshLambertMaterialParameters,
+  mar: DadosTerreno | null,
+): THREE.MeshLambertMaterial {
+  const mat = new THREE.MeshLambertMaterial({ transparent: true, depthWrite: false, ...parametros });
+  const alturas = mar ? { value: criarAlturas(mar) } : null;
+  if (alturas) mat.addEventListener('dispose', () => alturas.value.dispose());
+  mat.customProgramCacheKey = () => (mar ? 'mar' : 'agua-doce');
+  mat.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, AMBIENTE, { uRuido: RUIDO });
+    if (alturas) s.uniforms.uAlturas = alturas;
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vMundo;')
+      .replace('#include <begin_vertex>', VERTICE_MUNDO);
+    s.fragmentShader = s.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying vec3 vMundo;
+        uniform sampler2D uRuido;
+        uniform sampler2D uAlturas;
+        uniform float uTempo;
+        uniform vec3 uSol;
+        uniform vec3 uLuzSol;
+        vec2 onda(vec2 p) {
+          float a = texture2D(uRuido, p / 34.0 + uTempo * vec2(0.011, 0.007)).r;
+          float b = texture2D(uRuido, p.yx / 13.0 - uTempo * vec2(0.013, 0.019)).r;
+          float c = texture2D(uRuido, p / 190.0 + uTempo * 0.002).r;
+          return vec2(a - b, b - c);
+        }`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        float espuma = 0.0;
+        ${
+          mar
+            ? `vec2 uvm = vMundo.xz / ${mar.tamanho.toFixed(1)} + 0.5;
+        if (uvm.x > 0.0 && uvm.x < 1.0 && uvm.y > 0.0 && uvm.y < 1.0) {
+          float fundo = -(texture2D(uAlturas, uvm).r * 8.0 - 4.0);
+          float quebra = texture2D(uRuido, vMundo.xz / 17.0).r;
+          float faixa = fundo + quebra * 1.1 + sin(uTempo * 0.7 + quebra * 9.0) * 0.22;
+          espuma = smoothstep(1.15, 0.55, faixa) * (0.45 + 0.55 * texture2D(uRuido, vMundo.xz / 5.0 + uTempo * 0.02).g);
+          // Água rasa: mais clara e transparente.
+          float raso = smoothstep(3.6, 0.3, fundo);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.52, 0.52), raso * 0.6);
+          diffuseColor.a *= 1.0 - raso * 0.35;
+        }
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92), espuma);
+        diffuseColor.a = max(diffuseColor.a, espuma * 0.9);`
+            : ''
+        }`,
+      )
+      .replace(
+        '#include <opaque_fragment>',
+        `vec3 paraCamera = normalize(cameraPosition - vMundo);
+        float longe = length(cameraPosition - vMundo);
+        vec2 on = onda(vMundo.xz) * mix(0.32, 0.12, smoothstep(80.0, 900.0, longe));
+        vec3 nAgua = normalize(vec3(on.x, 1.0, on.y));
+        float fres = pow(1.0 - max(dot(nAgua, paraCamera), 0.0), 4.0) * (1.0 - espuma);
+        #ifdef USE_FOG
+          outgoingLight = mix(outgoingLight, fogColor * vec3(0.72, 0.86, 0.98), clamp(0.03 + fres * 0.75, 0.0, 0.6));
+        #endif
+        outgoingLight *= 1.0 + (on.x + on.y) * 0.8;
+        float brilho = pow(max(dot(reflect(-uSol, nAgua), paraCamera), 0.0), 180.0);
+        outgoingLight += uLuzSol * brilho * 0.8 * (1.0 - espuma);
+        diffuseColor.a = clamp(diffuseColor.a + fres * 0.3 + brilho, 0.0, 1.0);
+        #include <opaque_fragment>`,
+      );
+  };
+  return mat;
+}
+
+/**
+ * Plantas e pedras: grão na cor (a partir da posição dentro do objeto) e, nas plantas,
+ * um balanço leve de vento que cresce com a altura.
+ */
+export function materialNatural(
+  parametros: THREE.MeshLambertMaterialParameters,
+  tipo: 'planta' | 'pedra',
+): THREE.MeshLambertMaterial {
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, ...parametros });
+  const planta = tipo === 'planta';
+  mat.customProgramCacheKey = () => tipo;
+  mat.onBeforeCompile = (s) => {
+    s.uniforms.uRuido = RUIDO;
+    s.uniforms.uTempo = AMBIENTE.uTempo;
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLocal;\nuniform float uTempo;')
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vLocal = position;
+        #ifdef USE_INSTANCING
+          vLocal += instanceMatrix[3].xyz * 0.37;
+          ${
+            planta
+              ? `float fase = instanceMatrix[3].x * 0.05 + instanceMatrix[3].z * 0.07;
+          float vento = position.y * position.y * 0.0035;
+          transformed.x += sin(uTempo * 1.1 + fase) * vento;
+          transformed.z += cos(uTempo * 0.8 + fase * 1.3) * vento * 0.7;`
+              : ''
+          }
+        #endif`,
+      );
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLocal;\nuniform sampler2D uRuido;')
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        float g1 = texture2D(uRuido, vLocal.xy / ${planta ? '6.0' : '9.0'} + vLocal.z * 0.13).g;
+        float g2 = texture2D(uRuido, vLocal.zy / ${planta ? '2.6' : '4.0'} + vLocal.x * 0.11).g;
+        diffuseColor.rgb *= ${planta ? '0.25 + g1 * 0.8 + g2 * 0.75' : '0.35 + g1 * 0.7 + g2 * 0.6'};`,
+      );
+  };
+  return mat;
+}
