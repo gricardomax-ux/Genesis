@@ -1979,15 +1979,6 @@ input:focus-visible {
 .painel-ideias textarea + * {
   margin-top: 8px;
 }
-.sem-chave p {
-  margin: 4px 0 8px;
-}
-[data-ia] .nota a {
-  color: var(--divino);
-}
-[data-ia] .linha span {
-  flex: 1;
-}
 /* O convite para deitar a tela não pode cobrir o botão de falar. */
 #ui:has(.painel-ideias.aberto) .aviso-deitar {
   display: none;

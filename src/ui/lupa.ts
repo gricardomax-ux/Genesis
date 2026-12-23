@@ -12,7 +12,7 @@ import {
   type IdeiaEscolhida,
 } from '../ideias/gramatica';
 import { BuscaIdeias } from '../ideias/busca';
-import { aoMudarChaveIA, temChaveIA } from '../ia/chave';
+import { ENDERECO_IA } from '../ia/endereco';
 import { MAX_FRASE, limparFrase } from '../ia/frase';
 
 /**
@@ -47,8 +47,6 @@ export interface AcoesLupa {
   plantar: (ideia: IdeiaEscolhida, alvo: AlvoIdeia, descricao: string) => void;
   /** Frase livre, para a IA julgar. */
   falar: (frase: string, alvo: AlvoIdeia, descricao: string) => void;
-  /** Abre as configurações, onde fica a chave da IA. */
-  abrirConfiguracoes: () => void;
   pedirNomes: () => void;
   contexto: () => ContextoAlvo;
 }
@@ -103,6 +101,7 @@ export class MenuIdeias {
   private readonly forca: HTMLInputElement;
   private readonly forcaTexto: HTMLElement;
   private readonly alvosEl: HTMLElement;
+  private alvosHtml = '';
   private readonly botaoPlantar: HTMLButtonElement;
   private readonly botaoFav: HTMLButtonElement;
 
@@ -161,9 +160,6 @@ export class MenuIdeias {
       ev.preventDefault();
       if (!this.botaoPlantar.disabled) this.plantar();
     };
-    aoMudarChaveIA(() => {
-      if (this.aberto) this.render();
-    });
     this.alvosEl.onclick = (ev) => {
       const b = (ev.target as HTMLElement).closest<HTMLElement>('[data-alvo]');
       if (!b) return;
@@ -314,10 +310,8 @@ export class MenuIdeias {
   }
 
   private htmlEscrever(): string {
-    if (!temChaveIA())
-      return `<div class="sem-chave"><p><b>Fale com as pessoas do seu jeito.</b> Você escreve qualquer frase e uma IA decide, pela personalidade e pela vida de quem ouve, se a pessoa aceita, fica em dúvida ou rejeita.</p>
-        <p class="nota">Para ligar, coloque a sua chave da IA nas configurações. Sem ela, as outras abas continuam funcionando.</p>
-        <button class="principal" data-config-ia>Colocar a chave</button></div>`;
+    if (!ENDERECO_IA)
+      return '<p class="nota">Logo você vai poder escrever qualquer frase aqui, e a pessoa vai reagir do jeito dela. Por enquanto, use as ideias das outras abas.</p>';
     const recentes = this.frases
       .map((f, k) => `<button class="item" data-frase="${k}">${escapar(f)}</button>`)
       .join('');
@@ -372,7 +366,6 @@ export class MenuIdeias {
     const b = (ev.target as HTMLElement).closest<HTMLElement>('button');
     if (!b) return;
     const d = b.dataset;
-    if (d.configIa !== undefined) return this.acoes.abrirConfiguracoes();
     if (d.frase !== undefined) {
       this.frase = this.frases[Number(d.frase)];
       this.render();
@@ -436,7 +429,7 @@ export class MenuIdeias {
     this.previa.textContent = a ? this.textoSeguro(a) : 'Escolha uma ideia';
     this.previa.classList.toggle('vazia', !a);
     const escrever = this.aba === 'escrever';
-    this.botaoPlantar.disabled = escrever ? !temChaveIA() || this.ouvindo || !this.frase.trim() : !a;
+    this.botaoPlantar.disabled = escrever ? !ENDERECO_IA || this.ouvindo || !this.frase.trim() : !a;
     this.botaoPlantar.textContent = !escrever
       ? '✨ Plantar ideia'
       : this.ouvindo
@@ -472,6 +465,9 @@ export class MenuIdeias {
           `<option value="${g.id}" ${g.id === this.grupoEscolhido && this.tipoAlvo === 'grupo' ? 'selected' : ''}>${escapar(g.nome)}</option>`,
       )
       .join('')}</select>`;
+    // Refazer os botões à toa engoliria um toque no meio e fecharia a lista de bandos.
+    if (html === this.alvosHtml) return;
+    this.alvosHtml = html;
     this.alvosEl.innerHTML = html;
   }
 

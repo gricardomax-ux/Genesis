@@ -132,13 +132,6 @@ export class Hud {
     aoMudarPreferencias((p) => (this.fps.style.display = p.fps ? '' : 'none'));
   }
 
-  /** Abre o menu já na parte da chave da IA. */
-  abrirChaveIA(): void {
-    this.fecharPaineis();
-    this.painelMenu.classList.add('aberto');
-    this.painelMenu.querySelector('[data-ia]')!.scrollIntoView({ block: 'center' });
-  }
-
   /** Mostra no menu a hora do último salvamento. */
   marcarSalvo(): void {
     const hora = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });

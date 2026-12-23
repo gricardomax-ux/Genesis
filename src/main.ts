@@ -199,7 +199,6 @@ const lupa = new MenuIdeias({
     enviar({ tipo: 'plantarIdeia', ideia, alvo });
   },
   falar: (frase, alvo, descricao) => void falar(frase, alvo, descricao),
-  abrirConfiguracoes: () => hud.abrirChaveIA(),
 });
 let plantioPendente = '';
 const resumir = (t: string) => (t.length > 70 ? `${t.slice(0, 68).trimEnd()}…` : t).split(':')[0];
@@ -233,14 +232,8 @@ async function falar(frase: string, alvo: AlvoIdeia, descricao: string): Promise
     lupa.fraseJulgada(frase);
   } catch (e) {
     // Falha ao baixar o próprio módulo (sem internet) cai aqui com uma mensagem em inglês.
-    const m =
-      e instanceof TypeError || !(e instanceof Error) ? 'Sem conexão com a IA. Veja a internet.' : e.message;
-    if (visita === naVisita)
-      hud.mostrarAviso(
-        m,
-        8000,
-        e instanceof Error && 'semChave' in e && e.semChave ? () => hud.abrirChaveIA() : undefined,
-      );
+    const m = e instanceof TypeError || !(e instanceof Error) ? 'Erro: sem conexão com a IA.' : e.message;
+    if (visita === naVisita) hud.mostrarAviso(m, 5000);
   } finally {
     lupa.aguardar(false);
   }

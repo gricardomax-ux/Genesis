@@ -1,15 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import Anthropic from '@anthropic-ai/sdk';
-import {
-  ESQUEMA_GRUPO,
-  ESQUEMA_PESSOA,
-  INSTRUCOES_GRUPO,
-  INSTRUCOES_PESSOA,
-  descreverPessoa,
-  interpretar,
-} from '../src/ia/julgamento';
+import { ESQUEMA_GRUPO, ESQUEMA_PESSOA, INSTRUCOES_GRUPO, INSTRUCOES_PESSOA } from '../servidor/instrucoes';
+import servidor, { traduzirErro } from '../servidor/index';
+import { descreverPessoa, interpretar } from '../src/ia/julgamento';
+import { julgar } from '../src/ia/cliente';
 import { limparFrase } from '../src/ia/frase';
-import { traduzirErro } from '../src/ia/cliente';
 import { Simulacao } from '../src/sim/simulacao';
 import { efeitosDiarios, plantarResolvida } from '../src/sim/cultura/ideias';
 import { Acao, N_ACOES } from '../src/sim/pessoas/pessoas';
@@ -131,12 +126,12 @@ describe('pedido para a IA', () => {
   it('explica cada erro em português', () => {
     const erro = (status: number, m = 'x') =>
       traduzirErro(Anthropic.APIError.generate(status, { error: { message: m } }, m, new Headers()));
-    expect(erro(401)).toMatchObject({ semChave: true });
+    expect(erro(401)).toMatchObject({ message: 'Erro: chave da IA inválida.' });
     expect(erro(400, 'Your credit balance is too low').message).toMatch(/crédito/);
     expect(erro(400, 'You have reached your specified API usage limits').message).toMatch(/limite de gasto/);
     expect(erro(429).message).toMatch(/Espere/);
-    expect(erro(529).message).toMatch(/cheia/);
-    expect(traduzirErro(new Anthropic.APIConnectionError({})).message).toMatch(/Sem conexão/);
+    expect(erro(529).message).toMatch(/fora do ar/);
+    expect(traduzirErro(new Anthropic.APIConnectionError({})).message).toMatch(/fora do ar/);
     expect(traduzirErro(new SyntaxError('json')).message).toMatch(/incompleta/);
   });
 });
@@ -181,5 +176,86 @@ describe('frase julgada na simulação', () => {
     const { resultados } = plantarResolvida(s, ideia, { tipo: 'raio', x: 0, z: 0, r: 1e5 }, undefined, falas);
     expect(new Set(resultados.map((x) => x.resultado)).size).toBeGreaterThan(1);
     for (const x of resultados) expect(x.frase).toBe(['não', 'talvez', 'sim'][x.resultado]);
+  });
+});
+
+describe('servidor', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const env = { ANTHROPIC_API_KEY: 'chave-secreta' };
+  const site = 'https://gricardomax-ux.github.io';
+  const post = (corpo: unknown, origem = site, e: object = env) =>
+    servidor.fetch(
+      new Request('https://servidor/', {
+        method: 'POST',
+        headers: { Origin: origem },
+        body: typeof corpo === 'string' ? corpo : JSON.stringify(corpo),
+      }),
+      e,
+    );
+  const pedido = { modo: 'pessoa', frase: 'plante', quem: 'Ayla, mulher, 20 anos.' };
+  const fingirIA = (status: number, corpo: unknown) => {
+    const f = vi.fn<typeof fetch>(() =>
+      Promise.resolve(
+        new Response(JSON.stringify(corpo), {
+          status,
+          headers: { 'content-type': 'application/json', 'x-should-retry': 'false' },
+        }),
+      ),
+    );
+    vi.stubGlobal('fetch', f);
+    return f;
+  };
+  const fala = (t: string, stop = 'end_turn') => ({
+    type: 'message',
+    stop_reason: stop,
+    content: [
+      { type: 'thinking', thinking: '', signature: 'x' },
+      { type: 'text', text: t },
+    ],
+  });
+
+  it('pergunta à IA e devolve o julgamento, sem mostrar a chave', async () => {
+    const f = fingirIA(200, fala(JSON.stringify(resposta())));
+    const r = await post(pedido);
+    expect(r.status).toBe(200);
+    expect(r.headers.get('Access-Control-Allow-Origin')).toBe(site);
+    const texto = await r.text();
+    expect(JSON.parse(texto).veredito).toBe('aceitou');
+    expect(texto + JSON.stringify([...r.headers])).not.toContain('chave-secreta');
+    const enviado = JSON.parse(f.mock.calls[0][1]!.body as string);
+    expect(enviado.system).toBe(INSTRUCOES_PESSOA);
+    expect(enviado.messages[0].content).toContain('Ayla');
+  });
+
+  it('só atende o jogo, com pedidos no formato certo', async () => {
+    const f = fingirIA(200, fala('{}'));
+    expect((await post(pedido, 'https://outro.com')).status).toBe(403);
+    for (const ruim of [
+      '{',
+      'null',
+      { ...pedido, modo: 'x' },
+      { ...pedido, frase: ' ' },
+      { ...pedido, quem: 'x'.repeat(7000) },
+    ])
+      expect((await post(ruim)).status).toBe(400);
+    expect(f).not.toHaveBeenCalled();
+    expect((await post(pedido, site, {})).status).toBe(503);
+  });
+
+  it('o jogo mostra a mensagem do servidor', async () => {
+    const pelo = async (status: number, corpo: unknown) => {
+      fingirIA(status, corpo);
+      const r = await post(pedido);
+      vi.stubGlobal('fetch', () => Promise.resolve(r));
+      return julgar('plante', { quem: 'x' }, nada, 'https://servidor/').then(
+        () => 'ok',
+        (e: Error) => e.message,
+      );
+    };
+    const erro = (message: string) => ({ type: 'error', error: { type: 'invalid_request_error', message } });
+    expect(await pelo(400, erro('Your credit balance is too low'))).toBe('Erro: falta de crédito na IA.');
+    expect(await pelo(200, fala('', 'refusal'))).toMatch(/não quis/);
+    expect(await pelo(200, fala('{"cre', 'max_tokens'))).toMatch(/incompleta/);
+    expect(await pelo(200, fala(JSON.stringify(resposta())))).toBe('ok');
   });
 });
