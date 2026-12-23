@@ -70,6 +70,8 @@ describe('resposta da IA', () => {
   it('recusa resposta sem ideia ou sem veredito', () => {
     expect(() => interpretar('oi', 'x', nada)).toThrow();
     expect(() => interpretar(resposta({ crenca: ' ' }), 'x', nada)).toThrow();
+    const rejeitou = interpretar(resposta({ crenca: '', veredito: 'rejeitou' }), 'compra bitcoin', nada);
+    expect(rejeitou.ideia.chave).toBe('Compra bitcoin');
     expect(() => interpretar(resposta({ veredito: 'talvez' }), 'x', nada)).toThrow();
     expect(() => interpretar(resposta({ pensamento: '' }), 'x', nada)).toThrow();
   });

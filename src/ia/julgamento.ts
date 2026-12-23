@@ -185,6 +185,8 @@ export function interpretar(
 ): Julgamento {
   if (!ehObjeto(bruto)) throw new Error('resposta fora do formato');
   let chave = maiuscula(frase(bruto.crenca, 90).replace(/\.$/, ''));
+  // Quando a pessoa rejeita, a IA às vezes deixa a ideia vazia: vale a própria frase.
+  if (!chave && bruto.veredito === 'rejeitou') chave = maiuscula(frase(fraseJogador, 90));
   if (!chave) throw new Error('resposta sem a ideia');
   // Uma crença básica do jogo não pode ganhar efeitos novos: valeriam para quem já acredita nela.
   if (CRENCAS_BASICAS.some((c) => normalizar(c.texto) === normalizar(chave)))
@@ -230,13 +232,13 @@ export function interpretar(
       typeof bruto.veredito === 'string' && Object.hasOwn(VEREDITOS, bruto.veredito)
         ? VEREDITOS[bruto.veredito]
         : undefined;
-    const pensou = frase(bruto.pensamento, 180);
+    const pensou = frase(bruto.pensamento, 260);
     if (resultado === undefined || !pensou) throw new Error('resposta sem o veredito');
     return { ideia, veredito: { resultado, frase: pensou } };
   }
   const lista = (v: unknown) =>
     (Array.isArray(v) ? v : [])
-      .map((x) => frase(x, 140))
+      .map((x) => frase(x, 180))
       .filter(Boolean)
       .slice(0, 5);
   return {
