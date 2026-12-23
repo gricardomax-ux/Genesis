@@ -58,7 +58,7 @@ export const plantar: DefAcao = {
         const d = s.rng.entre(12, 26);
         const x = grupo.x + Math.cos(ang) * d;
         const z = grupo.z + Math.sin(ang) * d;
-        if (!s.nav.passavel(x, z) || !s.lugarLivre(x, z, 6)) continue;
+        if (!s.nav.passavel(x, z) || !s.chaoSeco(x, z, 4.5) || !s.lugarLivre(x, z, 6)) continue;
         roca = c.criar(TipoConstrucao.Roca, x, z, g, 0, ang, p.uid[i]);
         if (roca >= 0) {
           c.aux[roca] = s.tempo;

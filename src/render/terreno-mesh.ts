@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Bioma, type DadosCenario, type DadosTerreno } from '../shared/tipos';
+import { molhado, nivelDaAgua } from '../shared/terreno-util';
 import { materialAgua, materialChao } from './texturas';
 
 /** Cor de base de cada bioma (o shader do chão põe manchas, grão e pedra por cima). */
@@ -86,37 +87,13 @@ export function criarMeshTerreno(t: DadosTerreno, c: DadosCenario): THREE.Group 
  * A cor escurece com a profundidade e clareia na beira.
  */
 function criarMeshAguaDoce(t: DadosTerreno): THREE.Mesh | null {
-  const { n, tamanho, aguaDoce, alturas } = t;
-  const nivel = new Float32Array(n * n).fill(NaN);
-  const molhado = (k: number) => !Number.isNaN(aguaDoce[k]) && aguaDoce[k] >= 0.05;
-  for (let j = 0; j < n; j++) {
-    for (let i = 0; i < n; i++) {
-      const k = j * n + i;
-      if (molhado(k)) {
-        nivel[k] = aguaDoce[k];
-        continue;
-      }
-      // Vértice seco: usa o nível dos vizinhos molhados, mas nunca acima do próprio chão.
-      let soma = 0;
-      let cont = 0;
-      for (let dj = -1; dj <= 1; dj++)
-        for (let di = -1; di <= 1; di++) {
-          const ii = i + di;
-          const jj = j + dj;
-          if (ii < 0 || jj < 0 || ii >= n || jj >= n) continue;
-          const kk = jj * n + ii;
-          if (molhado(kk)) {
-            soma += aguaDoce[kk];
-            cont++;
-          }
-        }
-      if (cont) nivel[k] = Math.min(soma / cont, alturas[k] - 0.15);
-    }
-  }
+  const { n, tamanho, alturas } = t;
+  const nivel = nivelDaAgua(t);
   const pos = new Float32Array(n * n * 3);
   const cor = new Float32Array(n * n * 3);
   const raso = new THREE.Color('#7cc7d6');
   const fundo = new THREE.Color('#1f5f86');
+  const mar = new THREE.Color('#1c6a96');
   const c = new THREE.Color();
   for (let j = 0; j < n; j++) {
     for (let i = 0; i < n; i++) {
@@ -127,6 +104,8 @@ function criarMeshAguaDoce(t: DadosTerreno): THREE.Mesh | null {
       pos[k * 3 + 2] = (j / (n - 1)) * tamanho - tamanho / 2;
       const prof = Math.max(0, y - alturas[k]);
       c.copy(raso).lerp(fundo, Math.min(1, prof / 3));
+      // Na foz, a cor do rio vai virando a do mar.
+      if (nivel[k] < 1.6) c.lerp(mar, 1 - Math.max(0, nivel[k]) / 1.6);
       cor[k * 3] = c.r;
       cor[k * 3 + 1] = c.g;
       cor[k * 3 + 2] = c.b;
@@ -139,7 +118,7 @@ function criarMeshAguaDoce(t: DadosTerreno): THREE.Mesh | null {
       const b = a + 1;
       const d = a + n;
       const e = d + 1;
-      if (!(molhado(a) || molhado(b) || molhado(d) || molhado(e))) continue;
+      if (![a, b, d, e].some((k) => molhado(t, k))) continue;
       if ([a, b, d, e].some((k) => Number.isNaN(nivel[k]))) continue;
       if ((i + j) % 2 === 0) indices.push(a, d, b, b, d, e);
       else indices.push(a, d, e, a, e, b);

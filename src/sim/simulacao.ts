@@ -1,5 +1,5 @@
 import { nomeCom } from './social/grupos';
-import { alturaEm, indiceMaisProximo } from '../shared/terreno-util';
+import { acimaDaAgua, alturaEm, indiceMaisProximo } from '../shared/terreno-util';
 import { Bioma } from '../shared/tipos';
 import { Rng } from '../shared/rng';
 import { dataDoTempo, SEGUNDOS_POR_ANO, SEGUNDOS_POR_DIA } from '../shared/calendario';
@@ -14,7 +14,7 @@ import { Navegacao } from './mundo/navegacao';
 import { CampoFluxo } from './mundo/campo-fluxo';
 import { Recursos } from './mundo/recursos';
 import { Animais } from './mundo/animais';
-import { Construcoes, TipoConstrucao } from './mundo/construcoes';
+import { Construcoes, RAIO_CONSTRUCAO, TipoConstrucao } from './mundo/construcoes';
 import {
   Acao,
   Fase,
@@ -184,6 +184,10 @@ export class Simulacao {
   readonly costume = new Map<string, { n: number; tempo: number }>();
   /** Raios, curas... e o que o povo concluiu, ainda não enviados à tela. */
   efeitos: EfeitoVisto[] = [];
+  /** Árvores pegando fogo depois de um raio. */
+  queimando: { x: number; z: number; ate: number }[] = [];
+  /** Versão do terreno em que este mundo vive (ver `restaurar`). */
+  versaoTerreno = 2;
   leituras: LeituraDoPovo[] = [];
   readonly gradePessoas: GradeDinamica;
   readonly gradePedras: GradeEstatica;
@@ -304,6 +308,8 @@ export class Simulacao {
         const x = rng.entre(-meio * 0.85, meio * 0.85);
         const z = rng.entre(-meio * 0.85, meio * 0.85);
         if (!this.nav.passavel(x, z) || this.nav.altura(x, z) < 1.5 || this.nav.altura(x, z) > 40) continue;
+        // Cabe um acampamento em terra seca.
+        if (!this.chaoSeco(x, z, 7)) continue;
         // Acampa perto da água (mas não na beira): ninguém quer andar horas para beber.
         const agua = this.campoAgua.distanciaEm(x, z);
         if (agua < 8 || agua > 45 + t * 0.5) continue;
@@ -918,15 +924,7 @@ export class Simulacao {
       (c) => this.construcoes.grupo[c] === g,
     );
     if (k >= 0 || !criar) return k;
-    const x = grupo.x + 3;
-    const z = grupo.z - 3;
-    return this.construcoes.criar(
-      TipoConstrucao.Pilha,
-      this.nav.passavel(x, z) ? x : grupo.x,
-      this.nav.passavel(x, z) ? z : grupo.z,
-      g,
-      0,
-    );
+    return this.erguer(TipoConstrucao.Pilha, grupo.x + 3, grupo.z - 3, g, 0);
   }
 
   /** Pilha de outro grupo (não aliado) por perto, com comida. */
@@ -1006,7 +1004,11 @@ export class Simulacao {
     if (vagas < this.membros[g].length && abrigos + cabanas < 14) {
       return p.sabe(i, K.Cabana) ? TipoConstrucao.Cabana : TipoConstrucao.Abrigo;
     }
-    if (p.crenca(i, C.NaturezaTemDono) > 0.4 && c.contar(TipoConstrucao.Cerca, grupo.x, grupo.z, 20) === 0)
+    if (
+      p.crenca(i, C.NaturezaTemDono) > 0.4 &&
+      c.contar(TipoConstrucao.Cerca, grupo.x, grupo.z, 20) === 0 &&
+      this.chaoSeco(grupo.x, grupo.z, RAIO_CONSTRUCAO[TipoConstrucao.Cerca])
+    )
       return TipoConstrucao.Cerca;
     return -1;
   }
@@ -1159,10 +1161,58 @@ export class Simulacao {
       const ang = this.rng.entre(0, Math.PI * 2);
       const x = grupo.x + Math.cos(ang) * 14;
       const z = grupo.z + Math.sin(ang) * 14;
-      if (this.nav.passavel(x, z) && this.lugarLivre(x, z, 7))
+      if (this.nav.passavel(x, z) && this.chaoSeco(x, z, 5) && this.lugarLivre(x, z, 7))
         return this.construcoes.criar(TipoConstrucao.Curral, x, z, g, 0, ang);
     }
     return -1;
+  }
+
+  /** Todo o chão até `raio` do ponto é terra seca, com uma folga até a beira do mar, rio ou lago? */
+  chaoSeco(x: number, z: number, raio: number): boolean {
+    const t = this.terreno;
+    const lim = t.tamanho / 2 - raio - 8;
+    if (Math.abs(x) > lim || Math.abs(z) > lim) return false;
+    for (const f of [0, 0.5, 1]) {
+      const r = (raio + 0.8) * f;
+      const n = f === 0 ? 1 : raio > 8 ? 32 : 10;
+      for (let k = 0; k < n; k++) {
+        const a = (k / n) * Math.PI * 2;
+        if (acimaDaAgua(t, x + Math.sin(a) * r, z + Math.cos(a) * r) < 0.4) return false;
+      }
+    }
+    return true;
+  }
+
+  /** Ponto seco e passável mais perto de (x, z) onde cabe algo desse raio, ou null. */
+  lugarSeco(x: number, z: number, raio: number, alcance = 30): [number, number] | null {
+    for (let d = 0; d <= alcance; d += 1.5) {
+      const n = d === 0 ? 1 : Math.max(8, Math.ceil(d));
+      for (let k = 0; k < n; k++) {
+        const a = (k / n) * Math.PI * 2;
+        const px = x + Math.sin(a) * d;
+        const pz = z + Math.cos(a) * d;
+        if (this.nav.passavel(px, pz) && this.chaoSeco(px, pz, raio)) return [px, pz];
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Ergue uma construção em terra seca. Se o lugar pedido invade a água, usa o ponto seco mais perto
+   * dali; se não houver nenhum, não constrói (-1).
+   */
+  erguer(
+    tipo: TipoConstrucao,
+    x: number,
+    z: number,
+    grupo: number,
+    valor: number,
+    rot = 0,
+    uid = 0,
+    alcance = 14,
+  ): number {
+    const lugar = this.lugarSeco(x, z, RAIO_CONSTRUCAO[tipo], tipo === TipoConstrucao.Cerca ? 0 : alcance);
+    return lugar ? this.construcoes.criar(tipo, lugar[0], lugar[1], grupo, valor, rot, uid) : -1;
   }
 
   /** O chão é plano o bastante em volta do ponto para construir? */
@@ -1179,13 +1229,9 @@ export class Simulacao {
       const h = alturaEm(this.terreno, x + dx, z + dz);
       if (h < min) min = h;
       if (h > max) max = h;
-      // Também precisa ser seco: longe da praia e da beira do rio ou lago.
-      if (h < 1) return false;
-      const k = indiceMaisProximo(this.terreno, x + dx * 1.8, z + dz * 1.8);
-      const agua = this.terreno.aguaDoce[k];
-      if (!Number.isNaN(agua) && agua > this.terreno.alturas[k] - 0.5) return false;
     }
-    return max - min < raio * 0.45;
+    // Também precisa ser seco: longe da praia e da beira do rio ou lago.
+    return max - min < raio * 0.45 && min > 1 && this.chaoSeco(x, z, raio + 1);
   }
 
   /**
@@ -1259,18 +1305,26 @@ export class Simulacao {
       const x = a[k * 4];
       const z = a[k * 4 + 1];
       if (this.gradePessoas.consultar(x, z, 150, this.bufTemp) === 0) continue;
-      cairRaio(this, x + 1.5, z, false);
+      cairRaio(this, x, z, false);
       return;
     }
   }
 
-  /** Há fogo natural (sem dono) aceso por perto? */
-  fogoNaturalPerto(x: number, z: number, raio: number): boolean {
-    const c = this.construcoes;
-    for (const k of this.fogos)
-      if (c.ativo[k] && c.grupo[k] < 0 && c.valor[k] > 0 && Math.hypot(c.x[k] - x, c.z[k] - z) < raio)
-        return true;
+  /** Um raio caiu aqui: se acertou uma árvore, ela fica em chamas por um tempo. */
+  queimarArvore(x: number, z: number): boolean {
+    this.queimando = this.queimando.filter((f) => f.ate > this.tempo);
+    const a = this.cenario.arvores;
+    for (let k = 0; k < a.length; k += 4) {
+      if (Math.hypot(a[k] - x, a[k + 1] - z) > 5) continue;
+      this.queimando.push({ x: a[k], z: a[k + 1], ate: this.tempo + 420 });
+      return true;
+    }
     return false;
+  }
+
+  /** Há uma árvore em chamas por perto? */
+  fogoNaturalPerto(x: number, z: number, raio: number): boolean {
+    return this.queimando.some((f) => f.ate > this.tempo && Math.hypot(f.x - x, f.z - z) < raio);
   }
 
   /** Atualiza o que ainda é conhecido por alguém vivo; o que ninguém mais sabe se perde. */

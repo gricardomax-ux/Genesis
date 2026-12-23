@@ -784,7 +784,7 @@ export const fazerFogo: DefAcao = {
     if (p.timer[i] > 0) return;
     const g = s.grupos[p.bando[i]];
     let f = s.fogueiraDoGrupo(p.bando[i], true);
-    if (f < 0) f = s.construcoes.criar(TipoConstrucao.Fogueira, g.x, g.z, p.bando[i], 0);
+    if (f < 0) f = s.erguer(TipoConstrucao.Fogueira, g.x, g.z, p.bando[i], 0);
     if (f >= 0) {
       const apagada = s.construcoes.valor[f] <= 0;
       s.construcoes.valor[f] = Math.min(900, s.construcoes.valor[f] + 320);
@@ -893,7 +893,8 @@ export const construir: DefAcao = {
     if (s.obraNecessaria(p.bando[i], i) === tipo) {
       const x = tipo === TipoConstrucao.Cerca ? g.x : p.x[i];
       const z = tipo === TipoConstrucao.Cerca ? g.z : p.z[i];
-      s.construcoes.criar(tipo, x, z, p.bando[i], 0, s.rng.entre(0, Math.PI * 2), p.uid[i]);
+      if (s.erguer(tipo, x, z, p.bando[i], 0, s.rng.entre(0, Math.PI * 2), p.uid[i], 5) < 0)
+        return terminar(s, i);
       p.status[i] = Math.min(100, p.status[i] + 6);
       p.registrar(
         i,

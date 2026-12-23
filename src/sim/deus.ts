@@ -2,7 +2,6 @@
 import type { Simulacao } from './simulacao';
 import type { EfeitoVisto, Poder } from '../shared/poderes';
 import { SEGUNDOS_POR_DIA } from '../shared/calendario';
-import { Bioma } from '../shared/tipos';
 import { Acao, Fase } from './pessoas/pessoas';
 import { T } from './pessoas/tracos';
 import { TipoConstrucao } from './mundo/construcoes';
@@ -99,7 +98,7 @@ function reagir(s: Simulacao, quem: number[], susto: number, x?: number, z?: num
   }
 }
 
-/** Raio: mata ou fere quem está embaixo, queima o que acertar e deixa fogo no chão. */
+/** Raio: mata ou fere quem está embaixo, queima a construção ou a árvore que acertar. */
 export function cairRaio(s: Simulacao, x: number, z: number, divino: boolean): void {
   const p = s.pessoas;
   mostrar(s, 'raio', x, z);
@@ -131,8 +130,7 @@ export function cairRaio(s: Simulacao, x: number, z: number, divino: boolean): v
     if (g) s.evento('deus', `Um raio queimou ${oque} ${nomeCom(g, 'do')}.`);
     break;
   }
-  const b = s.nav.bioma(x, z);
-  if (b !== Bioma.Mar && b !== Bioma.AguaDoce) c.criar(TipoConstrucao.Fogueira, x, z, -1, 420);
+  s.queimarArvore(x, z);
   const quem = emVolta(s, x, z, VISTA.raio);
   reagir(s, quem, divino ? 0.7 : 0.45, x, z);
   if (divino && !mortos) s.evento('deus', 'Um raio caiu de um céu sem aviso.');

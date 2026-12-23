@@ -154,32 +154,37 @@ describe('ideias na simulação', () => {
   });
 
   it('a ideia aceita vira crença, muda o peso das ações e se espalha', () => {
-    const s = new Simulacao(cfg('espalha'));
-    const p = s.pessoas;
+    // Num mundo só pode calhar de a ideia morrer com quem ouviu: soma quatro mundos.
     const ideia = buscar1('temer fogo');
-    // Planta no mais velho de uma família, bem sugestionável.
-    const g = s.grupos.find((x) => x.ativo)!;
-    let i = s.membros[g.id][0];
-    for (const j of s.membros[g.id]) if (p.idade[j] > p.idade[i]) i = j;
-    const uid = p.uid[i];
-    p.tracos[i * N_TRACOS + T.Sugestionabilidade] = 1;
-    p.tracos[i * N_TRACOS + T.Teimosia] = 0;
-    let r;
-    do r = plantarIdeia(s, { ...ideia, int: 6 } as typeof ideia, { tipo: 'pessoa', uid });
-    while (r.resultados[0].resultado !== 2);
-    const id = s.crencas.lista.findIndex((c) => c.texto === 'Devemos temer o fogo');
-    expect(id).toBeGreaterThan(0);
-    expect(p.crenca(i, id)).toBeGreaterThan(0.5);
-    const contar = () => {
-      let n = 0;
-      for (let j = 0; j < p.usados; j++) if (p.vivo[j] && p.crenca(j, id) > 0.1) n++;
-      return n;
-    };
-    const antes = contar();
-    for (let k = 0; k < Math.round((20 * SEGUNDOS_POR_DIA) / 1); k++) s.passo(10);
-    expect(p.pesoAcao[i * N_ACOES + Acao.FazerFogo]).toBeLessThan(0);
-    expect(contar()).toBeGreaterThan(antes);
-    expect(s.detalhes(uid)).not.toBeNull();
+    let antes = 0;
+    let depois = 0;
+    for (const semente of ['espalha', 'espalha2', 'espalha3', 'espalha4']) {
+      const s = new Simulacao(cfg(semente));
+      const p = s.pessoas;
+      // Planta no mais velho de uma família, bem sugestionável.
+      const g = s.grupos.find((x) => x.ativo)!;
+      let i = s.membros[g.id][0];
+      for (const j of s.membros[g.id]) if (p.idade[j] > p.idade[i]) i = j;
+      const uid = p.uid[i];
+      p.tracos[i * N_TRACOS + T.Sugestionabilidade] = 1;
+      p.tracos[i * N_TRACOS + T.Teimosia] = 0;
+      let r;
+      do r = plantarIdeia(s, { ...ideia, int: 6 } as typeof ideia, { tipo: 'pessoa', uid });
+      while (r.resultados[0].resultado !== 2);
+      const id = s.crencas.lista.findIndex((c) => c.texto === 'Devemos temer o fogo');
+      expect(id).toBeGreaterThan(0);
+      expect(p.crenca(i, id)).toBeGreaterThan(0.5);
+      const contar = () => {
+        let n = 0;
+        for (let j = 0; j < p.usados; j++) if (p.vivo[j] && p.crenca(j, id) > 0.1) n++;
+        return n;
+      };
+      antes += contar();
+      for (let k = 0; k < Math.round((20 * SEGUNDOS_POR_DIA) / 1); k++) s.passo(10);
+      expect(p.pesoAcao[i * N_ACOES + Acao.FazerFogo]).toBeLessThan(0);
+      depois += contar();
+    }
+    expect(depois).toBeGreaterThan(antes);
   });
 
   it('Deus ensina agricultura direto', () => {

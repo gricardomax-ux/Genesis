@@ -28,6 +28,9 @@ export const NOMES_CONSTRUCAO = [
   'curral',
 ];
 
+/** Raio (m) do chão que cada tipo ocupa: tudo isso precisa ser terra seca. */
+export const RAIO_CONSTRUCAO = [1.6, 2.6, 3.4, 18.5, 1.4, 1.8, 1.8, 1, 1.3, 4.5, 5];
+
 const CAP = 1200;
 /** Campos por construção enviados à tela: tipo, x, z, valor, rotação, grupo. */
 export const CAMPOS_CONSTRUCAO = 6;

@@ -218,7 +218,7 @@ export function escolherAcampamento(
     const d = s.rng.entre(raioMin, raioMax);
     const cx = x + Math.sin(a) * d;
     const cz = z + Math.cos(a) * d;
-    if (!s.nav.passavel(cx, cz) || s.nav.altura(cx, cz) < 1.5) continue;
+    if (!s.nav.passavel(cx, cz) || s.nav.altura(cx, cz) < 1.5 || !s.chaoSeco(cx, cz, 7)) continue;
     const agua = s.campoAgua.distanciaEm(cx, cz);
     // Perto da água, mas não na beira (onde não dá para construir).
     if (agua > 120 || agua < 8) continue;

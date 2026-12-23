@@ -98,8 +98,8 @@ export const ritual: DefAcao = {
       s.construcoes.maisProxima(TipoConstrucao.Totem, g.x, g.z, 60, (k) => s.construcoes.grupo[k] === g.id) <
         0
     ) {
-      s.construcoes.criar(TipoConstrucao.Totem, g.x + 4, g.z + 4, g.id, 0, s.rng.entre(0, 6.28), p.uid[i]);
-      s.evento('outro', `${nomeCom(g, 'O')} ergueu um totem para os espíritos.`, [p.uid[i]]);
+      const k = s.erguer(TipoConstrucao.Totem, g.x + 4, g.z + 4, g.id, 0, s.rng.entre(0, 6.28), p.uid[i]);
+      if (k >= 0) s.evento('outro', `${nomeCom(g, 'O')} ergueu um totem para os espíritos.`, [p.uid[i]]);
     }
     terminar(s, i);
   },
@@ -255,7 +255,7 @@ export const enterrar: DefAcao = {
       const u = c.uid[k];
       const nome = s.nomeDoMorto(u);
       c.remover(k);
-      c.criar(TipoConstrucao.Tumulo, c.x[k], c.z[k], p.bando[i], 0, c.rot[k], u);
+      s.erguer(TipoConstrucao.Tumulo, c.x[k], c.z[k], p.bando[i], 0, c.rot[k], u, 40);
       if (!p.sabe(i, K.Enterro)) s.aprenderConhecimento(i, K.Enterro, `enterrando ${nome}`, true);
       p.tristeza[i] = Math.max(0, p.tristeza[i] - 0.25);
       p.sentido[i] = Math.min(100, p.sentido[i] + 25);

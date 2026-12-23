@@ -8,6 +8,9 @@ import type { Foto } from '../shared/saves';
 import { CampoFluxo } from './mundo/campo-fluxo';
 import { GradeEstatica } from './espacial';
 import { Navegacao } from './mundo/navegacao';
+import { RAIO_CONSTRUCAO, TipoConstrucao } from './mundo/construcoes';
+import { Fase } from './pessoas/pessoas';
+import { mudarAcampamento } from './social/grupos';
 import { Simulacao } from './simulacao';
 
 /** Partes que vêm da configuração ou são recalculadas: ficam de fora da foto. */
@@ -97,11 +100,84 @@ function aplicar(alvo: Obj, salvo: Obj, linhas: number): void {
   }
 }
 
+/** Tira da água (e de penhascos) tudo o que ficou fora do lugar quando o terreno mudou. */
+function acomodar(s: Simulacao): void {
+  const { pessoas: p, construcoes: c, animais: a, cavernas: cav } = s;
+  for (const g of s.grupos) {
+    if (!g.ativo || s.chaoSeco(g.x, g.z, 7)) continue;
+    const l = s.lugarSeco(g.x, g.z, 7, 300) ?? s.lugarSeco(g.x, g.z, 2, 300);
+    if (!l) continue;
+    // O acampamento muda inteiro: o que era dele em volta vai junto.
+    const [dx, dz] = [l[0] - g.x, l[1] - g.z];
+    for (let k = 0; k < c.usados; k++)
+      if (c.ativo[k] && c.grupo[k] === g.id && Math.hypot(c.x[k] - g.x, c.z[k] - g.z) < 45) {
+        c.x[k] += dx;
+        c.z[k] += dz;
+      }
+    mudarAcampamento(s, g.id, l[0], l[1]);
+  }
+  for (let k = 0; k < c.usados; k++) {
+    if (!c.ativo[k]) continue;
+    const tipo = c.tipo[k] as TipoConstrucao;
+    if (tipo === TipoConstrucao.Pintura) {
+      // Pinturas vão para a caverna mais próxima.
+      let m = -1;
+      let dm = Infinity;
+      for (let q = 0; q < cav.length; q += 3) {
+        const d = Math.hypot(cav[q] - c.x[k], cav[q + 1] - c.z[k]);
+        if (d < dm) [m, dm] = [q, d];
+      }
+      if (m < 0) c.remover(k);
+      else if (dm > 12) [c.x[k], c.z[k], c.rot[k]] = [cav[m], cav[m + 1], cav[m + 2]];
+      continue;
+    }
+    // Fogueira sem dono só existia onde caía um raio.
+    if (tipo === TipoConstrucao.Fogueira && c.grupo[k] < 0) {
+      c.remover(k);
+      continue;
+    }
+    const l = s.lugarSeco(c.x[k], c.z[k], RAIO_CONSTRUCAO[tipo], tipo === TipoConstrucao.Cerca ? 0 : 60);
+    if (l) [c.x[k], c.z[k]] = l;
+    else c.remover(k);
+  }
+  c.versao++;
+  for (let i = 0; i < p.usados; i++) {
+    if (!p.vivo[i]) continue;
+    // Recomeça o que estava fazendo: a árvore ou a margem de antes pode não existir mais.
+    p.fase[i] = Fase.Livre;
+    p.alvoRecurso[i] = -1;
+    if (!s.nav.passavel(p.x[i], p.z[i]) || !Number.isFinite(s.campoAgua.distanciaEm(p.x[i], p.z[i]))) {
+      const g = s.grupos[p.bando[i]];
+      const l = s.lugarSeco(g?.x ?? p.x[i], g?.z ?? p.z[i], 1, 300);
+      if (l) [p.x[i], p.z[i]] = l;
+    }
+    p.alvoX[i] = p.x[i];
+    p.alvoZ[i] = p.z[i];
+  }
+  for (const m of a.manadas) {
+    if (s.nav.passavel(m.x, m.z)) continue;
+    const l = s.lugarSeco(m.x, m.z, 1, 300);
+    if (l) [m.x, m.z, m.alvoX, m.alvoZ] = [...l, ...l];
+  }
+  for (let k = 0; k < a.usados; k++) {
+    if (!a.vivo[k] || s.nav.passavel(a.x[k], a.z[k])) continue;
+    const l = s.lugarSeco(a.x[k], a.z[k], 1, 300);
+    if (l) [a.x[k], a.z[k]] = l;
+  }
+}
+
 /** Refaz o mundo salvo. A foto passa a pertencer à simulação (não reutilize o objeto). */
 export function restaurar(config: ConfigMundo, foto: Foto): Simulacao {
   const s = new Simulacao(config);
   const linhas = s.pessoas.cap;
+  // Mundos de antes da correção da água: o terreno mudou, então plantas e pedras são as novas.
+  const antigo = foto.versaoTerreno !== s.versaoTerreno;
+  if (antigo) {
+    delete foto.recursos;
+    foto.versaoTerreno = s.versaoTerreno;
+  }
   aplicar(s as unknown as Obj, foto, linhas);
+  if (antigo) acomodar(s);
   s.gradePessoas.reconstruir(s.pessoas.usados, s.pessoas.vivo, s.pessoas.x, s.pessoas.z);
   return s;
 }

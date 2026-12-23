@@ -50,8 +50,15 @@ export class EfeitosPoderes {
   private readonly halo = texturaHalo();
   private readonly chuva: THREE.LineSegments;
   private forcaChuva = 0;
+  /** Pontos soltando fumaça agora (x, y, z), onde caiu raio. */
+  readonly fumaca: number[] = [];
+  /** Árvores do mundo atual (x, z, escala, tipo), para saber se o raio acertou uma. */
+  arvores: Float32Array = new Float32Array(0);
 
-  constructor(private readonly altura: (x: number, z: number) => number) {
+  constructor(
+    private readonly altura: (x: number, z: number) => number,
+    private readonly seco: (x: number, z: number) => boolean,
+  ) {
     this.chuva = this.criarChuva();
     this.grupo.add(this.chuva);
   }
@@ -69,6 +76,7 @@ export class EfeitosPoderes {
 
   atualizar(agora: number, dt: number, camera: THREE.Camera, clima: TipoClima, luz: number): void {
     this.clarao = Math.max(0, this.clarao - dt * 3.2);
+    this.fumaca.length = 0;
     this.vivos = this.vivos.filter((v) => {
       const seg = (agora - v.nasceu) / 1000;
       if (seg >= v.dura) {
@@ -109,7 +117,8 @@ export class EfeitosPoderes {
 
   /** Risco de luz torto, das nuvens até o chão, com galhos. */
   private raio(x: number, z: number, agora: number, camera: THREE.Camera): void {
-    const y0 = this.altura(x, z);
+    const y0 = Math.max(0, this.altura(x, z));
+    if (this.seco(x, z)) this.queimado(x, z, agora);
     const olho = camera.position;
     // Lado da fita: perpendicular à direção de quem olha.
     const lado = new THREE.Vector3(olho.z - z, 0, -(olho.x - x)).normalize();
@@ -177,6 +186,60 @@ export class EfeitosPoderes {
       mat.opacity = pisca;
       matLargo.opacity = pisca * 0.13;
       bola.material.opacity = pisca * 0.9;
+    });
+  }
+
+  /** O que o raio deixa: chão queimado soltando fumaça ou, se acertou uma árvore, a copa em chamas. */
+  private queimado(x: number, z: number, agora: number): void {
+    const g = new THREE.Group();
+    const mancha = new THREE.Mesh(
+      this.disco(x, z, 2.6),
+      new THREE.MeshBasicMaterial({
+        map: this.halo,
+        color: '#0d0a08',
+        transparent: true,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -4,
+        polygonOffsetUnits: -4,
+      }),
+    );
+    g.add(mancha);
+    let arvore = -1;
+    for (let k = 0; k < this.arvores.length; k += 4)
+      if (Math.hypot(this.arvores[k] - x, this.arvores[k + 1] - z) < 5) {
+        arvore = k;
+        break;
+      }
+    const chamas: THREE.Sprite[] = [];
+    const [ax, az] = arvore < 0 ? [x, z] : [this.arvores[arvore], this.arvores[arvore + 1]];
+    // Copa redonda ou pinheiro em cone: as chamas ficam do lado de fora dela.
+    const pinheiro = arvore >= 0 && this.arvores[arvore + 3] === 2;
+    const alto = arvore < 0 ? 0 : (pinheiro ? 9 : 7) * this.arvores[arvore + 2];
+    const y = this.altura(ax, az);
+    if (arvore >= 0)
+      for (let k = 0; k < 44; k++) {
+        const c = this.sprite(k % 3 ? '#ff5a0a' : '#ffb03a', 1);
+        // Somar luz sobre o verde daria amarelo: o corpo da chama cobre a folha.
+        if (k % 3) c.material.blending = THREE.NormalBlending;
+        const a = sorte() * Math.PI * 2;
+        const h = 0.3 + sorte() * 0.7;
+        const r =
+          alto * (pinheiro ? 0.34 * (1.1 - h) : 0.4 * Math.sqrt(Math.max(0.1, 1 - (h * 2 - 1.2) ** 2)));
+        c.position.set(ax + Math.sin(a) * r, y + h * alto, az + Math.cos(a) * r);
+        chamas.push(c);
+        g.add(c);
+      }
+    const dura = 45;
+    this.viver(g, agora, dura, (t, seg) => {
+      mancha.material.opacity = 0.85 * Math.min(1, (1 - t) * 4);
+      const fogo = Math.min(1, seg / 1.5) * Math.min(1, Math.max(0, (30 - seg) / 8));
+      chamas.forEach((c, k) => {
+        const f = 0.7 + 0.3 * Math.sin(seg * (9 + (k % 5)) + k * 2);
+        c.scale.set(1.3 * f, 2.2 * f, 1).multiplyScalar(alto * 0.27);
+        c.material.opacity = fogo * f;
+      });
+      if (seg < (arvore < 0 ? 9 : 38)) this.fumaca.push(ax, y + alto * 0.9 + 0.2, az);
     });
   }
 

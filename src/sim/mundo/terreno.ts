@@ -1,7 +1,7 @@
 import { Rng } from '../../shared/rng';
 import { RuidoSimplex } from '../../shared/ruido';
 import { Bioma, type ConfigMundo, type DadosCenario, type DadosTerreno } from '../../shared/tipos';
-import { alturaEm } from '../../shared/terreno-util';
+import { acimaDaAgua, alturaEm, molhado } from '../../shared/terreno-util';
 
 /** Vértices por lado da grade (célula de ~6 m). */
 export const N_TERRENO = 257;
@@ -72,7 +72,7 @@ export function gerarTerreno(config: ConfigMundo): DadosTerreno {
   const terreno: DadosTerreno = { n, tamanho: tam, alturas, biomas, aguaDoce };
 
   // 2) Lago (sempre no vale, às vezes na ilha).
-  let lago: { x: number; z: number; r: number; nivel: number } | null = null;
+  let lago: Lago | null = null;
   const querLago = config.tipoTerreno === 'vale' || rng.chance(0.6);
   if (querLago) {
     const raio = rng.entre(55, 95);
@@ -94,20 +94,133 @@ export function gerarTerreno(config: ConfigMundo): DadosTerreno {
         }
       }
     }
-    const nivel = Math.max(2, alturaEm(terreno, lx, lz) - 1);
-    lago = { x: lx, z: lz, r: raio, nivel };
+    lago = assentarLago(terreno, lx, lz, raio);
     escavarLago(terreno, lago);
   }
 
-  // 3) Rio sinuoso.
-  escavarRio(terreno, config, rng, ruido, ax, az, lago);
+  // 3) Rio sinuoso, e margens firmes em volta de toda a água.
+  const canal = escavarRio(terreno, config, rng, ruido, ax, az, lago);
+  nivelarRio(terreno, canal);
+  firmarMargens(terreno, canal);
 
   // 4) Biomas.
   classificarBiomas(terreno, ruido, config);
   return terreno;
 }
 
-function escavarLago(t: DadosTerreno, lago: { x: number; z: number; r: number; nivel: number }): void {
+interface Lago {
+  x: number;
+  z: number;
+  r: number;
+  nivel: number;
+}
+
+/**
+ * Acha perto do ponto sorteado o lugar mais baixo e plano para o lago e diminui o raio se o chão em
+ * volta for inclinado. O nível fica abaixo do ponto mais baixo da margem: é o que impede um lago
+ * pendurado na encosta.
+ */
+function assentarLago(t: DadosTerreno, cx: number, cz: number, raio: number): Lago {
+  let melhor: Lago = { x: cx, z: cz, r: raio, nivel: 1 };
+  let melhorNota = -Infinity;
+  for (const r of [raio, raio * 0.8, raio * 0.6, raio * 0.45]) {
+    for (let dj = -4; dj <= 4; dj++) {
+      for (let di = -4; di <= 4; di++) {
+        const x = cx + di * 25;
+        const z = cz + dj * 25;
+        let min = Infinity;
+        let max = -Infinity;
+        for (let a = 0; a < 32; a++) {
+          for (const f of [1, 1.25]) {
+            const ang = (a / 32) * Math.PI * 2;
+            const h = alturaEm(t, x + Math.sin(ang) * r * f, z + Math.cos(ang) * r * f);
+            if (h < min) min = h;
+            if (h > max) max = h;
+          }
+        }
+        // Prefere margem nivelada, lago grande e perto do lugar sorteado; nunca colado no mar.
+        const nota =
+          r * 0.25 - (max - min) - Math.hypot(di, dj) * 0.3 - (min < 2.5 ? 40 + (2.5 - min) * 5 : 0);
+        if (nota > melhorNota) {
+          melhorNota = nota;
+          melhor = { x, z, r, nivel: Math.max(1, min - 0.8) };
+        }
+      }
+    }
+  }
+  return melhor;
+}
+
+/**
+ * A água do rio só muda de nível aos poucos, para qualquer lado que se olhe: na foz ela desce até o
+ * mar, e curvas que passam perto uma da outra ficam quase no mesmo nível.
+ */
+function nivelarRio(t: DadosTerreno, canal: Uint8Array): void {
+  const { n, alturas, aguaDoce } = t;
+  const passo = t.tamanho / (n - 1);
+  const teto = new Float32Array(n * n).fill(Infinity);
+  const fila: number[] = [];
+  for (let k = 0; k < n * n; k++)
+    if (canal[k]) {
+      teto[k] = molhado(t, k) ? aguaDoce[k] : 0;
+      fila.push(k);
+    }
+  for (let c = 0; c < fila.length; c++) {
+    const k = fila[c];
+    const i = k % n;
+    const j = (k - i) / n;
+    for (let dj = -1; dj <= 1; dj++)
+      for (let di = -1; di <= 1; di++) {
+        const ii = i + di;
+        const jj = j + dj;
+        if ((!di && !dj) || ii < 0 || jj < 0 || ii >= n || jj >= n) continue;
+        const kk = jj * n + ii;
+        const v = teto[k] + 0.16 * passo * Math.hypot(di, dj);
+        if (!canal[kk] || !molhado(t, kk) || v >= aguaDoce[kk]) continue;
+        alturas[kk] -= aguaDoce[kk] - v;
+        aguaDoce[kk] = teto[kk] = v;
+        fila.push(kk);
+      }
+  }
+}
+
+/**
+ * Garante que a terra em volta da água fique sempre acima dela: a margem nasce um pouco mais alta que
+ * a água vizinha e desce suave até encontrar o terreno natural. O leito (`canal`) não é mexido.
+ */
+function firmarMargens(t: DadosTerreno, canal: Uint8Array): void {
+  const { n, alturas } = t;
+  const passo = t.tamanho / (n - 1);
+  const minimo = new Float32Array(n * n).fill(-Infinity);
+  const fila: number[] = [];
+  for (let k = 0; k < n * n; k++)
+    if (molhado(t, k)) {
+      minimo[k] = t.aguaDoce[k] + 0.45;
+      fila.push(k);
+    }
+  for (let c = 0; c < fila.length; c++) {
+    const k = fila[c];
+    const i = k % n;
+    const j = (k - i) / n;
+    for (let dj = -1; dj <= 1; dj++)
+      for (let di = -1; di <= 1; di++) {
+        const ii = i + di;
+        const jj = j + dj;
+        if ((!di && !dj) || ii < 0 || jj < 0 || ii >= n || jj >= n) continue;
+        const kk = jj * n + ii;
+        if (canal[kk] || molhado(t, kk)) continue;
+        // O primeiro vértice seco fica na altura cheia; dali para fora, desce.
+        const v = minimo[k] - (molhado(t, k) ? 0 : 0.25 * passo * Math.hypot(di, dj));
+        if (v <= alturas[kk] || v <= minimo[kk]) continue;
+        minimo[kk] = v;
+        fila.push(kk);
+      }
+  }
+  for (let k = 0; k < n * n; k++)
+    if (!canal[k] && !molhado(t, k) && minimo[k] > alturas[k]) alturas[k] = minimo[k];
+}
+
+function escavarLago(t: DadosTerreno, lago: Lago): void {
   const { n, tamanho } = t;
   for (let j = 0; j < n; j++) {
     for (let i = 0; i < n; i++) {
@@ -134,8 +247,8 @@ function escavarRio(
   ruido: RuidoSimplex,
   ax: number,
   az: number,
-  lago: { x: number; z: number; r: number; nivel: number } | null,
-): void {
+  lago: Lago | null,
+): Uint8Array {
   const meio = t.tamanho / 2;
   let ini: [number, number];
   let fim: [number, number];
@@ -155,7 +268,7 @@ function escavarRio(
   }
 
   // Polilinha com meandros perpendiculares (ruído), mais forte no meio do percurso.
-  const PONTOS = 64;
+  const PONTOS = 200;
   const dx = fim[0] - ini[0];
   const dz = fim[1] - ini[1];
   const comp = Math.hypot(dx, dz);
@@ -167,16 +280,49 @@ function escavarRio(
     const desvio = ruido.fbm(s * 3.2 + 7.7, 3.3, 3) * comp * 0.16 * Math.sin(Math.PI * s);
     pts.push(ini[0] + dx * s + px * desvio, ini[1] + dz * s + pz * desvio);
   }
-  // Nível da água ao longo do rio: sempre descendo, nunca abaixo do mar (ou do lago).
+  // Nível da água ao longo do rio: sempre descendo, nunca abaixo do mar (ou do lago). Olha o chão de
+  // margem a margem e fica abaixo do lado mais baixo, para o rio nunca correr por cima da encosta.
   const piso = config.tipoTerreno === 'vale' && lago ? lago.nivel : 0;
   const nivel: number[] = [];
   let atual = Infinity;
   for (let p = 0; p <= PONTOS; p++) {
-    const h = alturaEm(t, pts[p * 2], pts[p * 2 + 1]);
-    atual = Math.max(piso, Math.min(atual, h - 1.2));
+    const x = pts[p * 2];
+    const z = pts[p * 2 + 1];
+    if (lago && Math.hypot(x - lago.x, z - lago.z) < lago.r) atual = Math.min(atual, lago.nivel);
+    else {
+      const larg = 7 + 9 * (p / PONTOS) + 6;
+      const q = Math.min(PONTOS, p + 1);
+      const o = Math.max(0, p - 1);
+      const tx = pts[q * 2] - pts[o * 2];
+      const tz = pts[q * 2 + 1] - pts[o * 2 + 1];
+      const c = Math.hypot(tx, tz) || 1;
+      let h = Infinity;
+      for (const f of [-1, -0.5, 0, 0.5, 1])
+        h = Math.min(h, alturaEm(t, x - (tz / c) * larg * f, z + (tx / c) * larg * f));
+      atual = Math.min(atual, h - 0.8);
+    }
+    atual = Math.max(piso, atual);
     nivel.push(atual);
   }
 
+  // Sem cachoeiras: rio acima, o nível só pode subir devagar. Se isso baixar a saída do lago, o lago
+  // baixa junto.
+  for (let p = PONTOS - 1; p >= 0; p--) {
+    const d = Math.hypot(pts[p * 2 + 2] - pts[p * 2], pts[p * 2 + 3] - pts[p * 2 + 1]);
+    nivel[p] = Math.min(nivel[p], nivel[p + 1] + d * 0.15);
+  }
+  if (lago) {
+    const dentro = (p: number) => Math.hypot(pts[p * 2] - lago.x, pts[p * 2 + 1] - lago.z) < lago.r;
+    let menor = lago.nivel;
+    for (let p = 0; p <= PONTOS; p++) if (dentro(p)) menor = Math.min(menor, nivel[p]);
+    if (menor < lago.nivel) {
+      lago.nivel = Math.max(0.3, menor);
+      escavarLago(t, lago);
+    }
+    for (let p = 0; p <= PONTOS; p++) if (dentro(p)) nivel[p] = Math.min(nivel[p], lago.nivel);
+  }
+
+  const canal = new Uint8Array(t.n * t.n);
   const { n, tamanho } = t;
   for (let j = 0; j < n; j++) {
     for (let i = 0; i < n; i++) {
@@ -211,6 +357,7 @@ function escavarRio(
       const margem = melhorNivel + 0.5 + 0.35 * Math.max(0, d - largura);
       if (t.alturas[k] > margem) t.alturas[k] = margem;
       if (d < largura) {
+        canal[k] = 1;
         const q = d / largura;
         t.alturas[k] = Math.min(t.alturas[k], melhorNivel - 2.2 * (1 - q * q) - 0.2);
         if (melhorNivel > 0.05 || !Number.isNaN(t.aguaDoce[k])) {
@@ -219,6 +366,7 @@ function escavarRio(
       }
     }
   }
+  return canal;
 }
 
 function classificarBiomas(t: DadosTerreno, ruido: RuidoSimplex, config: ConfigMundo): void {
@@ -266,6 +414,8 @@ export function gerarCenario(t: DadosTerreno, config: ConfigMundo): DadosCenario
       const b = t.biomas[k] as Bioma;
       const x = (i + rng.entre(-0.9, 0.9)) * celula - t.tamanho / 2;
       const z = (j + rng.entre(-0.9, 0.9)) * celula - t.tamanho / 2;
+      // Nada nasce dentro da água nem na beirinha dela.
+      if (acimaDaAgua(t, x, z) < 0.3) continue;
       if (b === Bioma.Floresta && rng.chance(0.55 * abund)) {
         const tipo = t.alturas[k] > 26 ? 2 : rng.chance(0.14) ? 1 : 0;
         arvores.push(x, z, rng.entre(0.75, 1.35), tipo);
@@ -280,7 +430,7 @@ export function gerarCenario(t: DadosTerreno, config: ConfigMundo): DadosCenario
       } else if (b === Bioma.Praia && rng.chance(0.02)) {
         pedras.push(x, z, rng.entre(0.4, 1), rng.entre(0, Math.PI * 2));
       }
-      if (b === Bioma.Floresta && rng.chance(0.05 * abund)) {
+      if (b === Bioma.Floresta && rng.chance(0.05 * abund) && acimaDaAgua(t, x + 3, z - 2) > 0.3) {
         arbustos.push(x + 3, z - 2, rng.entre(0.6, 1.1), rng.chance(0.35) ? 1 : 0);
       }
     }

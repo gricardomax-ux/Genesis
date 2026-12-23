@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import type { AlvoIdeia, DetalhesPessoa, MsgDaSim, MsgParaSim } from './shared/protocolo';
 import { BuscaIdeias } from './ideias/busca';
 import { Bioma, type ConfigMundo, type DadosTerreno } from './shared/tipos';
-import { alturaEm, indiceMaisProximo } from './shared/terreno-util';
+import { acimaDaAgua, alturaEm, indiceMaisProximo } from './shared/terreno-util';
 import { dataDoTempo } from './shared/calendario';
 import { MAX_PESSOAS } from './sim/constantes';
 import { Cena } from './render/cena';
@@ -174,7 +174,7 @@ const reacoes = new Reacoes();
 cena.cena.add(reacoes.grupo);
 const fumaca = new Fumaca();
 cena.cena.add(fumaca.pontos);
-const efeitosPoderes = new EfeitosPoderes(altura);
+const efeitosPoderes = new EfeitosPoderes(altura, (x, z) => !!terreno && acimaDaAgua(terreno, x, z) > 0.1);
 cena.cena.add(efeitosPoderes.grupo);
 let clima: TipoClima = 'limpo';
 let velocidadeAtual = 1;
@@ -491,6 +491,7 @@ worker.onmessage = (ev: MessageEvent<MsgDaSim>) => {
       terreno = msg.terreno;
       grupoMundo = new THREE.Group();
       const malhaTerreno = criarMeshTerreno(msg.terreno, msg.cenario);
+      efeitosPoderes.arvores = msg.cenario.arvores;
       cenario = new CenarioMesh(msg.terreno, msg.cenario);
       {
         const cen = cenario;
@@ -682,6 +683,7 @@ function quadro(agora: number): void {
   pessoas.atualizar(cena.camera, agora, agora / 1000);
   animais.desenhar(Math.min(0.1, dt));
   construcoes.atualizar(agora / 1000, 1 - ceu.luzDia, cena.camera, pessoas.fontesFumaca);
+  pessoas.fontesFumaca.push(...efeitosPoderes.fumaca);
   fumaca.atualizar(Math.min(0.1, dt), pessoas.fontesFumaca, window.innerHeight, ceu.luzDia);
   efeitosPoderes.atualizar(agora, dt, cena.camera, clima, ceu.luzDia);
   atualizarEstrelas();
@@ -745,6 +747,7 @@ if (parametros.has('debug')) {
         return feito;
       },
       poder: (poder: Poder, x: number, z: number) => enviar({ tipo: 'poder', poder, x, z }),
+      arvore: (k: number) => [efeitosPoderes.arvores[k * 4], efeitosPoderes.arvores[k * 4 + 1]],
       ondeEsta: (i: number) => pessoas.posicaoDe(i),
       velocidade: (v: number) => enviar({ tipo: 'velocidade', valor: v }),
       ensinar: (k: number) => enviar({ tipo: 'debugEnsinar', k }),
