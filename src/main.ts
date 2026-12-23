@@ -181,7 +181,7 @@ cena.cena.add(efeitosPoderes.grupo);
 let clima: TipoClima = 'limpo';
 let velocidadeAtual = 1;
 const som = new Som();
-let ultimoDetalhe: { uid: number; nome: string; bando: string } | null = null;
+let ultimoDetalhe: DetalhesPessoa | null = null;
 
 const lupa = new MenuIdeias({
   pedirNomes: () => enviar({ tipo: 'listaNomes' }),
@@ -198,8 +198,54 @@ const lupa = new MenuIdeias({
     plantioPendente = descricao;
     enviar({ tipo: 'plantarIdeia', ideia, alvo });
   },
+  falar: (frase, alvo, descricao) => void falar(frase, alvo, descricao),
+  abrirConfiguracoes: () => hud.abrirChaveIA(),
 });
 let plantioPendente = '';
+const resumir = (t: string) => (t.length > 70 ? `${t.slice(0, 68).trimEnd()}…` : t).split(':')[0];
+/** Muda ao sair de um mundo: uma resposta da IA que chegar depois é descartada. */
+let visita = 0;
+
+/** Frase livre: a IA julga e a simulação aplica o que ela decidiu. O jogo continua enquanto isso. */
+async function falar(frase: string, alvo: AlvoIdeia, descricao: string): Promise<void> {
+  const d = ultimoDetalhe;
+  const naVisita = visita;
+  vibrar([30, 40, 60]);
+  lupa.aguardar(true);
+  hud.mostrarAviso(
+    alvo.tipo === 'pessoa' ? `${descricao} está ouvindo a sua voz…` : 'Estão ouvindo a sua voz…',
+    0,
+  );
+  try {
+    if (alvo.tipo === 'pessoa' && d?.uid !== alvo.uid)
+      throw new Error('Toque de novo na pessoa e tente outra vez.');
+    const ia = await import('./ia/cliente');
+    const j = await ia.julgar(
+      frase,
+      alvo.tipo === 'pessoa'
+        ? { pessoa: d! }
+        : { quem: alvo.tipo === 'grupo' ? descricao : 'As pessoas que estavam por perto' },
+      (nome) => lupa.acharNome(nome, alvo.tipo === 'pessoa' ? d!.relacoes : []),
+    );
+    if (visita !== naVisita) return;
+    plantioPendente = descricao;
+    enviar({ tipo: 'plantarFrase', alvo, ...j });
+    lupa.fraseJulgada(frase);
+  } catch (e) {
+    // Falha ao baixar o próprio módulo (sem internet) cai aqui com uma mensagem em inglês.
+    const m =
+      e instanceof TypeError || !(e instanceof Error) ? 'Sem conexão com a IA. Veja a internet.' : e.message;
+    if (visita === naVisita)
+      hud.mostrarAviso(
+        m,
+        8000,
+        e instanceof Error && 'semChave' in e && e.semChave ? () => hud.abrirChaveIA() : undefined,
+      );
+  } finally {
+    lupa.aguardar(false);
+  }
+}
+
 // Com a aba "Espalhando" aberta, atualiza o resumo a cada 2 s.
 setInterval(() => {
   if (lupa.aberto) enviar({ tipo: 'listaNomes' });
@@ -430,6 +476,7 @@ function sair(): void {
 
 function irAoMenu(): void {
   noMundo = false;
+  visita++;
   som.parar();
   enviar({ tipo: 'fecharMundo' });
   hud.fecharPaineis();
@@ -572,7 +619,7 @@ worker.onmessage = (ev: MessageEvent<MsgDaSim>) => {
         break;
       }
       selecionado = msg.detalhes.indice;
-      ultimoDetalhe = { uid: msg.uid, nome: msg.detalhes.nome, bando: msg.detalhes.bando };
+      ultimoDetalhe = msg.detalhes;
       painel.atualizar(msg.detalhes);
       pessoas.definirRelacoes(
         painelCamadas.linhas ? msg.uid : 0,
@@ -610,7 +657,7 @@ worker.onmessage = (ev: MessageEvent<MsgDaSim>) => {
         hud.mostrarAviso(`${plantioPendente} ${verbo}: “${r[0].frase}”`, 6000);
       } else {
         hud.mostrarAviso(
-          `“${msg.texto.split(':')[0]}” em ${plantioPendente}: ✓ ${n[2]} aceitaram · ~ ${n[1]} em dúvida · ✗ ${n[0]} rejeitaram`,
+          `“${resumir(msg.texto)}” em ${plantioPendente}: ✓ ${n[2]} aceitaram · ~ ${n[1]} em dúvida · ✗ ${n[0]} rejeitaram`,
           6000,
         );
       }

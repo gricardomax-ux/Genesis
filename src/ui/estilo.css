@@ -1790,13 +1790,13 @@ input:focus-visible {
     margin: 0;
   }
   .painel-ideias .busca-linha {
-    grid-area: 1 / 1;
+    grid-area: 2 / 1;
   }
   .painel-ideias .contador {
     display: none;
   }
   .painel-ideias .abas-ideias {
-    grid-area: 2 / 1;
+    grid-area: 1 / 1;
     margin: 0;
   }
   .painel-ideias .ideias-corpo {
@@ -1946,4 +1946,49 @@ input:focus-visible {
   .filtros-diario button {
     flex: none;
   }
+}
+
+/* ---------- Frase livre (julgada pela IA) ---------- */
+.painel-ideias:not([data-modo='buscar']) .busca-linha,
+.painel-ideias[data-modo='escrever'] .contador,
+.painel-ideias[data-modo='escrever'] .linha-forca,
+.painel-ideias[data-modo='escrever'] .previa {
+  display: none;
+}
+.painel-ideias .busca-linha {
+  margin-top: 6px;
+}
+.painel-ideias textarea {
+  display: block;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--borda);
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.3);
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.35;
+  resize: none;
+  user-select: text;
+}
+.painel-ideias textarea:focus-visible {
+  outline: 2px solid var(--divino);
+  outline-offset: -2px;
+}
+.painel-ideias textarea + * {
+  margin-top: 8px;
+}
+.sem-chave p {
+  margin: 4px 0 8px;
+}
+[data-ia] .nota a {
+  color: var(--divino);
+}
+[data-ia] .linha span {
+  flex: 1;
+}
+/* O convite para deitar a tela não pode cobrir o botão de falar. */
+#ui:has(.painel-ideias.aberto) .aviso-deitar {
+  display: none;
 }

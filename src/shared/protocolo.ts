@@ -1,5 +1,5 @@
 import type { ConfigMundo, DadosCenario, DadosTerreno } from './tipos';
-import type { IdeiaEscolhida } from '../ideias/gramatica';
+import type { IdeiaEscolhida, IdeiaResolvida } from '../ideias/gramatica';
 import type { EfeitoVisto, LeituraDoPovo, Poder, TipoClima } from './poderes';
 
 /** Em quem plantar uma ideia. */
@@ -14,6 +14,12 @@ export interface ReacaoIdeia {
   resultado: 0 | 1 | 2;
   frase: string;
 }
+
+/** Reação já decidida (pela IA), para uma pessoa só. */
+export type VereditoImposto = Omit<ReacaoIdeia, 'uid'>;
+
+/** Pensamentos prontos para cada reação: [rejeitou, dúvida, aceitou]. */
+export type FalasIdeia = [string[], string[], string[]];
 
 /** Uma relação mostrada no painel. */
 export interface RelacaoVista {
@@ -161,6 +167,14 @@ export type MsgParaSim =
   | { tipo: 'diario'; tipos: string[]; busca: string; soMarcados: boolean; limite: number }
   | { tipo: 'camada'; modo: ModoCamada; crenca?: number }
   | { tipo: 'plantarIdeia'; ideia: IdeiaEscolhida; alvo: AlvoIdeia }
+  /** Frase livre já interpretada pela IA. Sem veredito, cada pessoa decide pelas regras do jogo. */
+  | {
+      tipo: 'plantarFrase';
+      ideia: IdeiaResolvida;
+      alvo: AlvoIdeia;
+      veredito?: VereditoImposto;
+      falas?: FalasIdeia;
+    }
   | { tipo: 'poder'; poder: Poder; x: number; z: number }
   /** Pede os nomes de pessoas vivas e bandos (para a busca de ideias) e o resumo das ideias. */
   | { tipo: 'listaNomes' }

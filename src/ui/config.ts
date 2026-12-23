@@ -1,3 +1,5 @@
+import { aoMudarChaveIA, chaveIA, definirChaveIA, limparChave } from '../ia/chave';
+
 /** Preferências do jogador (valem para todos os mundos, guardadas no aparelho). */
 export type Qualidade = 'baixa' | 'media' | 'alta';
 
@@ -69,7 +71,10 @@ export function montarConfiguracoes(alvo: HTMLElement): void {
     ).join('')}</div></div>
     <label class="opcao"><input type="checkbox" data-p="deitar" /> Deitar a tela ao entrar no mundo</label>
     <label class="opcao"><input type="checkbox" data-p="vibrar" /> Vibrar ao usar poderes</label>
-    <label class="opcao"><input type="checkbox" data-p="fps" /> Mostrar fps</label>`;
+    <label class="opcao"><input type="checkbox" data-p="fps" /> Mostrar fps</label>
+    <h3>IA para frases livres</h3>
+    <div data-ia></div>`;
+  montarChaveIA(alvo.querySelector('[data-ia]')!);
   const botoes = alvo.querySelectorAll<HTMLButtonElement>('[data-q]');
   const caixas = alvo.querySelectorAll<HTMLInputElement>('[data-p]');
   botoes.forEach((b) => (b.onclick = () => mudarPreferencias({ qualidade: b.dataset.q as Qualidade })));
@@ -90,4 +95,52 @@ export function montarConfiguracoes(alvo: HTMLElement): void {
     });
     caixas.forEach((c) => (c.checked = p[c.dataset.p as 'fps' | 'deitar' | 'vibrar']));
   });
+}
+
+/** Campo da chave da IA: colar, conferir e apagar. A chave guardada nunca é mostrada inteira. */
+function montarChaveIA(alvo: HTMLElement): void {
+  const nota = document.createElement('p');
+  nota.className = 'nota';
+  nota.setAttribute('role', 'status');
+  const corpo = document.createElement('div');
+  alvo.append(corpo, nota);
+  let testando = false;
+
+  aoMudarChaveIA(() => {
+    const chave = chaveIA();
+    nota.textContent = '';
+    if (chave) {
+      corpo.innerHTML = `<div class="linha"><label>Chave guardada</label><span data-fim></span><button data-testar>Testar</button><button class="perigo" data-apagar>Apagar</button></div>`;
+      corpo.querySelector('[data-fim]')!.textContent = `…${chave.slice(-4)}`;
+      corpo.querySelector<HTMLButtonElement>('[data-testar]')!.onclick = () => void testar();
+      corpo.querySelector<HTMLButtonElement>('[data-apagar]')!.onclick = () => definirChaveIA('');
+      return;
+    }
+    corpo.innerHTML = `<p class="nota">Com uma chave da API da Claude, você escreve qualquer frase e a IA julga como a pessoa reage. Crie a chave em <a href="https://platform.claude.com" target="_blank" rel="noopener noreferrer">platform.claude.com</a>, com um pouco de crédito e um limite de gasto. Ela fica só neste aparelho e não vai junto quando você exporta um mundo.</p>
+      <div class="linha"><input data-chave type="password" placeholder="Cole a chave (sk-ant-…)" aria-label="Chave da IA" autocomplete="off" autocapitalize="off" spellcheck="false" /><button data-guardar>Guardar</button></div>`;
+    const campo = corpo.querySelector<HTMLInputElement>('[data-chave]')!;
+    corpo.querySelector<HTMLButtonElement>('[data-guardar]')!.onclick = () => {
+      const nova = limparChave(campo.value);
+      if (!nova.startsWith('sk-ant-')) {
+        nota.textContent = 'Isso não parece uma chave: ela começa com “sk-ant-”.';
+        return;
+      }
+      definirChaveIA(nova);
+      void testar();
+    };
+  });
+
+  async function testar(): Promise<void> {
+    if (testando) return;
+    testando = true;
+    nota.textContent = 'Conferindo a chave…';
+    try {
+      const ia = await import('../ia/cliente');
+      await ia.testarChave(chaveIA());
+      nota.textContent = 'Chave certa! Toque numa pessoa, depois na 💡, e escreva.';
+    } catch (e) {
+      nota.textContent = e instanceof Error ? e.message : 'Não consegui conferir a chave.';
+    }
+    testando = false;
+  }
 }

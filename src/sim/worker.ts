@@ -14,7 +14,7 @@ import { fotografar, restaurar } from './salvar';
 import { gravarMundo, lerMundo } from '../shared/saves';
 import type { ConfigMundo } from '../shared/tipos';
 import { usarPoder } from './deus';
-import { plantarIdeia, resumoIdeias } from './cultura/ideias';
+import { plantarIdeia, plantarResolvida, resumoIdeias } from './cultura/ideias';
 
 declare const self: DedicatedWorkerGlobalScope;
 
@@ -305,6 +305,12 @@ self.onmessage = (ev: MessageEvent<MsgParaSim>) => {
       case 'plantarIdeia':
         if (sim) {
           const r = plantarIdeia(sim, msg.ideia, msg.alvo);
+          enviar({ tipo: 'ideiaPlantada', texto: r.texto, resultados: r.resultados });
+        }
+        break;
+      case 'plantarFrase':
+        if (sim) {
+          const r = plantarResolvida(sim, msg.ideia, msg.alvo, msg.veredito, msg.falas);
           enviar({ tipo: 'ideiaPlantada', texto: r.texto, resultados: r.resultados });
         }
         break;

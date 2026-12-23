@@ -4,7 +4,7 @@ import { N_TRACOS, T } from '../pessoas/tracos';
 import { C } from './crencas';
 import { CONHECIMENTOS, N_CONHECIMENTOS } from './conhecimentos';
 import { ajustarRelacaoGrupos, nomeCom, trocarDeGrupo } from '../social/grupos';
-import type { AlvoIdeia, ReacaoIdeia } from '../../shared/protocolo';
+import type { AlvoIdeia, FalasIdeia, ReacaoIdeia, VereditoImposto } from '../../shared/protocolo';
 import { ehAfirmacao } from '../../ideias/fala';
 import { maiuscula, resolver, type IdeiaEscolhida, type IdeiaResolvida } from '../../ideias/gramatica';
 
@@ -90,9 +90,23 @@ export function plantarIdeia(
   escolha: IdeiaEscolhida,
   alvo: Alvo,
 ): { texto: string; resultados: ResultadoPlantio[] } {
-  const r = resolver(escolha);
+  return plantarResolvida(s, resolver(escolha), alvo);
+}
+
+/**
+ * Planta uma ideia já resolvida. A IA pode mandar junto o veredito (uma pessoa só) ou
+ * pensamentos prontos para cada reação (várias pessoas, que decidem pelas regras de sempre).
+ */
+export function plantarResolvida(
+  s: Simulacao,
+  r: IdeiaResolvida,
+  alvo: Alvo,
+  veredito?: VereditoImposto,
+  falas?: FalasIdeia,
+): { texto: string; resultados: ResultadoPlantio[] } {
   const def = registrar(s, r);
-  const resultados = pessoasDoAlvo(s, alvo).map((i) => plantarEm(s, i, r, def));
+  const imposto = alvo.tipo === 'pessoa' ? veredito : undefined;
+  const resultados = pessoasDoAlvo(s, alvo).map((i) => plantarEm(s, i, r, def, imposto, falas));
   return { texto: r.texto, resultados };
 }
 
@@ -125,13 +139,22 @@ export function aceitacao(s: Simulacao, i: number, r: IdeiaResolvida, def: DefId
   );
 }
 
-function plantarEm(s: Simulacao, i: number, r: IdeiaResolvida, def: DefIdeia): ResultadoPlantio {
+function plantarEm(
+  s: Simulacao,
+  i: number,
+  r: IdeiaResolvida,
+  def: DefIdeia,
+  veredito?: VereditoImposto,
+  falas?: FalasIdeia,
+): ResultadoPlantio {
   const p = s.pessoas;
-  const pontos = aceitacao(s, i, r, def);
-  const resultado: 0 | 1 | 2 = pontos > 0.42 ? 2 : pontos > 0.27 ? 1 : 0;
-  const frase = fraseReacao(s, i, r, def, resultado);
+  const pontos = veredito ? veredito.resultado * 0.25 : aceitacao(s, i, r, def);
+  const resultado: 0 | 1 | 2 = veredito?.resultado ?? (pontos > 0.42 ? 2 : pontos > 0.27 ? 1 : 0);
+  const prontas = falas?.[resultado] ?? [];
+  const frase =
+    veredito?.frase ??
+    (prontas.length ? prontas[s.rng.inteiro(0, prontas.length - 1)] : fraseReacao(s, i, r, def, resultado));
   const uid = p.uid[i];
-  s.pensamentosDeus.set(uid, { texto: frase, ate: s.tempo + TEMPO_PENSAMENTO });
 
   const atual = p.crenca(i, def.crenca);
   if (resultado === 0) {
@@ -143,10 +166,12 @@ function plantarEm(s: Simulacao, i: number, r: IdeiaResolvida, def: DefIdeia): R
     p.definirCrenca(i, def.crenca, Math.max(atual, f));
     for (const [c, v] of def.base) p.definirCrenca(i, c, p.crenca(i, c) + v * f);
     const ot = i * N_TRACOS;
-    for (const [t, v] of r.efeito.tracos)
+    for (const [t, v] of r.efeito.tracos) {
+      if (t === T.Libido && p.idade[i] < 18) continue;
       p.tracos[ot + t] = Math.max(0, Math.min(1, p.tracos[ot + t] + v * f));
+    }
     for (const k of def.conhecimentos) {
-      if (resultado === 2) aprenderComRequisitos(s, i, k);
+      if (resultado === 2) aprenderComRequisitos(s, i, k, frase);
       else
         p.entendimento[i * N_CONHECIMENTOS + k] = Math.min(
           0.9,
@@ -168,14 +193,17 @@ function plantarEm(s: Simulacao, i: number, r: IdeiaResolvida, def: DefIdeia): R
   );
   p.lembrar(i, { tipo: 'deus', texto: `Uma voz me disse: “${r.texto}”`, forca: 0.6, tempo: s.tempo });
   s.eventoPessoal(i, 'ideia', `${p.nomes[i]} ${verbo} a ideia “${r.texto}”.`);
+  // Por último: aprender algo novo também deixa um pensamento, e o que vale é a reação à voz.
+  s.pensamentosDeus.set(uid, { texto: frase, ate: s.tempo + TEMPO_PENSAMENTO });
   return { uid, resultado, frase };
 }
 
 /** Deus explica o caminho todo: aprende também o que faltava para entender a ideia. */
-function aprenderComRequisitos(s: Simulacao, i: number, k: number, prof = 0): void {
+function aprenderComRequisitos(s: Simulacao, i: number, k: number, frase: string, prof = 0): void {
   if (prof > 4 || s.pessoas.sabe(i, k)) return;
-  for (const req of CONHECIMENTOS[k].requer) aprenderComRequisitos(s, i, req, prof + 1);
-  s.aprenderConhecimento(i, k, 'ouviu uma voz explicar como', true);
+  for (const req of CONHECIMENTOS[k].requer) aprenderComRequisitos(s, i, req, frase, prof + 1);
+  // Só a ideia principal junta gente em volta, e o balão mostra a reação à voz.
+  s.aprenderConhecimento(i, k, 'ouviu uma voz explicar como', prof === 0, frase);
 }
 
 /** Verbos que, aceitos com força, levam a pessoa a ir viver com o alvo ("Sigam Ayla", "Sirvam o Bando de Ayla"). */

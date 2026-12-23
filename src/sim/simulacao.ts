@@ -1111,7 +1111,7 @@ export class Simulacao {
   }
 
   /** i aprende um conhecimento (registra no histórico e no diário se for inédito no mundo). */
-  aprenderConhecimento(i: number, k: number, motivo: string, porAcaso = false): boolean {
+  aprenderConhecimento(i: number, k: number, motivo: string, porAcaso = false, fala?: string): boolean {
     const p = this.pessoas;
     if (p.sabe(i, k) || !podeAprender(this, i, k)) return false;
     p.aprender(i, k);
@@ -1138,20 +1138,20 @@ export class Simulacao {
       );
     } else this.eventoPessoal(i, 'descoberta', `${p.nomes[i]} ${motivo} (${nome.toLowerCase()}).`);
     p.status[i] = Math.min(100, p.status[i] + (porAcaso ? 15 : 3));
-    if (porAcaso) this.ideiaAVista(i, k);
+    if (porAcaso) this.ideiaAVista(i, k, fala);
     return true;
   }
 
   /**
    * Alguém teve uma ideia: um balão aparece sobre a cabeça dela, e quem está perto
-   * e não está ocupado com algo urgente chega para ver como é.
+   * e não está ocupado com algo urgente chega para ver como é. `fala` troca o texto do balão.
    */
-  private ideiaAVista(i: number, k: number): void {
+  private ideiaAVista(i: number, k: number, fala?: string): void {
     const p = this.pessoas;
     // Só é ideia de verdade se ninguém do grupo já sabia.
     for (const j of this.membros[p.bando[i]] ?? []) if (j !== i && p.vivo[j] && p.sabe(j, k)) return;
     const falas = FALAS_IDEIA[k];
-    const texto = falas ? falas[this.rng.inteiro(0, falas.length - 1)] : 'Tive uma ideia!';
+    const texto = fala ?? (falas ? falas[this.rng.inteiro(0, falas.length - 1)] : 'Tive uma ideia!');
     this.balao(p.uid[i], texto);
     this.pensamentosDeus.set(p.uid[i], { texto, ate: this.tempo + 40 });
     const n = this.gradePessoas.consultar(p.x[i], p.z[i], 20, this.bufTemp);

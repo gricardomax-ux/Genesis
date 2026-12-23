@@ -77,6 +77,10 @@ No Android, abra o link no Chrome e use **⋮ → Adicionar à tela inicial** (o
   - **Trocas:** alguém leva o que sobra (comida, pedra, conchas, potes, peles) a um vizinho que não tem e volta com o que falta. Junto vão os conhecimentos.
   - **Guerra e paz:** um líder com fome, ganância ou rancor pode chamar guerreiros contra outro povo. Uns lutam, outros fogem, aliados ajudam, casas pegam fogo e comida é levada. Com mortos demais, um líder vai pedir paz, que pode ser recusada.
   - Aba Grupos com casas, roças, celeiro, alianças, guerras e trocas de cada povo (toque para ir até lá). Diário com Aldeias, Guerras e Trocas. Novas ideias para plantar: casa de barro, celeiro, trocar, atacar os vizinhos, pedir paz.
+- **Atualização: frases livres com IA (opcional).**
+  - Na 💡, aba **Escrever**, você fala qualquer coisa com uma pessoa e uma IA julga, pela personalidade, pelas crenças, pelas lembranças e pelo que ela está passando, se ela aceita, fica em dúvida ou rejeita, e o que pensou. O que muda nela entra na simulação e se espalha como as outras ideias.
+  - Falando com um grupo, a IA só interpreta a frase (um pedido só) e cada pessoa decide pelas regras do jogo.
+  - Precisa de internet e de uma chave da API da Claude, colada em Menu → Configurações. A chave fica só no aparelho: não entra nos mundos salvos nem nos exportados. São enviados à API a frase e a descrição da pessoa do jogo. Sem chave, as outras abas funcionam como antes.
 
 ## Como rodar
 
@@ -105,6 +109,7 @@ src/
 │  └─ ia/       contexto (o que cada um percebe), movimento e as 47 ações (ia/acoes)
 ├─ render/   three.js: cena, terreno, cenário instanciado, câmera
 ├─ ideias/   gramática das ideias (ações, alvos, forças, detalhes, prontas) e a busca da lupa
+├─ ia/       frases livres: chave, pedido à API, formato e conferência da resposta
 ├─ ui/       interface em HTML/CSS por cima do canvas
 └─ pwa.ts    service worker e aviso de nova versão
 ```
@@ -116,6 +121,7 @@ src/
 - **IA por utilidade:** cada uma das 47 ações (em `sim/ia/acoes`) sabe pontuar o quanto a pessoa quer fazê-la agora, a partir de necessidades, emoções, traços, crenças, relações e do que ela percebe em volta (`Contexto`). A escolha é um sorteio "softmax": pessoas impulsivas são mais imprevisíveis. Ações "imitáveis" ficam mais prováveis quando muita gente perto está fazendo. Nada é roteirizado: guerras, roubos e alianças surgem dessas regras.
 - Cada ação tem um ajuste de peso por pessoa (`pesoAcao`), recalculado todo dia a partir das ideias em que a pessoa acredita (`sim/cultura/ideias.ts`).
 - **Ideias:** as partes ficam em `src/ideias/` como dados escritos à mão, com efeitos numa mini-linguagem (`c:FogoSagrado+0.3 a:FazerFogo-0.2 k:Agricultura t:Coragem+0.05`) validada pelos testes. A busca (`ideias/busca.ts`) indexa cada palavra das partes e combina só as melhores; a tela manda ao worker só a escolha (índices), e o worker resolve os efeitos.
+- **Frases livres:** `ia/julgamento.ts` descreve a pessoa, define o formato da resposta e confere tudo o que volta: só nomes conhecidos valem, e a intensidade vem em palavras ("mais", "muito_mais") que o jogo converte em números. `ia/cliente.ts` (com o SDK da API) só é baixado no primeiro uso. O resultado chega ao worker como uma ideia já resolvida (`plantarResolvida`).
 - **Movimento:** para água e acampamentos, **campos de fluxo** (Dijkstra a partir dos destinos, calculado uma vez); para os outros destinos, desvio simples de obstáculos. **Grades espaciais** acham a fruta mais próxima e os vizinhos de cada pessoa rápido.
 - **Desenho das pessoas:** um único `InstancedMesh` com balanço de pernas e braços no shader; de longe, viram pontinhos; quem está fora da câmera não é desenhado.
 - O terreno é uma grade de 257 × 257 vértices cobrindo 1,6 km × 1,6 km: forma geral (ilha/vale/litoral) + ruído simplex fractal + cristas, depois o lago e o rio são escavados e cada vértice recebe um bioma.

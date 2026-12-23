@@ -4,6 +4,7 @@ import { VERBOS } from '../ideias/verbos';
 import { ALVOS, NOMES_CATEGORIA } from '../ideias/alvos';
 import { PRESETS } from '../ideias/presets';
 import {
+  normalizar,
   compativel,
   contarIdeias,
   ideiaAleatoria,
@@ -11,9 +12,11 @@ import {
   type IdeiaEscolhida,
 } from '../ideias/gramatica';
 import { BuscaIdeias } from '../ideias/busca';
+import { aoMudarChaveIA, temChaveIA } from '../ia/chave';
+import { MAX_FRASE, limparFrase } from '../ia/frase';
 
 /**
- * Menu de ideias (a lupa): busca instantânea, construtor em colunas, ideias prontas,
+ * Menu de ideias (a lupa): escrever uma frase livre (julgada pela IA), busca instantânea, construtor em colunas, ideias prontas,
  * recentes, favoritas e o que já está se espalhando. Embaixo, a ideia escolhida, a força,
  * em quem plantar e o botão de plantar.
  */
@@ -24,6 +27,7 @@ const escapar = (t: string) =>
 const fmt = (n: number) => n.toLocaleString('pt-BR');
 
 const ABAS = [
+  ['escrever', 'Escrever'],
   ['buscar', 'Buscar'],
   ['construir', 'Construir'],
   ['prontas', 'Prontas'],
@@ -41,6 +45,10 @@ export interface ContextoAlvo {
 
 export interface AcoesLupa {
   plantar: (ideia: IdeiaEscolhida, alvo: AlvoIdeia, descricao: string) => void;
+  /** Frase livre, para a IA julgar. */
+  falar: (frase: string, alvo: AlvoIdeia, descricao: string) => void;
+  /** Abre as configurações, onde fica a chave da IA. */
+  abrirConfiguracoes: () => void;
   pedirNomes: () => void;
   contexto: () => ContextoAlvo;
 }
@@ -52,8 +60,9 @@ const aleatorio = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
 
 const CHAVE_RECENTES = 'genesis-ideias-recentes';
 const CHAVE_FAVORITAS = 'genesis-ideias-favoritas';
+const CHAVE_FRASES = 'genesis-frases-recentes';
 
-function lerLista(chave: string): IdeiaEscolhida[] {
+function lerLista<T = IdeiaEscolhida>(chave: string): T[] {
   try {
     const v = JSON.parse(localStorage.getItem(chave) ?? '[]');
     return Array.isArray(v) ? v : [];
@@ -65,12 +74,16 @@ function lerLista(chave: string): IdeiaEscolhida[] {
 export class MenuIdeias {
   readonly el = document.createElement('div');
   private readonly busca = new BuscaIdeias();
-  private aba: Aba = 'buscar';
+  private aba: Aba = 'escrever';
+  /** A frase fica guardada até a IA responder, para não se perder se der erro. */
+  private frase = '';
+  private ouvindo = false;
+  private frases = lerLista<string>(CHAVE_FRASES).filter((f) => typeof f === 'string');
+  private pessoas: { uid: number; nome: string }[] = [];
   private atual: IdeiaEscolhida | null = null;
   private tipoAlvo: TipoAlvo = 'perto';
   private grupoEscolhido = -1;
   private grupos: { id: number; nome: string }[] = [];
-  private nPessoas = 0;
   private resumo: { texto: string; crentes: number }[] = [];
   private recentes = lerLista(CHAVE_RECENTES);
   private favoritas = lerLista(CHAVE_FAVORITAS);
@@ -97,12 +110,12 @@ export class MenuIdeias {
     this.el.className = 'painel painel-lista painel-ideias';
     this.el.innerHTML = `
       <div class="painel-cabeca"><h2>💡 Ideias</h2><button data-fechar aria-label="Fechar">✕</button></div>
+      <div class="abas abas-ideias">${ABAS.map(([id, n]) => `<button data-aba="${id}">${n}</button>`).join('')}</div>
       <div class="busca-linha">
         <input data-entrada type="search" placeholder="Digite uma ideia… (ex.: temer o fogo)" autocomplete="off" autocapitalize="off" spellcheck="false" />
         <button data-sorte aria-label="Ideia aleatória" title="Surpreenda-me">🎲</button>
       </div>
       <div class="contador" data-contador></div>
-      <div class="abas abas-ideias">${ABAS.map(([id, n]) => `<button data-aba="${id}">${n}</button>`).join('')}</div>
       <div class="ideias-corpo" data-corpo></div>
       <div class="ideias-rodape">
         <div class="previa"><span data-previa>Escolha uma ideia</span><button data-fav aria-label="Favoritar">☆</button></div>
@@ -123,8 +136,7 @@ export class MenuIdeias {
 
     q<HTMLButtonElement>('[data-fechar]').onclick = () => this.fechar();
     this.entrada.oninput = () => {
-      if (this.aba !== 'buscar') this.trocarAba('buscar');
-      else this.render();
+      this.render();
     };
     q<HTMLButtonElement>('[data-sorte]').onclick = () => this.escolher(ideiaAleatoria(aleatorio));
     this.el.querySelectorAll<HTMLButtonElement>('[data-aba]').forEach((b) => {
@@ -138,6 +150,20 @@ export class MenuIdeias {
     this.botaoFav.onclick = () => this.alternarFavorita();
     this.botaoPlantar.onclick = () => this.plantar();
     this.corpo.onclick = (ev) => this.cliqueCorpo(ev);
+    this.corpo.oninput = (ev) => {
+      if (!(ev.target instanceof HTMLTextAreaElement)) return;
+      this.frase = ev.target.value;
+      this.mostrarAtual();
+    };
+    this.corpo.onkeydown = (ev) => {
+      // O "enviar" do teclado do celular (o botão pode estar escondido atrás dele).
+      if (!(ev.target instanceof HTMLTextAreaElement) || ev.key !== 'Enter' || ev.isComposing) return;
+      ev.preventDefault();
+      if (!this.botaoPlantar.disabled) this.plantar();
+    };
+    aoMudarChaveIA(() => {
+      if (this.aberto) this.render();
+    });
     this.alvosEl.onclick = (ev) => {
       const b = (ev.target as HTMLElement).closest<HTMLElement>('[data-alvo]');
       if (!b) return;
@@ -164,12 +190,42 @@ export class MenuIdeias {
     this.render();
     this.mostrarAtual();
     // No celular, abrir o teclado sozinho cobre o menu; só foca no computador.
-    if (matchMedia('(pointer: fine)').matches) this.entrada.focus();
+    if (matchMedia('(pointer: fine)').matches)
+      (this.corpo.querySelector<HTMLElement>('textarea') ?? this.entrada).focus();
   }
 
   fechar(): void {
     this.el.classList.remove('aberto');
     this.entrada.blur();
+    this.corpo.querySelector('textarea')?.blur();
+  }
+
+  /** A IA está julgando uma frase: segura o botão até ela responder. */
+  aguardar(sim: boolean): void {
+    this.ouvindo = sim;
+    this.mostrarAtual();
+  }
+
+  /** A IA julgou: a frase vai para as recentes e o campo fica livre. */
+  fraseJulgada(frase: string): void {
+    this.frases = [frase, ...this.frases.filter((f) => f !== frase)].slice(0, 12);
+    localStorage.setItem(CHAVE_FRASES, JSON.stringify(this.frases));
+    this.frase = '';
+    if (this.aberto && this.aba === 'escrever') this.render();
+  }
+
+  /** Acha entre os vivos a pessoa ou o povo citado numa frase. `perto` tem preferência (nomes repetidos). */
+  acharNome(
+    nome: string,
+    perto: { uid: number; nome: string }[],
+  ): { alvoUid: number } | { alvoGrupo: number } | null {
+    const n = normalizar(nome).replace(/^(o|a|os|as) /, '');
+    const p =
+      perto.find((x) => normalizar(x.nome) === n && this.pessoas.some((y) => y.uid === x.uid)) ??
+      this.pessoas.find((x) => normalizar(x.nome) === n);
+    if (p) return { alvoUid: p.uid };
+    const g = this.grupos.find((x) => normalizar(x.nome) === n);
+    return g ? { alvoGrupo: g.id } : null;
   }
 
   /** Nomes de pessoas e bandos vivos (para a busca e para escolher o bando) e o resumo das ideias. */
@@ -179,7 +235,7 @@ export class MenuIdeias {
     resumo: { texto: string; crentes: number }[],
   ): void {
     this.grupos = grupos;
-    this.nPessoas = pessoas.length;
+    this.pessoas = pessoas;
     this.resumo = resumo;
     this.busca.definirNomes([...pessoas, ...grupos.map((g) => ({ grupo: g.id, nome: g.nome }))]);
     if (!this.aberto) return;
@@ -191,16 +247,21 @@ export class MenuIdeias {
     this.aba = a;
     if (a === 'sociedade') this.acoes.pedirNomes();
     this.render();
+    this.mostrarAtual();
   }
 
   private render(): void {
+    this.el.dataset.modo = this.aba;
     this.el
       .querySelectorAll<HTMLButtonElement>('[data-aba]')
       .forEach((b) => b.classList.toggle('ativo', b.dataset.aba === this.aba));
-    const total = contarIdeias(this.nPessoas, this.grupos.length);
+    const total = contarIdeias(this.pessoas.length, this.grupos.length);
     let info = `${fmt(total)} ideias possíveis`;
     let html = '';
     switch (this.aba) {
+      case 'escrever':
+        html = this.htmlEscrever();
+        break;
       case 'buscar': {
         const texto = this.entrada.value;
         if (!texto.trim()) {
@@ -252,6 +313,18 @@ export class MenuIdeias {
     if (this.aba === 'construir') this.rolarParaEscolhidos();
   }
 
+  private htmlEscrever(): string {
+    if (!temChaveIA())
+      return `<div class="sem-chave"><p><b>Fale com as pessoas do seu jeito.</b> Você escreve qualquer frase e uma IA decide, pela personalidade e pela vida de quem ouve, se a pessoa aceita, fica em dúvida ou rejeita.</p>
+        <p class="nota">Para ligar, coloque a sua chave da IA nas configurações. Sem ela, as outras abas continuam funcionando.</p>
+        <button class="principal" data-config-ia>Colocar a chave</button></div>`;
+    const recentes = this.frases
+      .map((f, k) => `<button class="item" data-frase="${k}">${escapar(f)}</button>`)
+      .join('');
+    return `<textarea data-frase-texto rows="3" maxlength="${MAX_FRASE}" enterkeyhint="send" placeholder="Escreva o que você quer dizer…" aria-label="O que você quer dizer">${escapar(this.frase)}</textarea>
+      ${recentes ? `<div class="lista">${recentes}</div>` : '<p class="nota">Pode ser um conselho, uma ordem, uma ameaça, uma promessa ou uma mentira. Ex.: <b>sua mãe ainda olha por você, não desista</b>.</p>'}`;
+  }
+
   private htmlConstrutor(): string {
     const verbo = VERBOS[this.cVerbo];
     const coluna = (titulo: string, itens: string) =>
@@ -299,6 +372,12 @@ export class MenuIdeias {
     const b = (ev.target as HTMLElement).closest<HTMLElement>('button');
     if (!b) return;
     const d = b.dataset;
+    if (d.configIa !== undefined) return this.acoes.abrirConfiguracoes();
+    if (d.frase !== undefined) {
+      this.frase = this.frases[Number(d.frase)];
+      this.render();
+      return this.mostrarAtual();
+    }
     if (d.res !== undefined) return this.escolher(this.resultados[Number(d.res)]);
     if (d.preset !== undefined)
       return this.escolher({ tipo: 'preset', id: Number(d.preset), int: this.cInt });
@@ -356,7 +435,13 @@ export class MenuIdeias {
     this.forcaTexto.textContent = INTENSIDADES[Number(this.forca.value)].texto;
     this.previa.textContent = a ? this.textoSeguro(a) : 'Escolha uma ideia';
     this.previa.classList.toggle('vazia', !a);
-    this.botaoPlantar.disabled = !a;
+    const escrever = this.aba === 'escrever';
+    this.botaoPlantar.disabled = escrever ? !temChaveIA() || this.ouvindo || !this.frase.trim() : !a;
+    this.botaoPlantar.textContent = !escrever
+      ? '✨ Plantar ideia'
+      : this.ouvindo
+        ? 'Esperando a resposta…'
+        : '✨ Falar';
     const fav = !!a && this.favoritas.some((f) => this.textoSeguro(f) === this.textoSeguro(a));
     this.botaoFav.textContent = fav ? '★' : '☆';
     this.botaoFav.classList.toggle('marcado', fav);
@@ -394,9 +479,8 @@ export class MenuIdeias {
     return Math.round(Math.max(15, Math.min(150, dist * 0.25)) / 5) * 5;
   }
 
-  private plantar(): void {
-    const a = this.atual;
-    if (!a) return;
+  /** Em quem plantar, conforme o que está marcado, e como chamar no aviso. */
+  private alvoEscolhido(): { alvo: AlvoIdeia; desc: string } {
     const ctx = this.acoes.contexto();
     const p = ctx.pessoa;
     let alvo: AlvoIdeia;
@@ -426,6 +510,21 @@ export class MenuIdeias {
         alvo = { tipo: 'raio', x: ctx.centro.x, z: ctx.centro.z, r: this.raioCentro(ctx.centro.dist) };
         desc = 'o centro da tela';
     }
+    return { alvo, desc };
+  }
+
+  private plantar(): void {
+    if (this.aba === 'escrever') {
+      const frase = limparFrase(this.frase);
+      if (!frase) return;
+      const { alvo, desc } = this.alvoEscolhido();
+      this.fechar();
+      this.acoes.falar(frase, alvo, desc);
+      return;
+    }
+    const a = this.atual;
+    if (!a) return;
+    const { alvo, desc } = this.alvoEscolhido();
     this.acoes.plantar(a, alvo, desc);
     this.recentes = [a, ...this.recentes.filter((r) => this.textoSeguro(r) !== this.textoSeguro(a))].slice(
       0,
