@@ -10,7 +10,7 @@ import { GradeEstatica } from './espacial';
 import { Navegacao } from './mundo/navegacao';
 import { RAIO_CONSTRUCAO, TipoConstrucao } from './mundo/construcoes';
 import { Fase } from './pessoas/pessoas';
-import { mudarAcampamento } from './social/grupos';
+import { GRUPO_NOVO, mudarAcampamento } from './social/grupos';
 import { Simulacao } from './simulacao';
 
 /** Partes que vêm da configuração ou são recalculadas: ficam de fora da foto. */
@@ -177,6 +177,8 @@ export function restaurar(config: ConfigMundo, foto: Foto): Simulacao {
     foto.versaoTerreno = s.versaoTerreno;
   }
   aplicar(s as unknown as Obj, foto, linhas);
+  // Grupos de antes das aldeias não tinham esses campos.
+  s.grupos.forEach((g, k) => (s.grupos[k] = { ...GRUPO_NOVO, ...g }));
   if (antigo) acomodar(s);
   s.gradePessoas.reconstruir(s.pessoas.usados, s.pessoas.vivo, s.pessoas.x, s.pessoas.z);
   return s;

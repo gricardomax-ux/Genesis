@@ -263,7 +263,7 @@ export const comer: DefAcao = {
   pensar: (s, i, indo) => {
     const p = s.pessoas;
     if (!indo) return frase(s, i, ['Hmm, que bom comer.', 'Isso mata a fome.', 'Comida boa.']);
-    if (p.alvoRecurso[i] <= -10) return 'Estou com fome. Vou pegar comida na pilha do acampamento.';
+    if (p.alvoRecurso[i] <= -10) return 'Estou com fome. Vou pegar da comida guardada.';
     return frase(s, i, [
       'Estou com fome. Aquela árvore deve ter frutas.',
       'Minha barriga ronca... vou buscar frutas.',
@@ -355,10 +355,16 @@ export const beber: DefAcao = {
       : 'Água fresca...',
 };
 
-/** Vagas para dormir: abrigo de galhos 4, cabana 6. */
+/** A que distância do meio fica a porta de cada moradia. */
+function distPorta(tipo: number): number {
+  return tipo === TipoConstrucao.Casa ? 3.6 : tipo === TipoConstrucao.Cabana ? 3 : 2.4;
+}
+
+/** Vagas para dormir: abrigo de galhos 4, cabana 6, casa de barro 8. */
 const VAGAS: Partial<Record<TipoConstrucao, number>> = {
   [TipoConstrucao.Abrigo]: 4,
   [TipoConstrucao.Cabana]: 6,
+  [TipoConstrucao.Casa]: 8,
 };
 
 /** Vagas ocupadas (máscara de bits) de uma casa, por quem já está dormindo nela. */
@@ -410,9 +416,11 @@ function escolherCama(s: Simulacao, i: number): number {
   for (let k = 0; k < c.usados; k++) {
     if (!c.ativo[k] || c.grupo[k] !== p.bando[i]) continue;
     const t = c.tipo[k];
-    if (t !== TipoConstrucao.Cabana && t !== TipoConstrucao.Abrigo) continue;
-    // Cabana (mais quente) conta como se estivesse mais perto.
-    const d = ((c.x[k] - g.x) ** 2 + (c.z[k] - g.z) ** 2) * (t === TipoConstrucao.Cabana ? 0.5 : 1);
+    if (!VAGAS[t as TipoConstrucao]) continue;
+    // As mais quentes contam como se estivessem mais perto.
+    const d =
+      ((c.x[k] - g.x) ** 2 + (c.z[k] - g.z) ** 2) *
+      (t === TipoConstrucao.Casa ? 0.3 : t === TipoConstrucao.Cabana ? 0.5 : 1);
     if (d >= melhorD) continue;
     const v = vagaLivre(s, i, k);
     if (v < 0) continue;
@@ -428,6 +436,13 @@ function lugarDaVaga(s: Simulacao, cama: number): [number, number, number] {
   const k = cama >> 3;
   const v = cama & 7;
   const n = VAGAS[c.tipo[k] as TipoConstrucao] ?? 4;
+  if (c.tipo[k] === TipoConstrucao.Casa) {
+    // Duas fileiras ao longo da casa, com um corredor no meio.
+    const lx = -2.25 + (v % 4) * 1.5;
+    const lz = v < 4 ? -1.15 : 1.15;
+    const [sen, cos] = [Math.sin(c.rot[k]), Math.cos(c.rot[k])];
+    return [c.x[k] + lx * cos + lz * sen, c.z[k] - lx * sen + lz * cos, c.rot[k] + (v < 4 ? Math.PI : 0)];
+  }
   // Deitados em estrela: pés junto da parede, cabeça para o meio.
   const r = c.tipo[k] === TipoConstrucao.Cabana ? 1.9 : 1.45;
   const a = c.rot[k] + Math.PI / n + (v / n) * Math.PI * 2;
@@ -457,7 +472,7 @@ export const dormir: DefAcao = {
       s.cama[i] = cama;
       const k = cama >> 3;
       const c = s.construcoes;
-      const porta = c.tipo[k] === TipoConstrucao.Cabana ? 3 : 2.4;
+      const porta = distPorta(c.tipo[k]);
       irPara(s, i, c.x[k] + Math.sin(c.rot[k]) * porta, c.z[k] + Math.cos(c.rot[k]) * porta, 1.2);
       return true;
     }
@@ -510,7 +525,7 @@ export const dormir: DefAcao = {
       if (cama >= 0 && s.construcoes.ativo[cama >> 3]) {
         const k = cama >> 3;
         const c = s.construcoes;
-        const porta = c.tipo[k] === TipoConstrucao.Cabana ? 3 : 2.4;
+        const porta = distPorta(c.tipo[k]);
         p.x[i] = c.x[k] + Math.sin(c.rot[k]) * porta;
         p.z[i] = c.z[k] + Math.cos(c.rot[k]) * porta;
       }
@@ -521,7 +536,9 @@ export const dormir: DefAcao = {
   pensar: (s, i, indo) => {
     if (!indo) return frase(s, i, ['Zzz...', 'Zzz... (sonhando)']);
     if (s.cama[i] >= 0) {
-      const onde = s.construcoes.tipo[s.cama[i] >> 3] === TipoConstrucao.Cabana ? 'na cabana' : 'no abrigo';
+      const t = s.construcoes.tipo[s.cama[i] >> 3];
+      const onde =
+        t === TipoConstrucao.Casa ? 'em casa' : t === TipoConstrucao.Cabana ? 'na cabana' : 'no abrigo';
       if (casaDaFamilia(s, i) === s.cama[i] >> 3) return `Vou dormir ${onde}, junto da minha família.`;
       return `${s.pessoas.sexo[i] === 0 ? 'Estou cansada' : 'Estou cansado'}. Vou me deitar ${onde}.`;
     }
@@ -541,7 +558,8 @@ export const coletar: DefAcao = {
     const pilha = s.pilhaDoGrupo(p.bando[i], false);
     const estoque = pilha >= 0 ? s.construcoes.valor[pilha] : 0;
     const membros = s.membros[p.bando[i]].length;
-    if (estoque > membros * 70) return IMPOSSIVEL;
+    const celeiro = pilha >= 0 && s.construcoes.tipo[pilha] === TipoConstrucao.Celeiro;
+    if (estoque > membros * (celeiro ? 160 : 70)) return IMPOSSIVEL;
     // Quem já passou um inverno (ou é precavido) junta comida no fim do ano.
     const previdencia = p.traco(i, T.Conscienciosidade) * 0.5 + Math.min(1, p.idade[i] / 30) * 0.3;
     return (
@@ -551,7 +569,9 @@ export const coletar: DefAcao = {
         : s.estacao === 'Verão'
           ? 0.1 + previdencia * 0.2
           : 0) +
-      falta(p.comida[i]) * 0.15 -
+      falta(p.comida[i]) * 0.15 +
+      // Roça madura não espera.
+      (s.rocaParaColher(p.bando[i], p.x[i], p.z[i]) >= 0 ? 0.15 : 0) -
       p.traco(i, T.Preguica) * 0.25
     );
   },
@@ -841,6 +861,17 @@ export const fazerFerramenta: DefAcao = {
         : 'Bate, bate... quase afiada.',
 };
 
+const nomeDaObra = (t: number): string =>
+  t === TipoConstrucao.Casa
+    ? 'uma casa de barro'
+    : t === TipoConstrucao.Celeiro
+      ? 'um celeiro'
+      : t === TipoConstrucao.Cabana
+        ? 'uma cabana'
+        : t === TipoConstrucao.Cerca
+          ? 'uma cerca'
+          : 'um abrigo';
+
 export const construir: DefAcao = {
   nome: ['Indo construir', 'Construindo'],
   idadeMin: 12,
@@ -871,18 +902,18 @@ export const construir: DefAcao = {
       return true;
     }
     // Procura um lugar plano e livre perto do acampamento (ninguém constrói pendurado num barranco).
-    for (let t = 0; t < 10; t++) {
-      const raio = s.rng.entre(7, 14 + t);
+    for (let t = 0; t < 14; t++) {
+      const raio = s.rng.entre(9, 16 + t * 2);
       const a = s.rng.entre(0, Math.PI * 2);
       const x = g.x + Math.sin(a) * raio;
       const z = g.z + Math.cos(a) * raio;
-      if (!s.nav.passavel(x, z) || !s.planoEm(x, z, 2.5) || !s.lugarLivre(x, z, 4)) continue;
+      if (!s.nav.passavel(x, z) || !s.planoEm(x, z, 2.5) || !s.cabe(obra, x, z, g)) continue;
       irPara(s, i, x, z, 1.5);
       return true;
     }
     return false;
   },
-  chegar: (s, i) => fazerAqui(s, i, 25),
+  chegar: (s, i) => fazerAqui(s, i, s.pessoas.alvoRecurso[i] >= TipoConstrucao.Casa ? 50 : 25),
   fazer: (s, i, dt) => {
     const p = s.pessoas;
     p.visual[i] = Visual.Agachado;
@@ -893,24 +924,22 @@ export const construir: DefAcao = {
     if (s.obraNecessaria(p.bando[i], i) === tipo) {
       const x = tipo === TipoConstrucao.Cerca ? g.x : p.x[i];
       const z = tipo === TipoConstrucao.Cerca ? g.z : p.z[i];
-      if (s.erguer(tipo, x, z, p.bando[i], 0, s.rng.entre(0, Math.PI * 2), p.uid[i], 5) < 0)
-        return terminar(s, i);
+      // Casas e celeiros ficam de frente para o meio do acampamento.
+      const rot =
+        tipo >= TipoConstrucao.Casa
+          ? Math.atan2(g.x - x, g.z - z) + s.rng.entre(-0.2, 0.2)
+          : s.rng.entre(0, Math.PI * 2);
+      const k = s.erguer(tipo, x, z, p.bando[i], 0, rot, p.uid[i], 5);
+      if (k < 0) return terminar(s, i);
+      s.obraPronta(k);
       p.status[i] = Math.min(100, p.status[i] + 6);
-      p.registrar(
-        i,
-        `${s.dataCurta()}: construiu ${tipo === TipoConstrucao.Cabana ? 'uma cabana' : tipo === TipoConstrucao.Cerca ? 'uma cerca' : 'um abrigo'}.`,
-      );
+      p.registrar(i, `${s.dataCurta()}: construiu ${nomeDaObra(tipo)}.`);
     }
     terminar(s, i);
   },
   pensar: (s, i, indo) => {
     const t = s.pessoas.alvoRecurso[i];
-    const o =
-      t === TipoConstrucao.Cabana
-        ? 'uma cabana'
-        : t === TipoConstrucao.Cerca
-          ? 'uma cerca: isso aqui é nosso'
-          : 'um abrigo';
+    const o = t === TipoConstrucao.Cerca ? 'uma cerca: isso aqui é nosso' : nomeDaObra(t);
     return indo ? `Vamos precisar de ${o}.` : `Erguendo ${o}...`;
   },
 };

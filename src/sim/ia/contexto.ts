@@ -87,7 +87,7 @@ export class Contexto {
       }
       // Alguém atacando: olha para quem ele mira.
       const aj = p.acao[j];
-      if ((aj === Acao.Brigar || aj === Acao.Matar) && p.fase[j] !== Fase.Livre) {
+      if ((aj === Acao.Brigar || aj === Acao.Matar || aj === Acao.Atacar) && p.fase[j] !== Fase.Livre) {
         const alvo = p.alvoPessoa[j];
         if (alvo === i) this.ameaca = j;
         else if (alvo >= 0) {

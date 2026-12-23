@@ -3,6 +3,7 @@ import { Acao, Fase } from '../pessoas/pessoas';
 import { T } from '../pessoas/tracos';
 import { CONHECIMENTOS, K, N_CONHECIMENTOS } from './conhecimentos';
 import { TipoConstrucao } from '../mundo/construcoes';
+import { SEGUNDOS_POR_ANO } from '../../shared/calendario';
 
 /**
  * Descobertas nascem da experiência, nunca de um sorteio ou de uma meta de era.
@@ -53,6 +54,8 @@ const MOTIVOS: Record<number, string> = {
   [K.Musica]: 'começou a bater ritmos e cantar',
   [K.Arco]: 'inventou um jeito de atirar de longe',
   [K.Ceramica]: 'viu o barro endurecer no fogo',
+  [K.Casa]: 'cansou de molhar e cobriu a parede de barro',
+  [K.Celeiro]: 'viu a colheita apodrecer no chão e quis guardá-la no alto',
 };
 
 /** O que passa pela cabeça de quem tem a ideia (aparece num balão sobre a pessoa). */
@@ -77,6 +80,8 @@ export const FALAS_IDEIA: Record<number, string[]> = {
   [K.Agricultura]: ['As sementes que jogamos aqui brotaram... e se a gente plantar de propósito?'],
   [K.Domesticacao]: ['Esse bicho já não foge de mim... e se ele ficar com a gente?'],
   [K.Ceramica]: ['O barro endureceu no fogo! Dá pra fazer um pote.'],
+  [K.Casa]: ['Se eu cobrir os galhos com barro, a chuva não entra mais.'],
+  [K.Celeiro]: ['Se a comida ficar no alto e seca, os ratos não pegam. Vai durar o inverno!'],
 };
 
 /**
@@ -116,11 +121,23 @@ export function experienciasDiarias(s: Simulacao): void {
   }
   // Fogo de raio no verão (natureza, não progresso): às vezes uma árvore pega fogo.
   if (s.estacao === 'Verão' && s.rng.chance(0.12)) s.raioIncendio();
+  const comidaNoChao = s.grupos.map((g) => {
+    if (!g.ativo || !s.rocasDoGrupo(g.id).length) return false;
+    const k = s.pilhaDoGrupo(g.id, false);
+    return k >= 0 && s.construcoes.tipo[k] === TipoConstrucao.Pilha && s.construcoes.valor[k] > 40;
+  });
   for (let i = 0; i < p.usados; i++) {
     if (!p.vivo[i] || p.idade[i] < 8) continue;
     const g = s.grupos[p.bando[i]];
     const perto = g && Math.abs(p.x[i] - g.x) < 40 && Math.abs(p.z[i] - g.z) < 40;
     if (perto && brotos[p.bando[i]] > 0) experiencia(s, i, K.Agricultura, 0.006 * brotos[p.bando[i]]);
+    if (perto && g && s.rocasDoGrupo(g.id).length) {
+      // Quem planta fica: morar anos no mesmo abrigo que molha faz pensar numa casa de verdade.
+      const parado = s.tempo - g.fundado > SEGUNDOS_POR_ANO / 2;
+      if (parado) experiencia(s, i, K.Casa, s.clima.chovendo ? 0.03 : 0.005);
+      // Comida da roça apodrecendo no chão faz pensar num jeito de guardar.
+      if (comidaNoChao[g.id]) experiencia(s, i, K.Celeiro, 0.012);
+    }
     const fogo = s.fogoNaturalPerto(p.x[i], p.z[i], 60);
     if (fogo) experiencia(s, i, K.Fogo, 0.25);
   }
@@ -138,7 +155,15 @@ export function conhecimentoVisivel(s: Simulacao, j: number): number {
     case Acao.Pescar:
       return p.sabe(j, K.Pesca) ? K.Pesca : -1;
     case Acao.Construir:
-      return p.alvoRecurso[j] === TipoConstrucao.Cabana ? K.Cabana : K.Abrigo;
+      switch (p.alvoRecurso[j]) {
+        case TipoConstrucao.Cabana:
+          return K.Cabana;
+        case TipoConstrucao.Casa:
+          return K.Casa;
+        case TipoConstrucao.Celeiro:
+          return K.Celeiro;
+      }
+      return K.Abrigo;
     case Acao.Ritual:
       return p.sabe(j, K.Ritual) ? K.Ritual : p.sabe(j, K.Musica) ? K.Musica : -1;
     case Acao.PintarCaverna:

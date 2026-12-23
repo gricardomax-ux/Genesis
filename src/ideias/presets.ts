@@ -58,6 +58,13 @@ const DEFS: Def[] = [
   ['Trançar cestos para carregar mais', 'Técnicas', 'k:Cesto a:Coletar+0.2', 'cesto trancar'],
   ['Construir abrigos de galhos', 'Técnicas', 'k:Abrigo a:Construir+0.25', 'abrigo'],
   ['Construir cabanas firmes', 'Técnicas', 'k:Cabana a:Construir+0.3', 'cabana casa'],
+  ['Erguer casas de barro e ficar no lugar', 'Técnicas', 'k:Casa a:Construir+0.3', 'casa barro aldeia vila'],
+  [
+    'Guardar a colheita num celeiro',
+    'Técnicas',
+    'k:Celeiro a:Construir+0.2 a:GuardarComida+0.25',
+    'celeiro colheita estoque',
+  ],
   ['Vestir a pele dos bichos no frio', 'Técnicas', 'k:Roupa a:Cacar+0.1', 'roupa pele frio'],
   ['Defumar a carne para durar', 'Técnicas', 'a:GuardarComida+0.3 a:FazerFogo+0.1', 'defumar conservar'],
   ['Secar peixe ao sol', 'Técnicas', 'a:GuardarComida+0.2 a:Pescar+0.15', 'secar peixe'],
@@ -468,7 +475,7 @@ const DEFS: Def[] = [
   [
     'Fazer trocas com outras tribos',
     'Guerra e paz',
-    'c:EstranhosPerigosos-0.5 a:FazerAlianca+0.25 a:DividirComida+0.1',
+    'a:Trocar+0.35 c:EstranhosPerigosos-0.5 a:FazerAlianca+0.15',
     'troca comercio',
   ],
   [
@@ -478,9 +485,15 @@ const DEFS: Def[] = [
     'alianca vizinhos',
   ],
   [
+    'Parar a guerra e pedir paz',
+    'Guerra e paz',
+    'a:FazerPaz+0.4 a:Guerrear-0.3 c:ViolenciaResolve-0.4',
+    'paz tregua fim guerra',
+  ],
+  [
     'Atacar os vizinhos para tomar suas terras',
     'Guerra e paz',
-    'a:Brigar+0.3 c:ViolenciaResolve+0.5 c:NaturezaTemDono+0.3',
+    'a:Guerrear+0.3 a:Brigar+0.1 c:ViolenciaResolve+0.5 c:NaturezaTemDono+0.3',
     'guerra conquista',
   ],
   [

@@ -1,6 +1,9 @@
 import type { Simulacao } from '../simulacao';
 import { MAX_CRENCAS } from '../pessoas/pessoas';
 import { OBJETIVOS, nomeCom } from './grupos';
+import { descreverObras, parceirosDeTroca } from './aldeias';
+import { guerrasDe } from './guerras';
+import { SEGUNDOS_POR_ANO } from '../../shared/calendario';
 import type { EstatisticasVistas } from '../../shared/protocolo';
 
 /** Força a partir da qual alguém "acredita" (para contar crentes). */
@@ -115,12 +118,19 @@ export class Estatisticas {
         const li = g.lider ? p.indiceDoUid(g.lider) : -1;
         return {
           id: g.id,
-          nome: nomeCom(g, 'O'),
+          nome: g.nome,
           tamanho: s.membros[g.id].length,
           lider: li >= 0 && p.vivo[li] && g.lideranca ? p.nomes[li] : '',
           liderUid: li >= 0 && p.vivo[li] && g.lideranca ? p.uid[li] : 0,
           objetivo: g.objetivo >= 0 ? OBJETIVOS[g.objetivo] : '',
           cor: g.cor,
+          x: g.x,
+          z: g.z,
+          aldeiaHa: g.aldeia ? Math.floor((s.tempo - g.aldeiaDesde) / SEGUNDOS_POR_ANO) : -1,
+          obras: descreverObras(s, g.id),
+          aliados: g.aliados.filter((a) => s.grupos[a]?.ativo).map((a) => nomeCom(s.grupos[a], 'o')),
+          guerras: guerrasDe(s, g.id).map((w) => nomeCom(s.grupos[w.a === g.id ? w.b : w.a], 'o')),
+          trocas: parceirosDeTroca(s, g.id).map((o) => nomeCom(s.grupos[o], 'o')),
         };
       })
       .sort((a, b) => b.tamanho - a.tamanho);

@@ -16,6 +16,28 @@ const escapar = (t: string) =>
 const hex = ([r, g, b]: [number, number, number]) =>
   `rgb(${Math.round(r * 255)},${Math.round(g * 255)},${Math.round(b * 255)})`;
 
+type GrupoVisto = EstatisticasVistas['grupos'][number];
+
+/** Como o povo vive e com quem se dá: casas, trocas, alianças e guerras. */
+function htmlVida(g: GrupoVisto): string {
+  const l: string[] = [];
+  if (g.aldeiaHa >= 0)
+    l.push(
+      g.aldeiaHa === 0
+        ? 'Virou aldeia este ano'
+        : `Aldeia há ${g.aldeiaHa} ${g.aldeiaHa === 1 ? 'ano' : 'anos'}`,
+    );
+  l.push(...g.obras);
+  const linhas = [l.length ? `<div class="quem">${escapar(l.join(' · '))}</div>` : ''];
+  const laco = (classe: string, rotulo: string, nomes: string[]) => {
+    if (nomes.length) linhas.push(`<div class="quem ${classe}">${rotulo} ${escapar(nomes.join(', '))}</div>`);
+  };
+  laco('laco-guerra', '⚔ Em guerra com', g.guerras);
+  laco('laco-alianca', '🤝 Aliança com', g.aliados);
+  laco('laco-troca', '⇄ Troca com', g.trocas);
+  return linhas.join('');
+}
+
 /**
  * Tela "Observar a sociedade": números de hoje, gráficos de evolução (população, nascimentos e
  * mortes, felicidade, violência, crenças), grupos com seus líderes e a linha do tempo das descobertas.
@@ -38,6 +60,7 @@ export class PainelEstatisticas {
   constructor(
     private readonly pedir: (oque: 'estatisticas' | 'descobertas') => void,
     private readonly irPara: (uid: number) => void,
+    private readonly irAoLugar: (x: number, z: number) => void,
   ) {
     this.el.className = 'painel painel-lista painel-stats';
     this.el.innerHTML = `<div class="painel-cabeca"><h2>Sociedade</h2><button data-fechar aria-label="Fechar">✕</button></div>
@@ -67,6 +90,13 @@ export class PainelEstatisticas {
       if (alvo && Number(alvo.dataset.uid)) {
         this.fechar();
         this.irPara(Number(alvo.dataset.uid));
+        return;
+      }
+      const lugar = (ev.target as HTMLElement).closest<HTMLElement>('[data-lugar]');
+      if (lugar) {
+        const [x, z] = lugar.dataset.lugar!.split(',').map(Number);
+        this.fechar();
+        this.irAoLugar(x, z);
       }
     };
   }
@@ -156,15 +186,16 @@ export class PainelEstatisticas {
       this.dinamico.grupos.innerHTML = d.grupos.length
         ? d.grupos
             .map(
-              (g) => `<div class="linha-grupo">
+              (g) => `<div class="linha-grupo" data-lugar="${g.x},${g.z}">
             <i class="cor-povo" style="background:${hex(g.cor)}"></i>
             <div class="info"><div class="nome">${escapar(g.nome)}</div>
               <div class="quem">${g.lider ? `Líder: <span class="link" data-uid="${g.liderUid}">${escapar(g.lider)}</span>` : 'Sem líder'}${g.objetivo ? ` · unidos para ${escapar(g.objetivo)}` : ''}</div>
+              ${htmlVida(g)}
               <span class="trilho"><span class="valor" style="width:${(g.tamanho / maior) * 100}%;background:${hex(g.cor)}"></span></span></div>
             <span class="num">${g.tamanho}</span></div>`,
             )
             .join('') +
-          '<p class="nota">A cor de cada povo é a do losango sobre a cabeça do líder no mapa. Toque no líder para ir até ele.</p>'
+          '<p class="nota">A cor de cada povo é a do losango sobre a cabeça do líder no mapa. Toque num povo para ver onde ele vive.</p>'
         : '<p class="nota">Nenhum grupo.</p>';
     } else {
       const pct = (serie: number[]) => serie.map((v, k) => (d.populacao[k] ? (v / d.populacao[k]) * 100 : 0));

@@ -52,6 +52,9 @@ export const ACAO: Record<string, number> = {
   Plantar: Acao.Plantar,
   Domesticar: Acao.Domesticar,
   Unir: Acao.Unir,
+  Trocar: Acao.Trocar,
+  Guerrear: Acao.Guerrear,
+  FazerPaz: Acao.FazerPaz,
 };
 
 export const TRACO: Record<string, number> = {
@@ -125,6 +128,8 @@ export const CONHEC: Record<string, number> = {
   Agricultura: K.Agricultura,
   Domesticacao: K.Domesticacao,
   Ceramica: K.Ceramica,
+  Casa: K.Casa,
+  Celeiro: K.Celeiro,
 };
 
 /** Efeito já decodificado (números dos enums). */

@@ -16,6 +16,8 @@ import {
   trocarDeGrupo,
 } from '../../social/grupos';
 import { type DefAcao, falta, IMPOSSIVEL } from './tipos';
+import { chaveGrupos, deixarDeSerAldeia, estoqueDoGrupo } from '../../social/aldeias';
+import { emGuerra, guerrasDe } from '../../social/guerras';
 import { alvoValido, fazerAqui, irAPessoa, irPara, irParaAcampamento, terminar } from '../util';
 
 const DIA = 600;
@@ -35,6 +37,9 @@ export function escassezNoAcampamento(s: Simulacao, g: number): number {
       frutas += s.recursos.frutos[k];
   }
   const membros = Math.max(1, s.membros[g].length);
+  // Quem planta e guarda não depende só do que o mato dá.
+  for (const k of s.rocasDoGrupo(g)) frutas += s.construcoes.valor[k] / 13;
+  frutas += estoqueDoGrupo(s, g) / 13;
   return Math.max(0, Math.min(1, 1 - frutas / (membros * 4)));
 }
 
@@ -216,9 +221,10 @@ export const formarGrupo: DefAcao = {
     const g = s.grupos[p.bando[i]];
     if (!g || g.lider === p.uid[i] || s.tempo - g.ultimaDivisao < 8 * DIA) return IMPOSSIVEL;
     const tamanho = s.membros[g.id].length;
-    if (tamanho < 16) return IMPOSSIVEL;
+    // Numa aldeia cabe muito mais gente antes de o lugar ficar apertado.
+    if (tamanho < (g.aldeia ? 30 : 16)) return IMPOSSIVEL;
     const odeioLider = g.lider ? -Math.min(0, p.afeto(i, g.lider)) : 0;
-    const lotado = Math.max(0, (tamanho - 22) / 20);
+    const lotado = Math.max(0, (tamanho - (g.aldeia ? 50 : 22)) / 20);
     return (
       p.traco(i, T.Ambicao) * 0.4 +
       p.traco(i, T.Narcisismo) * 0.2 +
@@ -280,7 +286,8 @@ export const migrar: DefAcao = {
     const g = s.grupos[p.bando[i]];
     if (s.tempo - g.fundado < 5 * DIA) return IMPOSSIVEL;
     const esc = escassezNoAcampamento(s, g.id);
-    if (esc < 0.55) return IMPOSSIVEL;
+    // Ninguém larga casas e roças sem estar passando fome de verdade.
+    if (esc < (g.aldeia ? 0.95 : 0.55)) return IMPOSSIVEL;
     return esc * 0.9 + p.traco(i, T.Abertura) * 0.2 - p.traco(i, T.Tradicao) * 0.3 - 0.3;
   },
   iniciar: (s, i) => {
@@ -288,6 +295,7 @@ export const migrar: DefAcao = {
     const g = s.grupos[p.bando[i]];
     const lugar = escolherAcampamento(s, g.x, g.z, 180, 450, g.id);
     if (!lugar) return false;
+    if (g.aldeia) deixarDeSerAldeia(s, g);
     mudarAcampamento(s, g.id, lugar[0], lugar[1]);
     g.fundado = s.tempo;
     s.evento(
@@ -377,6 +385,7 @@ function outroLiderPerto(s: Simulacao, i: number, aliado: boolean): number {
   let dm = 400;
   for (const g of s.grupos) {
     if (!g.ativo || g.id === p.bando[i] || !g.lider || saoAliados(s, p.bando[i], g.id) !== aliado) continue;
+    if (emGuerra(s, p.bando[i], g.id)) continue;
     const j = p.indiceDoUid(g.lider);
     if (j < 0) continue;
     const d = Math.hypot(p.x[j] - p.x[i], p.z[j] - p.z[i]);
@@ -402,6 +411,9 @@ export const fazerAlianca: DefAcao = {
     return (
       0.05 +
       rel * 0.6 +
+      // Quem troca há tempo já confia; quem tem um inimigo procura amigos.
+      Math.min(0.2, (s.trocas.get(chaveGrupos(p.bando[i], p.bando[j]))?.n ?? 0) * 0.02) +
+      (guerrasDe(s, p.bando[i]).length ? 0.2 : 0) +
       p.traco(i, T.Amabilidade) * 0.3 +
       p.traco(i, T.Inteligencia) * 0.1 -
       p.crenca(i, C.EstranhosPerigosos) * 0.3 -
@@ -529,7 +541,9 @@ function familiaParaConvidar(s: Simulacao, i: number): number {
   for (const g of s.grupos) {
     if (!g.ativo || g.id === meu.id) continue;
     const n = s.membros[g.id].length;
-    if (n === 0 || n + meus > 50 || relacaoGrupos(s, meu.id, g.id) < -0.3) continue;
+    // Um bando não alimenta muita gente; uma aldeia, sim.
+    if (n === 0 || g.aldeia || n + meus > (meu.aldeia ? 100 : 50)) continue;
+    if (relacaoGrupos(s, meu.id, g.id) < -0.3 || emGuerra(s, meu.id, g.id)) continue;
     // Famílias sem líder são as mais fáceis de convencer: contam como se estivessem mais perto.
     const d = Math.hypot(g.x - meu.x, g.z - meu.z) * (g.lider ? 1.8 : 1);
     if (d >= dm) continue;
@@ -556,7 +570,8 @@ export const unir: DefAcao = {
     const p = s.pessoas;
     if (s.ehNoite || s.tick % 7 !== i % 7) return IMPOSSIVEL;
     const g = s.grupos[p.bando[i]];
-    if (!g || (g.lider && g.lider !== p.uid[i]) || s.membros[g.id].length >= 45) return IMPOSSIVEL;
+    if (!g || (g.lider && g.lider !== p.uid[i]) || s.membros[g.id].length >= (g.aldeia ? 95 : 45))
+      return IMPOSSIVEL;
     if (s.tempo - (s.ultimaProposta.get(p.uid[i]) ?? -1e9) < 4 * DIA) return IMPOSSIVEL;
     if (familiaParaConvidar(s, i) < 0) return IMPOSSIVEL;
     const motivo = Math.max(...motivosDeUniao(s, i));
@@ -606,7 +621,9 @@ export const unir: DefAcao = {
         p.traco(j, T.Teimosia) * 0.2 -
         p.traco(j, T.Desconfianca) * 0.2 -
         p.crenca(j, C.EstranhosPerigosos) * 0.15 -
-        (deles.lider ? 0.3 : 0) -
+        (deles.lider ? 0.3 : 0) +
+        // Casas firmes e comida guardada atraem.
+        (meu.aldeia ? 0.15 + Math.min(0.15, estoqueDoGrupo(s, meu.id) / 2000) : 0) -
         (s.membros[deles.id].length > s.membros[meu.id].length * 1.5 ? 0.15 : 0) +
         (p.traco(i, T.Extroversao) + p.traco(i, T.Manipulacao)) * 0.1;
       if (s.rng.chance(Math.max(0.03, Math.min(0.85, aceita))))

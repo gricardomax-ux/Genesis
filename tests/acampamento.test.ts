@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Simulacao } from '../src/sim/simulacao';
+import { K } from '../src/sim/cultura/conhecimentos';
 import { Acao, Fase, Visual } from '../src/sim/pessoas/pessoas';
 
 describe('vida no acampamento', () => {
@@ -18,20 +19,22 @@ describe('vida no acampamento', () => {
     let sentados = 0;
     for (let i = 0; i < p.usados; i++) if (p.vivo[i] && p.visual[i] === Visual.Sentado) sentados++;
     expect(sentados).toBeGreaterThan(10);
-    // Madrugada: a maioria dorme numa vaga de abrigo, e nenhuma vaga tem duas pessoas.
+    // Madrugada: onde alguém já sabe fazer abrigo, a maioria dorme numa vaga, e nenhuma vaga tem duas pessoas.
     while (s.hora < 2 || s.hora > 3) s.passo(10);
     let dormindo = 0;
     let naCama = 0;
     const vagas = new Set<number>();
     for (let i = 0; i < p.usados; i++) {
       if (!p.vivo[i] || p.acao[i] !== Acao.Dormir || p.fase[i] !== Fase.Fazendo) continue;
+      expect(s.cama[i] < 0 || !vagas.has(s.cama[i])).toBe(true);
+      const bando = s.membros[p.bando[i]] ?? [];
+      if (!bando.some((j) => p.idade[j] >= 12 && p.sabe(j, K.Abrigo))) continue;
       dormindo++;
       if (s.cama[i] < 0) continue;
       naCama++;
-      expect(vagas.has(s.cama[i])).toBe(false);
       vagas.add(s.cama[i]);
     }
-    expect(dormindo).toBeGreaterThan(100);
+    expect(dormindo).toBeGreaterThan(50);
     expect(naCama / dormindo).toBeGreaterThan(0.6);
   }, 60000);
 });

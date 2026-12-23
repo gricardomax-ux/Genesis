@@ -8,8 +8,13 @@ import { type DefAcao, falta, IMPOSSIVEL } from './tipos';
 import { podeTentar } from '../../cultura/descobertas';
 import { irAoAnimal, irPara, Modo, terminar } from '../util';
 
-/** Máximo de roças por grupo. */
-const MAX_ROCAS = 4;
+/** Quantas roças o grupo cuida: quanto mais gente, mais terra (uma aldeia planta bem mais). */
+function maxRocas(s: Simulacao, g: number): number {
+  const n = s.membros[g].length;
+  return s.grupos[g].aldeia
+    ? Math.max(4, Math.min(14, Math.ceil(n / 4)))
+    : Math.max(3, Math.min(6, Math.ceil(n / 6)));
+}
 
 /** Roça do grupo que mais precisa de cuidado, ou -1. */
 function rocaParaCuidar(s: Simulacao, g: number): number {
@@ -50,15 +55,16 @@ export const plantar: DefAcao = {
     if (!grupo) return false;
     let roca = rocaParaCuidar(s, g);
     const c = s.construcoes;
-    const precisaNova = roca < 0 || (s.tempo - c.aux[roca] < 300 && contarRocas(s, g) < MAX_ROCAS);
+    const precisaNova = roca < 0 || (s.tempo - c.aux[roca] < 300 && contarRocas(s, g) < maxRocas(s, g));
     if (precisaNova) {
       // Abre uma roça nova num ponto passável perto do acampamento.
       for (let t = 0; t < 8; t++) {
         const ang = s.rng.entre(0, Math.PI * 2);
-        const d = s.rng.entre(12, 26);
+        const d = s.rng.entre(24, 46);
         const x = grupo.x + Math.cos(ang) * d;
         const z = grupo.z + Math.sin(ang) * d;
-        if (!s.nav.passavel(x, z) || !s.chaoSeco(x, z, 4.5) || !s.lugarLivre(x, z, 6)) continue;
+        if (!s.nav.passavel(x, z) || !s.chaoSeco(x, z, 4.5) || !s.cabe(TipoConstrucao.Roca, x, z, grupo))
+          continue;
         roca = c.criar(TipoConstrucao.Roca, x, z, g, 0, ang, p.uid[i]);
         if (roca >= 0) {
           c.aux[roca] = s.tempo;

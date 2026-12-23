@@ -19,7 +19,7 @@ import { PessoasMesh } from './render/pessoas-mesh';
 import { AnimaisMesh } from './render/animais-mesh';
 import { ConstrucoesMesh } from './render/construcoes-mesh';
 import { Ceu } from './render/ceu';
-import { AMBIENTE } from './render/texturas';
+import { AMBIENTE, definirTrilhas } from './render/texturas';
 import { Hud } from './ui/hud';
 import { MenuInicial, sementeAleatoria } from './ui/menu-inicial';
 import { aoMudarPreferencias, preferencias, vibrar } from './ui/config';
@@ -27,6 +27,7 @@ import { AvisoDeitar, deitarTela } from './ui/tela-deitada';
 import { apagarMundo, deArquivo, gravarMundo, lerMundo, listarMundos, paraArquivo } from './shared/saves';
 import { PainelPessoa } from './ui/painel-pessoa';
 import { FeedEventos } from './ui/eventos';
+import { RotulosAldeias } from './ui/rotulos';
 import { PainelDiario } from './ui/diario';
 import { COR_AMIZADE, COR_FAMILIA, COR_INIMIZADE, PainelCamadas } from './ui/camadas';
 import { gravarMarcados, lerMarcados, Marcados } from './ui/marcados';
@@ -89,6 +90,7 @@ const painelMarcados = new PainelLista('★ Marcados', (uid) => selecionarUid(ui
 const painelStats = new PainelEstatisticas(
   (oque) => enviar({ tipo: oque }),
   (uid) => selecionarUid(uid, true),
+  (x, z) => camera.posicionar(x, z, 95),
 );
 const painelDiario = new PainelDiario(
   (tipos, busca, soMarcados, limite) => enviar({ tipo: 'diario', tipos, busca, soMarcados, limite }),
@@ -237,9 +239,11 @@ const painelPoderes = new PainelPoderes((p) => {
 });
 const cartaoLeitura = new CartaoLeitura((uid) => selecionarUid(uid, true));
 const feed = new FeedEventos((uid) => selecionarUid(uid, true));
+const rotulos = new RotulosAldeias(altura);
 document
   .getElementById('ui')!
   .append(
+    rotulos.el,
     feed.el,
     painelCamadas.chip,
     painel.el,
@@ -489,6 +493,8 @@ worker.onmessage = (ev: MessageEvent<MsgDaSim>) => {
         descartar(grupoMundo);
       }
       terreno = msg.terreno;
+      definirTrilhas(null);
+      rotulos.receber([]);
       grupoMundo = new THREE.Group();
       const malhaTerreno = criarMeshTerreno(msg.terreno, msg.cenario);
       efeitosPoderes.arvores = msg.cenario.arvores;
@@ -536,7 +542,7 @@ worker.onmessage = (ev: MessageEvent<MsgDaSim>) => {
         const c = cena.camera.position;
         const d = Math.hypot(e.x - c.x, e.z - c.z, c.y);
         if (e.tipo === 'raio') som.tocando?.trovao(d);
-        else som.tocando?.milagre(e.tipo);
+        else if (e.tipo !== 'incendio') som.tocando?.milagre(e.tipo);
       }
       if (msg.leituras?.length) cartaoLeitura.mostrar(msg.leituras[msg.leituras.length - 1]);
       hud.atualizarPopulacao(msg.populacao);
@@ -546,6 +552,8 @@ worker.onmessage = (ev: MessageEvent<MsgDaSim>) => {
         construcoes.receber(msg.construcoes);
         ultimasConstrucoes = msg.construcoes;
       }
+      if (msg.trilhas) definirTrilhas(msg.trilhas);
+      if (msg.aldeias) rotulos.receber(msg.aldeias);
       if (msg.eventos) feed.adicionar(msg.eventos);
       if (msg.baloes) for (const b of msg.baloes) reacoes.ideia(b.uid, b.texto, performance.now());
       break;
@@ -687,6 +695,7 @@ function quadro(agora: number): void {
   fumaca.atualizar(Math.min(0.1, dt), pessoas.fontesFumaca, window.innerHeight, ceu.luzDia);
   efeitosPoderes.atualizar(agora, dt, cena.camera, clima, ceu.luzDia);
   atualizarEstrelas();
+  rotulos.atualizar(cena.camera, window.innerWidth, window.innerHeight);
   reacoes.atualizar(agora, pessoas.uids, (i) => pessoas.posicaoDe(i));
   const pos = pessoas.posicaoDe(selecionado);
   anel.visible = !!pos && uidSelecionado !== 0;

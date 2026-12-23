@@ -13,6 +13,9 @@ const CORES: Record<string, string> = {
   descoberta: '#b9a6e6',
   ideia: '#ffd77a',
   deus: '#fff2b8',
+  aldeia: '#d8a86a',
+  troca: '#9fd08a',
+  guerra: '#ff7043',
   outro: '#c8c8c8',
 };
 

@@ -11,8 +11,10 @@ export const enum TipoConstrucao {
   Tumulo = 8,
   Roca = 9,
   Curral = 10,
+  Casa = 11,
+  Celeiro = 12,
 }
-export const N_TIPOS_CONSTRUCAO = 11;
+export const N_TIPOS_CONSTRUCAO = 13;
 
 export const NOMES_CONSTRUCAO = [
   'fogueira',
@@ -26,10 +28,17 @@ export const NOMES_CONSTRUCAO = [
   'túmulo',
   'roça',
   'curral',
+  'casa de barro',
+  'celeiro',
 ];
 
 /** Raio (m) do chão que cada tipo ocupa: tudo isso precisa ser terra seca. */
-export const RAIO_CONSTRUCAO = [1.6, 2.6, 3.4, 18.5, 1.4, 1.8, 1.8, 1, 1.3, 4.5, 5];
+export const RAIO_CONSTRUCAO = [1.6, 2.6, 3.4, 18.5, 1.4, 1.8, 1.8, 1, 1.3, 4.5, 5, 4.4, 2.4];
+/** Raio da cerca em volta do acampamento. */
+export const RAIO_CERCA = 18;
+
+/** Comida que cabe numa roça madura. */
+export const ROCA_CHEIA = 300;
 
 const CAP = 1200;
 /** Campos por construção enviados à tela: tipo, x, z, valor, rotação, grupo. */
@@ -37,7 +46,7 @@ export const CAMPOS_CONSTRUCAO = 6;
 
 /**
  * Lista de construções em arrays tipados. `valor` depende do tipo:
- * fogueira = segundos de lenha; pilha = comida guardada; corpo = segundos até se decompor.
+ * fogueira = segundos de lenha; pilha e celeiro = comida guardada; corpo = segundos até se decompor.
  */
 export class Construcoes {
   readonly ativo = new Uint8Array(CAP);
@@ -133,6 +142,10 @@ export class Construcoes {
         case TipoConstrucao.Pilha:
           // Em potes de cerâmica a comida estraga bem mais devagar.
           this.valor[i] *= 1 - ((this.aux[i] ? 0.006 : 0.02) * dt) / segundosPorDia;
+          break;
+        case TipoConstrucao.Celeiro:
+          // No alto e no seco, quase nada se perde.
+          this.valor[i] *= 1 - (0.003 * dt) / segundosPorDia;
           break;
       }
     }

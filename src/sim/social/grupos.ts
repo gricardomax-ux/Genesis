@@ -24,11 +24,28 @@ export interface Grupo {
   lideranca: boolean;
   /** Para que o bando se uniu (índice em OBJETIVOS), ou -1. */
   objetivo: number;
+  /** Vive em casas firmes, da roça ou da criação, sem sair do lugar. */
+  aldeia: boolean;
+  aldeiaDesde: number;
+  /** Quando saiu para atacar alguém e quando foi atacado pela última vez. */
+  ultimoAtaque: number;
+  ataqueSofrido: number;
+  /** Até quando duram os potes de barro recebidos em troca. */
+  potesAte: number;
 }
+
+/** Campos novos de um grupo, com o valor de quem nunca viveu nada disso (serve para mundos antigos). */
+export const GRUPO_NOVO = {
+  aldeia: false,
+  aldeiaDesde: 0,
+  ultimoAtaque: -1e9,
+  ataqueSofrido: -1e9,
+  potesAte: 0,
+};
 
 /** Nome do grupo com o artigo certo ("do Bando de Ana", "da Família de Beto"). */
 export function nomeCom(g: { nome: string }, forma: 'o' | 'O' | 'do' | 'no' | 'ao'): string {
-  const fem = /^(Família|Tribo)/.test(g.nome);
+  const fem = /^(Família|Tribo|Aldeia)/.test(g.nome);
   const artigos = { o: ['o', 'a'], O: ['O', 'A'], do: ['do', 'da'], no: ['no', 'na'], ao: ['ao', 'à'] }[
     forma
   ];
@@ -79,6 +96,7 @@ export function criarGrupo(s: Simulacao, nome: string, x: number, z: number): nu
     ultimaDivisao: s.tempo,
     lideranca: false,
     objetivo: -1,
+    ...GRUPO_NOVO,
   });
   s.membros.push([]);
   return id;

@@ -4,7 +4,7 @@ import type { EfeitoVisto, Poder } from '../shared/poderes';
 import { SEGUNDOS_POR_DIA } from '../shared/calendario';
 import { Acao, Fase } from './pessoas/pessoas';
 import { T } from './pessoas/tracos';
-import { TipoConstrucao } from './mundo/construcoes';
+import { NOMES_CONSTRUCAO, ROCA_CHEIA, TipoConstrucao } from './mundo/construcoes';
 import { fazerAqui, irPara } from './ia/util';
 import { interpretar } from './cultura/leituras';
 import { nomeCom } from './social/grupos';
@@ -120,13 +120,21 @@ export function cairRaio(s: Simulacao, x: number, z: number, divino: boolean): v
   for (let a = 0; a < s.animais.usados; a++)
     if (s.animais.vivo[a] && Math.hypot(s.animais.x[a] - x, s.animais.z[a] - z) < 4) s.animais.matar(a);
   const c = s.construcoes;
-  for (const t of [TipoConstrucao.Cabana, TipoConstrucao.Abrigo, TipoConstrucao.Totem]) {
+  for (const t of [
+    TipoConstrucao.Casa,
+    TipoConstrucao.Celeiro,
+    TipoConstrucao.Cabana,
+    TipoConstrucao.Abrigo,
+    TipoConstrucao.Totem,
+  ]) {
     const k = c.maisProxima(t, x, z, 4);
     if (k < 0) continue;
     c.remover(k);
     const g = s.grupos[c.grupo[k]];
     const oque =
-      t === TipoConstrucao.Cabana ? 'uma cabana' : t === TipoConstrucao.Abrigo ? 'um abrigo' : 'o totem';
+      t === TipoConstrucao.Totem || t === TipoConstrucao.Celeiro
+        ? `o ${NOMES_CONSTRUCAO[t]}`
+        : `${t === TipoConstrucao.Abrigo ? 'um' : 'uma'} ${NOMES_CONSTRUCAO[t]}`;
     if (g) s.evento('deus', `Um raio queimou ${oque} ${nomeCom(g, 'do')}.`);
     break;
   }
@@ -173,7 +181,7 @@ function fartura(s: Simulacao, x: number, z: number): void {
   const c = s.construcoes;
   for (let k = 0; k < c.usados; k++)
     if (c.ativo[k] && c.tipo[k] === TipoConstrucao.Roca && Math.hypot(c.x[k] - x, c.z[k] - z) < 70)
-      c.valor[k] = 150;
+      c.valor[k] = ROCA_CHEIA;
   let perto = -1;
   let d2 = 80 * 80;
   for (const g of s.grupos) {

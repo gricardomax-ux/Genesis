@@ -4,8 +4,9 @@
  * Roda ticks fixos (TICK_DT) na velocidade pedida e manda para a tela,
  * no máximo ~30 vezes por segundo, só o necessário em arrays transferíveis.
  */
-import type { ModoCamada, MsgDaSim, MsgParaSim } from '../shared/protocolo';
+import type { AldeiaVista, ModoCamada, MsgDaSim, MsgParaSim } from '../shared/protocolo';
 import { coresDaCamada, crencasComuns } from './social/camadas';
+import { aldeiasNoMapa } from './social/aldeias';
 import { SEGUNDOS_POR_ANO } from '../shared/calendario';
 import { TICK_DT, TICKS_POR_SEGUNDO } from './constantes';
 import { Simulacao } from './simulacao';
@@ -45,6 +46,10 @@ let camada: ModoCamada = 'nenhuma';
 let crencaCamada = -1;
 let ultimaCamada = 0;
 const INTERVALO_CAMADA_MS = 1000;
+const INTERVALO_TRILHAS_MS = 5000;
+const INTERVALO_ALDEIAS_MS = 1500;
+let ultimoTrilhas = -1e9;
+let ultimoAldeias = -1e9;
 
 /** Cores da camada de visualização ativa (e a legenda), de tempos em tempos. */
 function enviarCamada(): void {
@@ -85,6 +90,17 @@ function enviarQuadro(agora: number): void {
     versaoConstrucoesEnviada = sim.construcoes.versao;
     ultimoConstrucoes = agora;
   }
+  let trilhas: Uint8Array | undefined;
+  if (agora - ultimoTrilhas > INTERVALO_TRILHAS_MS) {
+    trilhas = sim.trilhas.quadro();
+    transf.push(trilhas.buffer);
+    ultimoTrilhas = agora;
+  }
+  let aldeias: AldeiaVista[] | undefined;
+  if (agora - ultimoAldeias > INTERVALO_ALDEIAS_MS) {
+    aldeias = aldeiasNoMapa(sim);
+    ultimoAldeias = agora;
+  }
   const eventos = sim.eventosNovos();
   const baloes = sim.baloesNovos();
   const { efeitos, leituras } = sim;
@@ -106,6 +122,8 @@ function enviarQuadro(agora: number): void {
       efeitos: efeitos.length ? efeitos : undefined,
       leituras: leituras.length ? leituras : undefined,
       grupos: sim.gruposAtivos(),
+      trilhas,
+      aldeias,
     },
     transf,
   );
@@ -192,6 +210,7 @@ function comecar(nova: Simulacao, id: string, config: ConfigMundo, criadoEm: num
   acumulado = 0;
   ticksPulo = 0;
   ultimoFrutos = 0;
+  ultimoTrilhas = ultimoAldeias = -1e9;
   versaoConstrucoesEnviada = -1;
   sim.eventosNovos();
   sim.baloesNovos();

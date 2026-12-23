@@ -48,8 +48,12 @@ export const enum Acao {
   Plantar,
   Domesticar,
   Unir,
+  Trocar,
+  Guerrear,
+  Atacar,
+  FazerPaz,
 }
-export const N_ACOES = 43;
+export const N_ACOES = 47;
 
 /** Fase da ação: indo até o lugar, fazendo a ação lá, ou livre para decidir. */
 export const enum Fase {

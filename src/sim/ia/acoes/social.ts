@@ -2,7 +2,7 @@ import { Acao, Fase, Visual } from '../../pessoas/pessoas';
 import { T } from '../../pessoas/tracos';
 import { C } from '../../cultura/crencas';
 import { CONHECIMENTOS } from '../../cultura/conhecimentos';
-import { ajustarRelacaoGrupos } from '../../social/grupos';
+import { ajustarRelacaoGrupos, nomeCom } from '../../social/grupos';
 import { type DefAcao, falta, frase, IMPOSSIVEL } from './tipos';
 import { alvoValido, envolver, fazerAqui, irAPessoa, irPara, terminar } from '../util';
 
@@ -151,7 +151,7 @@ export const roubarComida: DefAcao = {
         ajustarRelacaoGrupos(s, p.bando[i], dono, viu > 0 ? -0.12 : -0.03);
         s.evento(
           'roubo',
-          `${p.nomes[i]} roubou comida da pilha do ${s.grupos[dono]?.nome ?? 'outro grupo'}${viu ? '' : ' sem ninguém ver'}.`,
+          `${p.nomes[i]} roubou comida da pilha ${s.grupos[dono] ? nomeCom(s.grupos[dono], 'do') : 'de outro grupo'}${viu ? '' : ' sem ninguém ver'}.`,
           [p.uid[i]],
         );
       }
@@ -163,7 +163,7 @@ export const roubarComida: DefAcao = {
     if (alvo) return `Estou com fome e acho que ${alvo} está escondendo comida.`;
     const pilha = s.pessoas.alvoRecurso[i];
     const g = pilha >= 0 ? s.grupos[s.construcoes.grupo[pilha]] : null;
-    return `Estou com fome e o ${g?.nome ?? 'outro grupo'} tem comida guardada...`;
+    return `Estou com fome e ${g ? nomeCom(g, 'o') : 'o outro grupo'} tem comida guardada...`;
   },
 };
 

@@ -71,6 +71,12 @@ No Android, abra o link no Chrome e use **⋮ → Adicionar à tela inicial** (o
   - O tempo mexe com a vida: chuva faz as plantas crescerem, tempestade traz frio e raios, seca faz faltar comida. Também chove sozinho.
   - Quem vê tira a própria conclusão, conforme a personalidade e as crenças. O mesmo raio pode ser ira, presente ou nada. As conclusões viram crenças que se espalham, dividem grupos, causam brigas e às vezes ganham um pregador. Repetir o mesmo poder impressiona menos.
 - **Atualização: som.** Vento, água, chuva, trovão, fogueira, passarinhos, grilos, bichos e vozes numa língua inventada, tudo feito por código. O som muda com o zoom, a hora e o lugar. Volume em Menu → Configurações.
+- **Atualização: aldeias.** Nada tem data marcada: só acontece se o povo chegar lá.
+  - Quem tem roça ou criação e sabe cerâmica pode descobrir a **casa de barro** (8 vagas) e depois o **celeiro**, onde a comida quase não estraga. Um povo que ergue casas e fica no lugar vira uma aldeia, com nome no mapa.
+  - **Trilhas:** onde muita gente pisa, o capim some e fica terra batida. Andar nela é mais rápido, então mais gente passa por ali. Sem uso, o mato volta.
+  - **Trocas:** alguém leva o que sobra (comida, pedra, conchas, potes, peles) a um vizinho que não tem e volta com o que falta. Junto vão os conhecimentos.
+  - **Guerra e paz:** um líder com fome, ganância ou rancor pode chamar guerreiros contra outro povo. Uns lutam, outros fogem, aliados ajudam, casas pegam fogo e comida é levada. Com mortos demais, um líder vai pedir paz, que pode ser recusada.
+  - Aba Grupos com casas, roças, celeiro, alianças, guerras e trocas de cada povo (toque para ir até lá). Diário com Aldeias, Guerras e Trocas. Novas ideias para plantar: casa de barro, celeiro, trocar, atacar os vizinhos, pedir paz.
 
 ## Como rodar
 
@@ -92,11 +98,11 @@ Todo push na branch `main` roda lint, testes e build e publica no GitHub Pages (
 src/
 ├─ shared/   código usado pelo worker e pela tela: gerador aleatório com semente, ruído, tipos, protocolo
 ├─ sim/      simulação dentro de um Web Worker (fonte da verdade do mundo)
-│  ├─ mundo/    terreno, navegação, recursos, animais, construções
+│  ├─ mundo/    terreno, navegação, recursos, animais, construções, trilhas
 │  ├─ pessoas/  dados das pessoas (arrays tipados), traços, aparência, nomes
 │  ├─ cultura/  crenças, conhecimentos, descobertas e influência social
-│  ├─ social/   grupos, líderes, alianças, diário de acontecimentos
-│  └─ ia/       contexto (o que cada um percebe), movimento e as 40 ações (ia/acoes)
+│  ├─ social/   grupos, líderes, alianças, aldeias, trocas, guerras, diário de acontecimentos
+│  └─ ia/       contexto (o que cada um percebe), movimento e as 47 ações (ia/acoes)
 ├─ render/   three.js: cena, terreno, cenário instanciado, câmera
 ├─ ideias/   gramática das ideias (ações, alvos, forças, detalhes, prontas) e a busca da lupa
 ├─ ui/       interface em HTML/CSS por cima do canvas
@@ -107,7 +113,7 @@ src/
 - O worker manda para a tela só o necessário, em arrays tipados transferíveis.
 - **Ticks fixos** de 0,1 s de jogo (10 por segundo em 1x). Acima de 20x e no "+1 ano", cada tick vale mais tempo para não travar o celular.
 - **Pessoas em arrays tipados** (estrutura de arrays): posição, necessidades, ação. Nomes e aparência ficam em objetos comuns.
-- **IA por utilidade:** cada uma das 40 ações (em `sim/ia/acoes`) sabe pontuar o quanto a pessoa quer fazê-la agora, a partir de necessidades, emoções, traços, crenças, relações e do que ela percebe em volta (`Contexto`). A escolha é um sorteio "softmax": pessoas impulsivas são mais imprevisíveis. Ações "imitáveis" ficam mais prováveis quando muita gente perto está fazendo. Nada é roteirizado: guerras, roubos e alianças surgem dessas regras.
+- **IA por utilidade:** cada uma das 47 ações (em `sim/ia/acoes`) sabe pontuar o quanto a pessoa quer fazê-la agora, a partir de necessidades, emoções, traços, crenças, relações e do que ela percebe em volta (`Contexto`). A escolha é um sorteio "softmax": pessoas impulsivas são mais imprevisíveis. Ações "imitáveis" ficam mais prováveis quando muita gente perto está fazendo. Nada é roteirizado: guerras, roubos e alianças surgem dessas regras.
 - Cada ação tem um ajuste de peso por pessoa (`pesoAcao`), recalculado todo dia a partir das ideias em que a pessoa acredita (`sim/cultura/ideias.ts`).
 - **Ideias:** as partes ficam em `src/ideias/` como dados escritos à mão, com efeitos numa mini-linguagem (`c:FogoSagrado+0.3 a:FazerFogo-0.2 k:Agricultura t:Coragem+0.05`) validada pelos testes. A busca (`ideias/busca.ts`) indexa cada palavra das partes e combina só as melhores; a tela manda ao worker só a escolha (índices), e o worker resolve os efeitos.
 - **Movimento:** para água e acampamentos, **campos de fluxo** (Dijkstra a partir dos destinos, calculado uma vez); para os outros destinos, desvio simples de obstáculos. **Grades espaciais** acham a fruta mais próxima e os vizinhos de cada pessoa rápido.

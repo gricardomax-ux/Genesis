@@ -79,7 +79,7 @@ export const PODERES: DefPoder[] = [
 
 /** Algo que a tela deve mostrar num lugar (raio, cura...), vindo de Deus ou da natureza. */
 export interface EfeitoVisto {
-  tipo: 'raio' | 'cura' | 'fartura' | 'praga' | 'sinal';
+  tipo: 'raio' | 'cura' | 'fartura' | 'praga' | 'sinal' | 'incendio';
   x: number;
   z: number;
 }

@@ -102,7 +102,25 @@ function criarAlturas(t: DadosTerreno): THREE.DataTexture {
 const VERTICE_MUNDO = `#include <begin_vertex>
   vMundo = (modelMatrix * vec4(position, 1.0)).xyz;`;
 
-/** Chão: manchas, grão, pedra nas encostas, areia molhada e sombra das árvores. */
+/** Trilhas batidas pelo povo: 0 = mato, 255 = terra pura. Começa vazia e a simulação vai mandando. */
+const vazia = new THREE.DataTexture(new Uint8Array(4), 2, 2, THREE.RedFormat);
+vazia.needsUpdate = true;
+const TRILHA = { value: vazia as THREE.Texture };
+
+export function definirTrilhas(dados: Uint8Array | null): void {
+  if (TRILHA.value !== vazia) TRILHA.value.dispose();
+  if (!dados) {
+    TRILHA.value = vazia;
+    return;
+  }
+  const n = Math.sqrt(dados.length);
+  const tex = new THREE.DataTexture(dados as Uint8Array<ArrayBuffer>, n, n, THREE.RedFormat);
+  tex.magFilter = tex.minFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  TRILHA.value = tex;
+}
+
+/** Chão: manchas, grão, pedra nas encostas, areia molhada, trilhas e sombra das árvores. */
 export function materialChao(t: DadosTerreno, c: DadosCenario): THREE.MeshLambertMaterial {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const sombra = { value: criarSombras(t, c) };
@@ -110,6 +128,7 @@ export function materialChao(t: DadosTerreno, c: DadosCenario): THREE.MeshLamber
   mat.onBeforeCompile = (s) => {
     s.uniforms.uRuido = RUIDO;
     s.uniforms.uSombra = sombra;
+    s.uniforms.uTrilha = TRILHA;
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vMundo;\nvarying float vPlano;')
       .replace('#include <begin_vertex>', `${VERTICE_MUNDO}\n  vPlano = normal.y;`);
@@ -120,7 +139,8 @@ export function materialChao(t: DadosTerreno, c: DadosCenario): THREE.MeshLamber
         varying vec3 vMundo;
         varying float vPlano;
         uniform sampler2D uRuido;
-        uniform sampler2D uSombra;`,
+        uniform sampler2D uSombra;
+        uniform sampler2D uTrilha;`,
       )
       .replace(
         '#include <color_fragment>',
@@ -137,6 +157,10 @@ export function materialChao(t: DadosTerreno, c: DadosCenario): THREE.MeshLamber
         diffuseColor.rgb *= mix(vec3(0.88 + 0.24 * media), tom, verde);
         diffuseColor.rgb *= 1.0 + (grao - 0.5) * mix(0.5, 0.75, verde) * mix(0.35, 1.0, perto);
         diffuseColor.rgb *= 1.0 + (fino - 0.5) * 0.9 * perto;
+        // Trilha: o capim falha aos poucos, com a borda irregular, até sobrar terra batida.
+        float pisado = texture2D(uTrilha, pm / ${t.tamanho.toFixed(1)} + 0.5).r;
+        float terra = smoothstep(0.10, 0.62, pisado + (grao - 0.5) * 0.35 + (fino - 0.5) * 0.18) * step(0.004, pisado);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.245, 0.165, 0.095) * (0.72 + media * 0.3 + fino * 0.4), terra * 0.88);
         // Encostas: a terra some e aparece a pedra, em camadas.
         float rocha = smoothstep(0.80, 0.62, vPlano + (grao - 0.5) * 0.22);
         float veio = texture2D(uRuido, vec2(vMundo.y / 14.0, (pm.x + pm.y) / 160.0)).r;

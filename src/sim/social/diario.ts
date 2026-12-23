@@ -11,6 +11,9 @@ export type TipoEvento =
   | 'descoberta'
   | 'ideia'
   | 'deus'
+  | 'aldeia'
+  | 'troca'
+  | 'guerra'
   | 'outro';
 
 export interface Evento {
@@ -39,6 +42,9 @@ export class Diario {
     descoberta: 0,
     ideia: 0,
     deus: 0,
+    aldeia: 0,
+    troca: 0,
+    guerra: 0,
     outro: 0,
   };
   /** Índice do primeiro evento ainda não enviado para a tela. */

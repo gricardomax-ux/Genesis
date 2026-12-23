@@ -14,7 +14,8 @@ const PINTURA = 5;
 const PILHA = 6;
 const ROCA = 9;
 const CURRAL = 10;
-const N_TIPOS = 11;
+const CASA = 11;
+const N_TIPOS = 13;
 /** Construções baixas, que se deitam na inclinação do terreno (pilha, corpo, túmulo, roça, curral). */
 const DEITADAS = new Set([6, 7, 8, 9, 10]);
 
@@ -174,6 +175,167 @@ function geoCabana(): THREE.BufferGeometry {
   pele.translate(-0.27, 0.95, 2.2);
   pele.computeVertexNormals();
   l.push(pintar(pele, '#5f452f'));
+  return juntar(l);
+}
+
+/** Água de telhado: palha em camadas, da cumeeira até a beira, com a barra desfiada. */
+function aguaDeTelhado(larg: number, topo: number, beira: number, avanco: number, lado: number) {
+  const l: THREE.BufferGeometry[] = [];
+  const camadas = 5;
+  const tons = ['#b3955c', '#a78a53', '#9c804c', '#917546', '#866b40'];
+  for (let k = 0; k < camadas; k++) {
+    const g = new THREE.PlaneGeometry(larg, 1, 40, 3);
+    const t0 = Math.max(0, k / camadas - 0.02);
+    const t1 = (k + 1.35) / camadas;
+    moldar(g, (v) => {
+      const h = 0.5 - v.y; // 0 em cima, 1 na barra
+      const t = t0 + (t1 - t0) * h;
+      const barra = h > 0.9 ? Math.abs(Math.sin(v.x * 13 + k * 2)) * 0.13 : 0;
+      const tufo = Math.sin(v.x * 9 + k) * 0.025 + Math.sin(v.x * 23 + k * 3) * 0.015;
+      v.set(
+        v.x + Math.sin(k * 3 + v.x) * 0.03,
+        topo + (beira - topo) * t - barra + tufo + 0.04 + h * 0.05,
+        lado * (avanco * t + 0.02),
+      );
+    });
+    g.computeVertexNormals();
+    l.push(pintar(g, tons[k]));
+  }
+  return l;
+}
+
+/** Casa de barro: parede grossa sobre base de pedra, esteios à mostra e telhado alto de palha. */
+function geoCasa(): THREE.BufferGeometry {
+  const l: THREE.BufferGeometry[] = [];
+  const [mx, mz, alto] = [3.3, 2.15, 1.85]; // metade da largura, metade da fundura, altura da parede
+  const porta = 0.5;
+  const parede = (larg: number, x: number, z: number, giro: number, n: number) => {
+    const g = new THREE.BoxGeometry(larg, alto, 0.26, Math.max(2, Math.round(larg * 3)), 6, 1);
+    // Barro alisado com a mão: ondulado, nunca reto.
+    moldar(g, (v) => {
+      v.z += Math.sin(v.x * 4.1 + n) * Math.cos(v.y * 3.3 + n) * 0.045;
+      v.y += v.y > 0.5 ? Math.sin(v.x * 3 + n) * 0.03 : 0;
+    });
+    g.rotateY(giro).translate(x, alto / 2, z);
+    g.computeVertexNormals();
+    l.push(pintar(g, ['#a98a63', '#a2835d', '#ad8e68', '#9f805a'][n % 4]));
+  };
+  parede(mx * 2, 0, -mz, 0, 0);
+  parede(mx - porta, -(mx + porta) / 2, mz, 0, 1);
+  parede(mx - porta, (mx + porta) / 2, mz, 0, 2);
+  parede(mz * 2, -mx, 0, Math.PI / 2, 3);
+  parede(mz * 2, mx, 0, Math.PI / 2, 1);
+  // Empenas (o triângulo de cima, dos lados), de varas trançadas.
+  const cume = 4.15;
+  for (const s of [-1, 1]) {
+    const g = new THREE.BufferGeometry();
+    const p = [s * mx, alto - 0.05, -mz, s * mx, alto - 0.05, mz, s * mx, cume - 0.15, 0];
+    g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0.5, 1], 2));
+    g.setIndex([0, 1, 2]);
+    g.computeVertexNormals();
+    l.push(pintar(g, '#7d6040'));
+    for (let k = 1; k < 5; k++) {
+      const z = -mz + (k / 5) * mz * 2;
+      const h = alto + (cume - alto - 0.2) * (1 - Math.abs(z) / mz);
+      l.push(galho([s * (mx + 0.04), alto - 0.1, z], [s * (mx + 0.04), h, z], 0.05, '#5d4126', k));
+    }
+  }
+  // Esteios nos cantos e na porta, e a verga.
+  for (const [x, z] of [
+    [-mx, -mz],
+    [mx, -mz],
+    [-mx, mz],
+    [mx, mz],
+    [-porta, mz + 0.05],
+    [porta, mz + 0.05],
+  ])
+    l.push(galho([x, -0.5, z], [x, alto + 0.06, z], 0.11, '#54391f', x + z));
+  l.push(
+    galho([-porta - 0.2, alto - 0.12, mz + 0.1], [porta + 0.2, alto - 0.1, mz + 0.1], 0.09, '#54391f', 3),
+  );
+  // Fiada de pedras no pé da parede.
+  for (let k = 0; k < 34; k++) {
+    const t = (k / 34) * (mx * 4 + mz * 4);
+    let x: number;
+    let z: number;
+    if (t < mx * 2) [x, z] = [-mx + t, -mz - 0.16];
+    else if (t < mx * 2 + mz * 2) [x, z] = [mx + 0.16, -mz + t - mx * 2];
+    else if (t < mx * 4 + mz * 2) [x, z] = [mx - (t - mx * 2 - mz * 2), mz + 0.16];
+    else [x, z] = [-mx - 0.16, mz - (t - mx * 4 - mz * 2)];
+    if (z > mz && Math.abs(x) < porta + 0.15) continue;
+    l.push(pedra(x, 0.08, z, 0.2 + sorte(k) * 0.09, k));
+  }
+  for (const s of [-1, 1]) l.push(...aguaDeTelhado(mx * 2 + 1.1, cume, 1.5, mz + 0.75, s));
+  // Cumeeira amarrada com varas cruzadas.
+  l.push(galho([-mx - 0.6, cume + 0.08, 0], [mx + 0.6, cume + 0.1, 0], 0.13, '#8b6f43', 5));
+  for (let k = 0; k < 6; k++) {
+    const x = -mx + 0.2 + (k / 5) * (mx * 2 - 0.4);
+    l.push(
+      galho([x, cume - 0.45, 0.55], [x + 0.05, cume + 0.38, -0.18], 0.045, '#54391f', k),
+      galho([x, cume - 0.45, -0.55], [x - 0.05, cume + 0.38, 0.18], 0.045, '#54391f', k + 9),
+    );
+  }
+  // Escuro lá dentro.
+  l.push(
+    pintar(new THREE.PlaneGeometry(mx * 2, mz * 2).rotateX(-Math.PI / 2).translate(0, 0.06, 0), '#2a1d13'),
+  );
+  return juntar(l);
+}
+
+/** Celeiro: cesto grande de varas barreadas, no alto de estacas, com chapéu de palha e escada. */
+function geoCeleiro(): THREE.BufferGeometry {
+  const l: THREE.BufferGeometry[] = [];
+  for (let k = 0; k < 6; k++) {
+    const a = (k / 6) * Math.PI * 2 + 0.3;
+    const [x, z] = [Math.sin(a), Math.cos(a)];
+    l.push(galho([x * 1.35, -0.5, z * 1.35], [x * 1.15, 1.05, z * 1.15], 0.1, '#54391f', k));
+    // Pedra chata em cima de cada estaca, para o rato não subir.
+    l.push(pintar(bola([x * 1.15, 1.04, z * 1.15], [0.27, 0.05, 0.27], 8), '#8a847a'));
+  }
+  for (let k = -4; k <= 4; k++) {
+    const m = Math.sqrt(Math.max(0, 1.5 ** 2 - (k * 0.33) ** 2));
+    l.push(galho([k * 0.33, 1.14, -m], [k * 0.33, 1.14, m], 0.085, '#6b4c2c', k + 4));
+  }
+  const bojo = new THREE.CylinderGeometry(1.38, 1.2, 1.7, 28, 8, true);
+  moldar(bojo, (v) => {
+    const q = 1 + Math.cos(v.y * 1.6) * 0.05 + Math.sin(v.y * 22) * 0.012;
+    v.x *= q;
+    v.z *= q;
+  });
+  bojo.translate(0, 2.05, 0);
+  bojo.computeVertexNormals();
+  l.push(pintar(bojo, '#a4855c'));
+  for (const y of [1.45, 2.05, 2.65]) {
+    const anel: Anel[] = [];
+    for (let k = 0; k <= 24; k++) {
+      const a = (k / 24) * Math.PI * 2;
+      anel.push([Math.sin(a) * 1.42, y + Math.sin(k * 2) * 0.02, Math.cos(a) * 1.42, 0.04]);
+    }
+    l.push(pintar(tubo(anel, 4), '#6b4c2c'));
+  }
+  // Janelinha por onde a comida entra.
+  l.push(pintar(new THREE.PlaneGeometry(0.55, 0.6).translate(0, 2.25, 1.47), '#1d140d'));
+  const palhas = ['#b3955c', '#a28650', '#8f7445'];
+  for (let k = 0; k < 3; k++) {
+    const r0 = 0.08 + k * 0.6;
+    const g = new THREE.CylinderGeometry(r0, r0 + 0.88, 0.85, 30, 2, true);
+    moldar(g, (v) => {
+      const a = Math.atan2(v.x, v.z);
+      if (v.y < -0.3) v.y -= Math.abs(Math.sin(a * 15 + k)) * 0.14;
+    });
+    g.translate(0, 4.15 - k * 0.55 - 0.42, 0);
+    g.computeVertexNormals();
+    l.push(pintar(g, palhas[k]));
+  }
+  // Escada encostada.
+  for (const s of [-0.24, 0.24])
+    l.push(galho([s, -0.1, 2.35], [s, 2.1, 1.5], 0.05, '#76552f', s > 0 ? 1 : 2));
+  for (let k = 0; k < 6; k++) {
+    const t = 0.12 + k * 0.15;
+    const [y, z] = [-0.1 + 2.2 * t, 2.35 - 0.85 * t];
+    l.push(galho([-0.27, y, z], [0.27, y, z], 0.035, '#76552f', k));
+  }
   return juntar(l);
 }
 
@@ -544,7 +706,7 @@ const BASE = [
 
 /**
  * Construções que as pessoas fazem: fogueiras (com chama e brilho), abrigos, cabanas, cercas,
- * totens, pinturas, pilhas de comida, corpos, túmulos, roças e currais.
+ * totens, pinturas, pilhas de comida, corpos, túmulos, roças, currais, casas de barro e celeiros.
  */
 export class ConstrucoesMesh {
   readonly grupo = new THREE.Group();
@@ -582,6 +744,8 @@ export class ConstrucoesMesh {
       geoTumulo(),
       geoRoca(),
       geoCurral(),
+      geoCasa(),
+      geoCeleiro(),
     ];
     const matPintura = new THREE.MeshLambertMaterial({
       map: texturaPintura(),
@@ -662,7 +826,8 @@ export class ConstrucoesMesh {
       const valor = dados[k + 3];
       // Apoia no ponto mais baixo da base: em encosta a construção entra no barranco em vez de flutuar.
       let y = this.altura(x, z);
-      for (const [dx, dz] of BASE) y = Math.min(y, this.altura(x + dx, z + dz));
+      const larga = tipo === CASA ? 1.4 : 1;
+      for (const [dx, dz] of BASE) y = Math.min(y, this.altura(x + dx * larga, z + dz * larga));
       let e = 1;
       if (tipo === PILHA) {
         if (valor < 2) continue;

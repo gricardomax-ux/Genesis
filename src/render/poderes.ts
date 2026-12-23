@@ -4,7 +4,7 @@ import { AMBIENTE } from './texturas';
 
 /** Cor e jeito de cada luz de Deus no chão. */
 const AURAS: Record<
-  Exclude<EfeitoVisto['tipo'], 'raio'>,
+  Exclude<EfeitoVisto['tipo'], 'raio' | 'incendio'>,
   { cor: string; raio: number; dura: number; sobe: number }
 > = {
   cura: { cor: '#ffe2a0', raio: 25, dura: 5, sobe: 9 },
@@ -71,6 +71,7 @@ export class EfeitosPoderes {
 
   mostrar(e: EfeitoVisto, agora: number, camera: THREE.Camera): void {
     if (e.tipo === 'raio') this.raio(e.x, e.z, agora, camera);
+    else if (e.tipo === 'incendio') this.queimado(e.x, e.z, agora, true);
     else this.aura(e.tipo, e.x, e.z, agora);
   }
 
@@ -189,11 +190,11 @@ export class EfeitosPoderes {
     });
   }
 
-  /** O que o raio deixa: chão queimado soltando fumaça ou, se acertou uma árvore, a copa em chamas. */
-  private queimado(x: number, z: number, agora: number): void {
+  /** Chão queimado soltando fumaça; se era uma árvore ou uma casa, também as chamas. */
+  private queimado(x: number, z: number, agora: number, casa = false): void {
     const g = new THREE.Group();
     const mancha = new THREE.Mesh(
-      this.disco(x, z, 2.6),
+      this.disco(x, z, casa ? 5 : 2.6),
       new THREE.MeshBasicMaterial({
         map: this.halo,
         color: '#0d0a08',
@@ -206,7 +207,7 @@ export class EfeitosPoderes {
     );
     g.add(mancha);
     let arvore = -1;
-    for (let k = 0; k < this.arvores.length; k += 4)
+    for (let k = 0; k < this.arvores.length && !casa; k += 4)
       if (Math.hypot(this.arvores[k] - x, this.arvores[k + 1] - z) < 5) {
         arvore = k;
         break;
@@ -215,17 +216,18 @@ export class EfeitosPoderes {
     const [ax, az] = arvore < 0 ? [x, z] : [this.arvores[arvore], this.arvores[arvore + 1]];
     // Copa redonda ou pinheiro em cone: as chamas ficam do lado de fora dela.
     const pinheiro = arvore >= 0 && this.arvores[arvore + 3] === 2;
-    const alto = arvore < 0 ? 0 : (pinheiro ? 9 : 7) * this.arvores[arvore + 2];
+    const alto = casa ? 3.6 : arvore < 0 ? 0 : (pinheiro ? 9 : 7) * this.arvores[arvore + 2];
     const y = this.altura(ax, az);
-    if (arvore >= 0)
+    if (arvore >= 0 || casa)
       for (let k = 0; k < 44; k++) {
         const c = this.sprite(k % 3 ? '#ff5a0a' : '#ffb03a', 1);
         // Somar luz sobre o verde daria amarelo: o corpo da chama cobre a folha.
         if (k % 3) c.material.blending = THREE.NormalBlending;
         const a = sorte() * Math.PI * 2;
         const h = 0.3 + sorte() * 0.7;
-        const r =
-          alto * (pinheiro ? 0.34 * (1.1 - h) : 0.4 * Math.sqrt(Math.max(0.1, 1 - (h * 2 - 1.2) ** 2)));
+        const r = casa
+          ? 3 * Math.sqrt(sorte()) * (1.1 - h * 0.7)
+          : alto * (pinheiro ? 0.34 * (1.1 - h) : 0.4 * Math.sqrt(Math.max(0.1, 1 - (h * 2 - 1.2) ** 2)));
         c.position.set(ax + Math.sin(a) * r, y + h * alto, az + Math.cos(a) * r);
         chamas.push(c);
         g.add(c);
@@ -239,7 +241,7 @@ export class EfeitosPoderes {
         c.scale.set(1.3 * f, 2.2 * f, 1).multiplyScalar(alto * 0.27);
         c.material.opacity = fogo * f;
       });
-      if (seg < (arvore < 0 ? 9 : 38)) this.fumaca.push(ax, y + alto * 0.9 + 0.2, az);
+      if (seg < (arvore < 0 && !casa ? 9 : 38)) this.fumaca.push(ax, y + alto * 0.9 + 0.2, az);
     });
   }
 

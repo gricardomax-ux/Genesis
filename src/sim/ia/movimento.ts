@@ -1,6 +1,7 @@
 import type { Navegacao } from '../mundo/navegacao';
 import type { CampoFluxo } from '../mundo/campo-fluxo';
 import type { Pessoas } from '../pessoas/pessoas';
+import type { Trilhas } from '../mundo/trilhas';
 
 export const enum ResultadoPasso {
   Andando = 0,
@@ -14,12 +15,38 @@ const SONDA = 3.5;
 const DESVIOS = [0.5, 1.0, 1.5, 2.1, 2.7];
 const GIRO_MAX = 7; // rad/s, só visual
 
+/** Desvios (radianos) que valem a pena para seguir por uma trilha já batida. */
+const PELA_TRILHA = [-0.35, 0.35, -0.7, 0.7];
+
+/** Rumo levemente puxado para o chão batido, se houver uma trilha indo para o mesmo lado. */
+function rumoPelaTrilha(trilhas: Trilhas, nav: Navegacao, x: number, z: number, rumo: number): number {
+  const olha = 5;
+  let melhor = rumo;
+  let nota = trilhas.desgaste(x + Math.sin(rumo) * olha, z + Math.cos(rumo) * olha);
+  for (const a of PELA_TRILHA) {
+    const r = rumo + a;
+    const v = trilhas.desgaste(x + Math.sin(r) * olha, z + Math.cos(r) * olha) - Math.abs(a) * 0.45;
+    if (v > nota && nav.passavel(x + Math.sin(r) * olha, z + Math.cos(r) * olha)) {
+      nota = v;
+      melhor = r;
+    }
+  }
+  return melhor;
+}
+
 /**
  * Anda um passo em direção ao alvo com desvio simples de obstáculos:
  * se o caminho direto está bloqueado (mar, penhasco), testa ângulos para os lados,
  * preferindo o lado que já vinha usando para não ficar indo e voltando.
  */
-export function passo(p: Pessoas, nav: Navegacao, i: number, dt: number, raioChegada = 1.5): ResultadoPasso {
+export function passo(
+  p: Pessoas,
+  nav: Navegacao,
+  i: number,
+  dt: number,
+  raioChegada = 1.5,
+  trilhas: Trilhas | null = null,
+): ResultadoPasso {
   const dx = p.alvoX[i] - p.x[i];
   const dz = p.alvoZ[i] - p.z[i];
   const d = Math.sqrt(dx * dx + dz * dz);
@@ -54,6 +81,7 @@ export function passo(p: Pessoas, nav: Navegacao, i: number, dt: number, raioChe
     }
   } else {
     p.desvio[i] = 0;
+    if (trilhas && d > 14) angulo = rumoPelaTrilha(trilhas, nav, x, z, desejado);
   }
   const avanco = Math.min(d, p.velocidade[i] * fator * dt);
   const nx = x + Math.sin(angulo) * avanco;

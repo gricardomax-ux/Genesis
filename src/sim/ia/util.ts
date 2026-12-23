@@ -9,6 +9,8 @@ export const enum Modo {
   CampoGrupo = 2,
   Pessoa = 3,
   Animal = 4,
+  /** Caminho até o acampamento de outro grupo (o de alvoRecurso). */
+  OutroGrupo = 5,
 }
 
 /** Começa a ir até um ponto. */
@@ -63,6 +65,18 @@ export function irParaAcampamento(s: Simulacao, i: number, raio: number): boolea
   const campo = campoDoGrupo(s, p.bando[i]);
   if (!campo || campo.distanciaEm(p.x[i], p.z[i]) > 900) return false;
   p.modo[i] = Modo.CampoGrupo;
+  p.raio[i] = raio;
+  p.fase[i] = Fase.Indo;
+  return true;
+}
+
+/** Segue o caminho até o acampamento do grupo `g` (que fica em alvoRecurso). */
+export function irParaOutroGrupo(s: Simulacao, i: number, g: number, raio: number): boolean {
+  const p = s.pessoas;
+  const campo = campoDoGrupo(s, g);
+  if (!campo || campo.distanciaEm(p.x[i], p.z[i]) > 900) return false;
+  p.modo[i] = Modo.OutroGrupo;
+  p.alvoRecurso[i] = g;
   p.raio[i] = raio;
   p.fase[i] = Fase.Indo;
   return true;

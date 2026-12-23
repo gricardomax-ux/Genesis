@@ -75,6 +75,15 @@ export interface EstatisticasVistas {
     liderUid: number;
     objetivo: string;
     cor: [number, number, number];
+    x: number;
+    z: number;
+    /** Há quantos anos é uma aldeia (-1 = não é). */
+    aldeiaHa: number;
+    /** O que o povo tem no lugar ("5 casas", "celeiro com comida"...). */
+    obras: string[];
+    aliados: string[];
+    guerras: string[];
+    trocas: string[];
   }[];
   /** As crenças com mais crentes hoje, com a evolução (crentes por amostra). */
   crencas: { id: number; texto: string; crentes: number; serie: number[] }[];
@@ -98,6 +107,17 @@ export const NOMES_NECESSIDADES = [
   'Sentido',
   'Curiosidade',
 ];
+
+/** Uma aldeia no mapa. */
+export interface AldeiaVista {
+  id: number;
+  nome: string;
+  x: number;
+  z: number;
+  gente: number;
+  cor: [number, number, number];
+  emGuerra: boolean;
+}
 
 /** Um acontecimento do diário enviado à tela. */
 export interface EventoVisto {
@@ -177,6 +197,10 @@ export type MsgDaSim =
       leituras?: LeituraDoPovo[];
       /** Quantos grupos ativos existem. */
       grupos: number;
+      /** Trilhas batidas (0 a 255 por quadradinho do mapa), de tempos em tempos. */
+      trilhas?: Uint8Array;
+      /** Aldeias, para os nomes no mapa, de tempos em tempos. */
+      aldeias?: AldeiaVista[];
     }
   | { tipo: 'aparencias'; dados: Float32Array; uids: Uint32Array }
   | { tipo: 'detalhes'; detalhes: DetalhesPessoa | null; uid: number }
