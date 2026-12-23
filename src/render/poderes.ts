@@ -100,6 +100,8 @@ export class EfeitosPoderes {
   }
 
   private viver(obj: THREE.Object3D, agora: number, dura: number, passo: Vivo['passo']): void {
+    // Depois da água, que senão é desenhada por cima das luzes.
+    obj.traverse((o) => (o.renderOrder = 5));
     this.grupo.add(obj);
     this.vivos.push({ obj, nasceu: agora, dura, passo });
     passo(0, 0);
@@ -271,7 +273,7 @@ export class EfeitosPoderes {
     const y = Math.max(0, this.altura(x, z));
     let luz: THREE.Sprite | null = null;
     let nucleo: THREE.Sprite | null = null;
-    let facho: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> | null = null;
+    let facho: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> | null = null;
     if (tipo === 'sinal') {
       luz = this.sprite('#ffe9b0', 260);
       nucleo = this.sprite('#ffffff', 70);
@@ -279,13 +281,32 @@ export class EfeitosPoderes {
       nucleo.position.copy(luz.position);
       facho = new THREE.Mesh(
         new THREE.CylinderGeometry(5, 34, 190, 24, 1, true).translate(0, 95, 0),
-        new THREE.MeshBasicMaterial({
-          color: '#ffedbd',
+        // Borda macia: some onde a parede do cone fica de lado para quem olha, e também no alto.
+        new THREE.ShaderMaterial({
+          uniforms: { uAlfa: { value: 0 } },
           transparent: true,
           depthWrite: false,
           blending: THREE.AdditiveBlending,
           side: THREE.DoubleSide,
-          fog: false,
+          vertexShader: `
+            varying vec3 vN, vV;
+            varying float vY;
+            void main() {
+              vec4 mv = modelViewMatrix * vec4(position, 1.0);
+              vN = normalMatrix * normal;
+              vV = -mv.xyz;
+              vY = position.y / 190.0;
+              gl_Position = projectionMatrix * mv;
+            }`,
+          fragmentShader: `
+            uniform float uAlfa;
+            varying vec3 vN, vV;
+            varying float vY;
+            void main() {
+              float meio = pow(abs(dot(normalize(vN), normalize(vV))), 2.5);
+              float a = meio * smoothstep(0.0, 0.12, vY) * (0.45 + 0.55 * vY);
+              gl_FragColor = vec4(1.0, 0.91, 0.68, a * uAlfa);
+            }`,
         }),
       );
       facho.position.set(x, y, z);
@@ -302,7 +323,7 @@ export class EfeitosPoderes {
         nucleo.scale.setScalar(70 / pulsa);
         luz.material.opacity = alfa * 0.8;
         nucleo.material.opacity = alfa;
-        facho.material.opacity = alfa * 0.13 * pulsa;
+        facho.material.uniforms.uAlfa.value = alfa * 0.2 * pulsa;
       }
     });
   }
