@@ -261,20 +261,28 @@ export function materialAgua(
 
 /**
  * Plantas e pedras: grão na cor (a partir da posição dentro do objeto) e, nas plantas,
- * um balanço leve de vento que cresce com a altura.
+ * um balanço leve de vento que cresce com a altura. Com `moldado`, a peça segue o relevo: cada
+ * instância traz a altura do chão em 9 pontos dela (atributos chaoA, chaoB e chaoC, uma fila cada).
  */
 export function materialNatural(
   parametros: THREE.MeshLambertMaterialParameters,
   tipo: 'planta' | 'pedra',
+  moldado?: { meiaLargura: number; meiaFundura: number },
 ): THREE.MeshLambertMaterial {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, ...parametros });
   const planta = tipo === 'planta';
-  mat.customProgramCacheKey = () => tipo;
+  mat.customProgramCacheKey = () => tipo + (moldado ? JSON.stringify(moldado) : '');
   mat.onBeforeCompile = (s) => {
     s.uniforms.uRuido = RUIDO;
     s.uniforms.uTempo = AMBIENTE.uTempo;
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vLocal;\nuniform float uTempo;')
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec3 vLocal;
+uniform float uTempo;
+${moldado ? 'attribute vec3 chaoA, chaoB, chaoC;' : ''}`,
+      )
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
@@ -287,6 +295,14 @@ export function materialNatural(
           float vento = position.y * position.y * 0.0035;
           transformed.x += sin(uTempo * 1.1 + fase) * vento;
           transformed.z += cos(uTempo * 0.8 + fase * 1.3) * vento * 0.7;`
+              : ''
+          }
+          ${
+            moldado
+              ? `vec2 lugar = clamp(position.xz / vec2(${moldado.meiaLargura.toFixed(2)}, ${moldado.meiaFundura.toFixed(2)}), -1.0, 1.0);
+          vec3 fila = lugar.y < 0.0 ? mix(chaoB, chaoA, -lugar.y) : mix(chaoB, chaoC, lugar.y);
+          float chao = lugar.x < 0.0 ? mix(fila.y, fila.x, -lugar.x) : mix(fila.y, fila.z, lugar.x);
+          transformed.y += chao / length(instanceMatrix[1].xyz);`
               : ''
           }
         #endif`,

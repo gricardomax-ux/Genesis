@@ -10,6 +10,7 @@ const CAMPOS = 6;
 
 // Tipos (mesma ordem de TipoConstrucao na simulação).
 const FOGUEIRA = 0;
+const CERCA = 3;
 const PINTURA = 5;
 const PILHA = 6;
 const ROCA = 9;
@@ -17,7 +18,9 @@ const CURRAL = 10;
 const CASA = 11;
 const N_TIPOS = 13;
 /** Construções baixas, que se deitam na inclinação do terreno (pilha, corpo, túmulo, roça, curral). */
-const DEITADAS = new Set([6, 7, 8, 9, 10]);
+const DEITADAS = new Set([6, 7, 8]);
+/** Metade da largura e da fundura de uma roça (m). */
+const MEIA_ROCA = { meiaLargura: 3.1, meiaFundura: 2.35 };
 
 /** Sorteio fixo pelo índice (só enfeite): sempre as mesmas construções. */
 const sorte = (n: number): number => {
@@ -339,30 +342,31 @@ function geoCeleiro(): THREE.BufferGeometry {
   return juntar(l);
 }
 
-function geoCerca(): THREE.BufferGeometry {
-  const l: THREE.BufferGeometry[] = [];
-  const n = 60;
-  const raio = 18;
-  for (let k = 2; k < n; k++) {
-    const a = (k / n) * Math.PI * 2;
-    const [x, z] = [Math.sin(a) * raio, Math.cos(a) * raio];
-    const alto = 1.25 + sorte(k) * 0.35;
-    l.push(galho([x, -0.6, z], [x * 1.012, alto, z * 1.012], 0.085, k % 3 ? '#654729' : '#573c22', k));
-    if (k === n - 1) continue;
-    const b = ((k + 1) / n) * Math.PI * 2;
-    for (const y of [0.45, 0.95])
-      l.push(
-        galho(
-          [x, y + sorte(k + y) * 0.12, z],
-          [Math.sin(b) * raio, y + sorte(k + 9) * 0.12, Math.cos(b) * raio],
-          0.04,
-          '#76552f',
-          k,
-        ),
-      );
-  }
-  return juntar(l);
+/**
+ * Cercas não são uma peça só: cada mourão é fincado na altura do chão onde está, e as varas vão
+ * inclinadas de um mourão ao outro. Assim acompanham qualquer morro.
+ */
+interface Cercado {
+  raio: number;
+  /** Quantos mourões dariam a volta inteira. */
+  n: number;
+  /** Mourões que faltam na porteira. */
+  porteira: number;
+  alto: number;
+  grosso: number;
+  /** Altura de cada vara. */
+  varas: number[];
 }
+const CERCADOS: Record<number, Cercado> = {
+  [CERCA]: { raio: 18, n: 60, porteira: 2, alto: 1.4, grosso: 1.1, varas: [0.5, 1.0] },
+  [CURRAL]: { raio: 4, n: 18, porteira: 0, alto: 1.25, grosso: 1, varas: [0.35, 0.7, 1.0] },
+};
+/** Espaço (m) que cada tipo pede na linha de uma cerca: abrigo, cabana, totem, túmulo, roça, curral, casa, celeiro. */
+const LARGURA: Record<number, number> = { 1: 2.6, 2: 3.4, 4: 1, 8: 1.5, 9: 4, 10: 4.6, 11: 4.6, 12: 2.4 };
+/** Quanto cada mourão entra na terra (m). */
+const FUNDO = 0.6;
+/** Atributos com a altura do chão debaixo de cada roça (ver materialNatural). */
+const FILAS = ['chaoA', 'chaoB', 'chaoC'];
 
 /** Tronco entalhado com três rostos, asas e tinta gasta. */
 function geoTotem(): THREE.BufferGeometry {
@@ -581,7 +585,7 @@ function geoRoca(): THREE.BufferGeometry {
   solo.rotateX(-Math.PI / 2);
   moldar(solo, (v) => {
     const borda = Math.min(1, (3.1 - Math.abs(v.x)) * 2.5, (2.35 - Math.abs(v.z)) * 2.5);
-    v.y = -0.12 + borda * (0.2 + Math.cos((v.z + 1.6) * 5.87) * 0.09 + Math.sin(v.x * 9 + v.z * 4) * 0.02);
+    v.y = -0.12 + borda * (0.27 + Math.cos((v.z + 1.6) * 5.87) * 0.09 + Math.sin(v.x * 9 + v.z * 4) * 0.02);
   });
   solo.computeVertexNormals();
   return pintar(solo, '#4c3521');
@@ -614,22 +618,6 @@ function geoPlantas(): THREE.BufferGeometry {
         );
       }
     }
-  return juntar(l);
-}
-
-function geoCurral(): THREE.BufferGeometry {
-  const l: THREE.BufferGeometry[] = [];
-  const n = 18;
-  const raio = 4;
-  for (let k = 0; k < n; k++) {
-    const a = (k / n) * Math.PI * 2;
-    const b = ((k + 1) / n) * Math.PI * 2;
-    const [x, z] = [Math.sin(a) * raio, Math.cos(a) * raio];
-    l.push(galho([x, -0.4, z], [x, 1.15 + sorte(k) * 0.2, z], 0.075, '#5d4126', k));
-    if (k === 0) continue; // porteira
-    for (const y of [0.35, 0.7, 1.0])
-      l.push(galho([x, y, z], [Math.sin(b) * raio, y + 0.05, Math.cos(b) * raio], 0.04, '#7a5a34', k + y));
-  }
   return juntar(l);
 }
 
@@ -714,6 +702,8 @@ export class ConstrucoesMesh {
   private readonly chamas: THREE.InstancedMesh;
   private readonly plantas: THREE.InstancedMesh;
   private readonly bichos: THREE.InstancedMesh;
+  private readonly mouroes: THREE.InstancedMesh;
+  private readonly varas: THREE.InstancedMesh;
   /** Clarão da fogueira no chão em volta, à noite. */
   private readonly luzChao: THREE.InstancedMesh;
   private readonly brilho: THREE.Points;
@@ -732,18 +722,19 @@ export class ConstrucoesMesh {
 
   constructor(private readonly altura: (x: number, z: number) => number) {
     const mat = materialNatural({ side: THREE.DoubleSide }, 'pedra');
+    const matRoca = materialNatural({ side: THREE.DoubleSide }, 'pedra', MEIA_ROCA);
     const geos = [
       geoFogueira(),
       geoAbrigo(),
       geoCabana(),
-      geoCerca(),
+      new THREE.BufferGeometry(), // Cerca: ver CERCADOS.
       geoTotem(),
       geoPintura(),
       geoPilha(),
       geoCorpo(),
       geoTumulo(),
       geoRoca(),
-      geoCurral(),
+      new THREE.BufferGeometry(), // Curral: ver CERCADOS.
       geoCasa(),
       geoCeleiro(),
     ];
@@ -756,15 +747,24 @@ export class ConstrucoesMesh {
       polygonOffsetFactor: -4,
     });
     for (let t = 0; t < N_TIPOS; t++) {
-      const inst = new THREE.InstancedMesh(geos[t], t === PINTURA ? matPintura : mat, CAP);
+      const inst = new THREE.InstancedMesh(
+        geos[t],
+        t === PINTURA ? matPintura : t === ROCA ? matRoca : mat,
+        CAP,
+      );
       inst.count = 0;
       inst.frustumCulled = false;
       this.malhas.push(inst);
       this.grupo.add(inst);
     }
-    this.plantas = new THREE.InstancedMesh(geoPlantas(), mat, CAP);
+    this.plantas = new THREE.InstancedMesh(geoPlantas(), matRoca, CAP);
+    for (const m of [this.malhas[ROCA], this.plantas])
+      for (const nome of FILAS)
+        m.geometry.setAttribute(nome, new THREE.InstancedBufferAttribute(new Float32Array(CAP * 3), 3));
     this.bichos = new THREE.InstancedMesh(geometriaCria(), mat, CAP);
-    for (const m of [this.plantas, this.bichos]) {
+    this.mouroes = new THREE.InstancedMesh(galho([0, 0, 0], [0, 1, 0], 0.08, '#604426', 1), mat, 5000);
+    this.varas = new THREE.InstancedMesh(galho([0, 0, 0], [1, 0, 0], 0.04, '#76552f', 2), mat, 9000);
+    for (const m of [this.plantas, this.bichos, this.mouroes, this.varas]) {
       m.count = 0;
       m.frustumCulled = false;
       this.grupo.add(m);
@@ -815,6 +815,7 @@ export class ConstrucoesMesh {
     const contagem = new Array<number>(N_TIPOS).fill(0);
     let nPlantas = 0;
     let nBichos = 0;
+    this.mouroes.count = this.varas.count = 0;
     this.posChamas.length = 0;
     const posBrilho = this.brilho.geometry.getAttribute('position') as THREE.BufferAttribute;
     for (let k = 0; k < dados.length; k += CAMPOS) {
@@ -837,11 +838,17 @@ export class ConstrucoesMesh {
         inst.setMatrixAt(contagem[tipo]++, this.matrizPintura(x, z, dados[k + 4], k / CAMPOS));
         continue;
       }
+      if (CERCADOS[tipo]) this.cercar(CERCADOS[tipo], x, z, dados[k + 4], dados);
       this.q.setFromAxisAngle(this.eixo, dados[k + 4]);
       if (DEITADAS.has(tipo)) {
         // Coisas rasas acompanham a inclinação do chão.
         y = this.altura(x, z);
         this.q.premultiply(this.inclinacao(x, z));
+      }
+      if (tipo === ROCA) {
+        y = this.altura(x, z);
+        this.moldarNoChao(inst, contagem[tipo], x, y, z, dados[k + 4]);
+        if (valor > 3 && nPlantas < CAP) this.moldarNoChao(this.plantas, nPlantas, x, y, z, dados[k + 4]);
       }
       this.p.set(x, y, z);
       this.s.set(e, e, e);
@@ -880,13 +887,78 @@ export class ConstrucoesMesh {
       inst.count = contagem[t];
       inst.instanceMatrix.needsUpdate = true;
     });
+    for (const m of [this.malhas[ROCA], this.plantas])
+      for (const nome of FILAS) m.geometry.getAttribute(nome).needsUpdate = true;
     this.plantas.count = nPlantas;
     this.plantas.instanceMatrix.needsUpdate = true;
     this.bichos.count = nBichos;
     this.bichos.instanceMatrix.needsUpdate = true;
+    this.mouroes.instanceMatrix.needsUpdate = this.varas.instanceMatrix.needsUpdate = true;
     this.chamas.count = this.luzChao.count = this.posChamas.length;
     this.luzChao.instanceMatrix.needsUpdate = true;
     this.brilho.geometry.setDrawRange(0, this.posChamas.length);
+  }
+
+  /** Guarda a altura do chão em 9 pontos da roça n, para ela seguir o relevo. */
+  private moldarNoChao(
+    m: THREE.InstancedMesh,
+    n: number,
+    x: number,
+    y: number,
+    z: number,
+    rot: number,
+  ): void {
+    const [sen, cos] = [Math.sin(rot), Math.cos(rot)];
+    FILAS.forEach((nome, f) => {
+      const v = (f - 1) * MEIA_ROCA.meiaFundura;
+      const h = [-1, 0, 1].map((c) => {
+        const u = c * MEIA_ROCA.meiaLargura;
+        return this.altura(x + u * cos + v * sen, z - u * sen + v * cos) - y;
+      });
+      (m.geometry.getAttribute(nome) as THREE.InstancedBufferAttribute).setXYZ(n, h[0], h[1], h[2]);
+    });
+  }
+
+  /** Finca os mourões em volta de (x, z) e amarra as varas entre eles. */
+  private cercar(c: Cercado, x: number, z: number, rot: number, dados: Float32Array): void {
+    // O que já está na linha da cerca: ela abre um vão em vez de atravessar.
+    const noCaminho: [number, number, number][] = [];
+    for (let k = 0; k < dados.length; k += CAMPOS) {
+      const r = LARGURA[dados[k]];
+      const d = Math.hypot(dados[k + 1] - x, dados[k + 2] - z);
+      if (r && d > 0.1 && Math.abs(d - c.raio) < r) noCaminho.push([dados[k + 1], dados[k + 2], r]);
+    }
+    const [mx, my, mz] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+    let ant: { x: number; y: number; z: number; k: number } | null = null;
+    // Com porteira de 0 mourões, a abertura é o vão entre o último e o primeiro.
+    for (let k = c.porteira; k < c.n; k++) {
+      if (this.mouroes.count >= 5000 || this.varas.count + c.varas.length > 9000) return;
+      const a = rot + (k / c.n) * Math.PI * 2;
+      const px = x + Math.sin(a) * c.raio;
+      const pz = z + Math.cos(a) * c.raio;
+      if (noCaminho.some(([ox, oz, r]) => Math.hypot(ox - px, oz - pz) < r)) {
+        ant = null;
+        continue;
+      }
+      const y = this.altura(px, pz);
+      const alto = c.alto + (sorte(k) - 0.5) * 0.3;
+      const g = c.grosso * (0.9 + sorte(k + 5) * 0.25);
+      this.q.setFromAxisAngle(this.eixo, k * 2.4);
+      this.p.set(px, y - FUNDO, pz);
+      this.s.set(g, alto + FUNDO, g);
+      this.mouroes.setMatrixAt(this.mouroes.count++, this.m.compose(this.p, this.q, this.s));
+      if (ant)
+        for (const v of c.varas) {
+          const y0 = ant.y + v + (sorte(ant.k + v * 7) - 0.5) * 0.12;
+          const y1 = y + v + (sorte(k + v * 7) - 0.5) * 0.12;
+          mx.set(px - ant.x, y1 - y0, pz - ant.z);
+          mz.set(-mx.z, 0, mx.x).normalize();
+          my.crossVectors(mz, mx).normalize();
+          this.m.makeBasis(mx, my, mz).setPosition(ant.x, y0, ant.z);
+          this.varas.setMatrixAt(this.varas.count++, this.m);
+        }
+      ant = { x: px, y, z: pz, k };
+    }
   }
 
   /** Giro que deita algo na inclinação do chão em volta de um ponto. */
