@@ -3,12 +3,12 @@ import { MAX_FRASE, limparFrase } from '../src/ia/frase';
 import { ESQUEMA_GRUPO, ESQUEMA_PESSOA, INSTRUCOES_GRUPO, INSTRUCOES_PESSOA } from './instrucoes';
 
 /**
- * Servidor das frases livres (Cloudflare Workers). Guarda a chave da IA, que nunca vai para o
+ * Servidor das frases livres (publicado na Vercel). Guarda a chave da IA, que nunca vai para o
  * jogo: recebe a frase e quem ouve, pergunta à IA e devolve o julgamento em JSON.
  */
 
 export interface Ambiente {
-  /** Segredo criado no painel do Cloudflare. */
+  /** Variável de ambiente criada no painel da Vercel. */
   ANTHROPIC_API_KEY?: string;
   /** Só para testes: outro endereço no lugar da API. */
   ANTHROPIC_BASE_URL?: string;
@@ -123,7 +123,7 @@ export default {
       return responder(await julgar(req, env));
     } catch (e) {
       const f = traduzirErro(e);
-      // Aparece nos registros do Cloudflare, sem a frase nem a chave.
+      // Aparece nos registros da Vercel, sem a frase nem a chave.
       console.error(f.status, f.message, e instanceof Anthropic.APIError ? `${e.status} ${e.type}` : '');
       return responder({ erro: f.message }, f.status);
     }

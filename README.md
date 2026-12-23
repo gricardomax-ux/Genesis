@@ -80,7 +80,7 @@ No Android, abra o link no Chrome e use **⋮ → Adicionar à tela inicial** (o
 - **Atualização: frases livres com IA (opcional).**
   - Na 💡, aba **Escrever**, você fala qualquer coisa com uma pessoa e uma IA julga, pela personalidade, pelas crenças, pelas lembranças e pelo que ela está passando, se ela aceita, fica em dúvida ou rejeita, e o que pensou. O que muda nela entra na simulação e se espalha como as outras ideias.
   - Falando com um grupo, a IA só interpreta a frase (um pedido só) e cada pessoa decide pelas regras do jogo.
-  - Precisa de internet. O jogo fala com um servidor pequeno (`servidor/`, no Cloudflare Workers), que guarda a chave da IA e nunca a mostra. São enviados a frase e a descrição da pessoa do jogo. Sem internet, as outras abas funcionam como antes.
+  - Precisa de internet. O jogo fala com um servidor pequeno (`servidor/`, na Vercel), que guarda a chave da IA e nunca a mostra. São enviados a frase e a descrição da pessoa do jogo. Sem internet, as outras abas funcionam como antes.
 
 ## Como rodar
 
@@ -96,7 +96,7 @@ npm run build    # build de produção em dist/
 
 Todo push na branch `main` roda lint, testes e build e publica no GitHub Pages (`.github/workflows/deploy.yml`).
 
-O servidor das frases livres é publicado pelo Cloudflare, ligado a este repositório (configuração em `wrangler.jsonc`). A chave fica no painel do Cloudflare, como segredo `ANTHROPIC_API_KEY`, nunca no código. O endereço dele vai em `src/ia/endereco.ts`. Para testar local: `npx wrangler dev` com a chave num arquivo `.dev.vars` (ignorado pelo git).
+O servidor das frases livres é publicado pela Vercel, ligada a este repositório (`vercel.json` e `npm run servidor`, que monta uma função só). A chave fica no painel da Vercel, como variável de ambiente `ANTHROPIC_API_KEY`, nunca no código. O endereço dele vai em `src/ia/endereco.ts`.
 
 ## Arquitetura (resumo)
 
