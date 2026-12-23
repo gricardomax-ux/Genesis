@@ -7,10 +7,12 @@ export interface Preferencias {
   /** Deitar a tela ao entrar num mundo. */
   deitar: boolean;
   vibrar: boolean;
+  /** Volume dos sons: 0, 0.4 ou 1. */
+  volume: number;
 }
 
 const CHAVE = 'genesis:preferencias';
-const PADRAO: Preferencias = { qualidade: 'media', fps: false, deitar: true, vibrar: true };
+const PADRAO: Preferencias = { qualidade: 'media', fps: false, deitar: true, vibrar: true, volume: 1 };
 
 function ler(): Preferencias {
   try {
@@ -50,11 +52,20 @@ const QUALIDADES: [Qualidade, string][] = [
   ['alta', 'Alta'],
 ];
 
+const VOLUMES: [number, string][] = [
+  [0, 'Mudo'],
+  [0.4, 'Baixo'],
+  [1, 'Normal'],
+];
+
 /** Lista de configurações, usada no menu inicial e no menu do jogo. */
 export function montarConfiguracoes(alvo: HTMLElement): void {
   alvo.innerHTML = `
     <div class="linha"><label>Qualidade</label><div class="grupo-botoes" role="group" aria-label="Qualidade">${QUALIDADES.map(
       ([q, n]) => `<button data-q="${q}">${n}</button>`,
+    ).join('')}</div></div>
+    <div class="linha"><label>Som</label><div class="grupo-botoes" role="group" aria-label="Som">${VOLUMES.map(
+      ([v, n]) => `<button data-v="${v}">${n}</button>`,
     ).join('')}</div></div>
     <label class="opcao"><input type="checkbox" data-p="deitar" /> Deitar a tela ao entrar no mundo</label>
     <label class="opcao"><input type="checkbox" data-p="vibrar" /> Vibrar ao usar poderes</label>
@@ -62,6 +73,8 @@ export function montarConfiguracoes(alvo: HTMLElement): void {
   const botoes = alvo.querySelectorAll<HTMLButtonElement>('[data-q]');
   const caixas = alvo.querySelectorAll<HTMLInputElement>('[data-p]');
   botoes.forEach((b) => (b.onclick = () => mudarPreferencias({ qualidade: b.dataset.q as Qualidade })));
+  const sons = alvo.querySelectorAll<HTMLButtonElement>('[data-v]');
+  sons.forEach((b) => (b.onclick = () => mudarPreferencias({ volume: Number(b.dataset.v) })));
   caixas.forEach(
     (c) =>
       (c.onchange = () => mudarPreferencias({ [c.dataset.p as 'fps' | 'deitar' | 'vibrar']: c.checked })),
@@ -70,6 +83,10 @@ export function montarConfiguracoes(alvo: HTMLElement): void {
     botoes.forEach((b) => {
       b.classList.toggle('ativo', b.dataset.q === p.qualidade);
       b.setAttribute('aria-pressed', String(b.dataset.q === p.qualidade));
+    });
+    sons.forEach((b) => {
+      b.classList.toggle('ativo', Number(b.dataset.v) === p.volume);
+      b.setAttribute('aria-pressed', String(Number(b.dataset.v) === p.volume));
     });
     caixas.forEach((c) => (c.checked = p[c.dataset.p as 'fps' | 'deitar' | 'vibrar']));
   });

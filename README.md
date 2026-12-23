@@ -6,7 +6,7 @@ Simulador de civilização pré-histórica para celular em que você é Deus. Sa
 
 No Android, abra o link no Chrome e use **⋮ → Adicionar à tela inicial** (ou "Instalar app"). Depois do primeiro acesso o jogo funciona offline e avisa quando houver versão nova.
 
-## Estado atual: v1 (marco 7)
+## Estado atual: v1 (marcos 1 a 7) e atualizações
 
 - **Marco 1:** Vite + TypeScript (strict) + three.js, PWA instalável e offline, deploy automático, terreno procedural (ilha, vale, litoral), câmera de toque.
 - **Marco 2:**
@@ -65,6 +65,12 @@ No Android, abra o link no Chrome e use **⋮ → Adicionar à tela inicial** (o
   - Botão voltar do celular: fecha o que estiver aberto; sem nada aberto, salva e volta ao menu.
   - Visual: chão com capim, terra, pedra nas encostas e areia molhada; água com ondas, reflexo do céu, brilho do sol e espuma na praia; árvores irregulares que balançam com o vento; sombras no chão. Todas as texturas são feitas por código.
   - Qualidade baixa, média ou alta (nitidez e a distância em que as pessoas viram pontinhos), além da resolução que se ajusta sozinha.
+- **Atualização: gente, bichos e cabanas realistas.** Corpos com juntas e movimento, cervos, javalis e mamutes modelados, cabanas de palha, tendas de couro, totens e fogo que ilumina o chão.
+- **Atualização: poderes de Deus.**
+  - Botão Poderes. Num lugar do mapa: curar, fartura, sinal no céu, raio e praga. No mundo todo: chuva, tempestade, seca e céu limpo.
+  - O tempo mexe com a vida: chuva faz as plantas crescerem, tempestade traz frio e raios, seca faz faltar comida. Também chove sozinho.
+  - Quem vê tira a própria conclusão, conforme a personalidade e as crenças. O mesmo raio pode ser ira, presente ou nada. As conclusões viram crenças que se espalham, dividem grupos, causam brigas e às vezes ganham um pregador. Repetir o mesmo poder impressiona menos.
+- **Atualização: som.** Vento, água, chuva, trovão, fogueira, passarinhos, grilos, bichos e vozes numa língua inventada, tudo feito por código. O som muda com o zoom, a hora e o lugar. Volume em Menu → Configurações.
 
 ## Como rodar
 

@@ -735,6 +735,13 @@ export class ConstrucoesMesh {
     return new THREE.Quaternion().setFromUnitVectors(this.eixo, n);
   }
 
+  /** Distância até a fogueira acesa mais próxima de um ponto (Infinity se não há). */
+  fogoMaisPerto(x: number, z: number): number {
+    let d = Infinity;
+    for (const c of this.posChamas) d = Math.min(d, Math.hypot(c.x - x, c.z - z));
+    return d;
+  }
+
   /** O terreno esconde a fogueira de quem olha? (poucos pontos no caminho bastam) */
   private tapada(c: THREE.Vector3, olho: THREE.Vector3): boolean {
     for (let t = 0.1; t < 0.95; t += 0.1) {

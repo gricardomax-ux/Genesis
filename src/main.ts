@@ -7,8 +7,8 @@ import './ui/estilo.css';
 import * as THREE from 'three';
 import type { AlvoIdeia, DetalhesPessoa, MsgDaSim, MsgParaSim } from './shared/protocolo';
 import { BuscaIdeias } from './ideias/busca';
-import type { ConfigMundo, DadosTerreno } from './shared/tipos';
-import { alturaEm } from './shared/terreno-util';
+import { Bioma, type ConfigMundo, type DadosTerreno } from './shared/tipos';
+import { alturaEm, indiceMaisProximo } from './shared/terreno-util';
 import { dataDoTempo } from './shared/calendario';
 import { MAX_PESSOAS } from './sim/constantes';
 import { Cena } from './render/cena';
@@ -38,6 +38,7 @@ import { Fumaca } from './render/fumaca';
 import { EfeitosPoderes } from './render/poderes';
 import { CartaoLeitura, PainelPoderes } from './ui/poderes';
 import type { Poder, TipoClima } from './shared/poderes';
+import { Som, type Arredores } from './som/som';
 import { iniciarPwa } from './pwa';
 
 const canvas = document.getElementById('tela') as HTMLCanvasElement;
@@ -176,6 +177,8 @@ cena.cena.add(fumaca.pontos);
 const efeitosPoderes = new EfeitosPoderes(altura);
 cena.cena.add(efeitosPoderes.grupo);
 let clima: TipoClima = 'limpo';
+let velocidadeAtual = 1;
+const som = new Som();
 let ultimoDetalhe: { uid: number; nome: string; bando: string } | null = null;
 
 const lupa = new MenuIdeias({
@@ -257,7 +260,10 @@ const camera = new CameraControle(cena.camera, canvas, {
 });
 
 const hud = new Hud({
-  mudarVelocidade: (v) => enviar({ tipo: 'velocidade', valor: v }),
+  mudarVelocidade: (v) => {
+    velocidadeAtual = v;
+    enviar({ tipo: 'velocidade', valor: v });
+  },
   pularAno: () => enviar({ tipo: 'pularAno' }),
   salvar: () => salvar((ok) => ok && hud.mostrarAviso('Mundo salvo.')),
   sair: () => sair(),
@@ -389,6 +395,7 @@ function criarMundo(config: ConfigMundo): void {
 /** Sai do menu para um mundo. Vem sempre de um toque, então já deita a tela. */
 function entrar(id: string, texto: string, pedido: MsgParaSim): void {
   void deitarTela();
+  som.iniciar();
   desselecionar();
   feed.limpar();
   marcados.carregar(id);
@@ -419,6 +426,7 @@ function sair(): void {
 
 function irAoMenu(): void {
   noMundo = false;
+  som.parar();
   enviar({ tipo: 'fecharMundo' });
   hud.fecharPaineis();
   desselecionar();
@@ -438,7 +446,10 @@ setInterval(() => {
 }, 120_000);
 document.addEventListener('visibilitychange', () => {
   const escondido = document.visibilityState === 'hidden';
-  if (escondido) salvar();
+  if (escondido) {
+    salvar();
+    som.parar();
+  } else if (noMundo) som.iniciar();
   enviar({ tipo: 'segundoPlano', valor: escondido });
 });
 
@@ -455,6 +466,7 @@ aoMudarPreferencias((p) => {
   cena.definirNitidez({ baixa: 1, media: 1.5, alta: 2 }[p.qualidade]);
   pessoas.distPonto = { baixa: 150, media: 260, alta: 400 }[p.qualidade];
   avisoDeitar.atualizar();
+  som.definirVolume(p.volume);
 });
 
 /** Libera as malhas do mundo anterior. */
@@ -495,6 +507,7 @@ worker.onmessage = (ev: MessageEvent<MsgDaSim>) => {
       avisoDeitar.definirNoMundo(true);
       enviar({ tipo: 'velocidade', valor: 1 });
       hud.marcarVelocidade(1);
+      velocidadeAtual = 1;
       hud.mostrarCarregando(false);
       history.pushState({ mundo: true }, '');
       // Já aparece em "Carregar mundo" desde o começo.
@@ -509,6 +522,7 @@ worker.onmessage = (ev: MessageEvent<MsgDaSim>) => {
       break;
     case 'mundoFalhou':
       hud.mostrarCarregando(false);
+      som.parar();
       hud.mostrarAviso(msg.mensagem, 6000);
       break;
     case 'quadro':
@@ -516,7 +530,13 @@ worker.onmessage = (ev: MessageEvent<MsgDaSim>) => {
       pessoas.receberQuadro(msg.posicoes, performance.now());
       clima = msg.clima;
       hud.atualizarTempo(msg.tempo, clima);
-      for (const e of msg.efeitos ?? []) efeitosPoderes.mostrar(e, performance.now(), cena.camera);
+      for (const e of msg.efeitos ?? []) {
+        efeitosPoderes.mostrar(e, performance.now(), cena.camera);
+        const c = cena.camera.position;
+        const d = Math.hypot(e.x - c.x, e.z - c.z, c.y);
+        if (e.tipo === 'raio') som.tocando?.trovao(d);
+        else som.tocando?.milagre(e.tipo);
+      }
       if (msg.leituras?.length) cartaoLeitura.mostrar(msg.leituras[msg.leituras.length - 1]);
       hud.atualizarPopulacao(msg.populacao);
       if (msg.frutos && cenario) cenario.atualizarFrutos(msg.frutos);
@@ -597,6 +617,41 @@ worker.onmessage = (ev: MessageEvent<MsgDaSim>) => {
       break;
   }
 };
+
+/** O que há em volta do ponto que a câmera olha, para os sons. */
+function arredores(t: DadosTerreno): Arredores {
+  const c = camera.centro();
+  const alcance = Math.min(140, 12 + c.dist * 0.5);
+  let agua = 0;
+  for (let k = 0; k < 16; k++) {
+    const r = alcance * (k % 2 ? 1 : 0.45);
+    const x = c.x + Math.sin(k * 0.785) * r;
+    const z = c.z + Math.cos(k * 0.785) * r;
+    const b = t.biomas[indiceMaisProximo(t, x, z)];
+    if (b === Bioma.Mar || b === Bioma.AguaDoce) agua += 1 / 16;
+  }
+  let gente = 0;
+  const p = pessoas.posicoes;
+  for (let o = 0; o < p.length; o += 3)
+    if (Math.abs(p[o] - c.x) < alcance && Math.abs(p[o + 2] - c.z) < alcance) gente++;
+  const bichos: Arredores['bichos'] = [0, 0, 0];
+  animais.cada((x, z, tipo) => {
+    if (Math.abs(x - c.x) < alcance && Math.abs(z - c.z) < alcance) bichos[tipo]++;
+  });
+  return {
+    dist: c.dist,
+    dia: ceu.luzDia,
+    agua: Math.min(1, agua * 1.6),
+    fogo: Math.max(0, 1 - construcoes.fogoMaisPerto(c.x, c.z) / 25),
+    pessoas: gente,
+    bichos,
+    chuva: clima === 'tempestade' ? 1 : clima === 'chuva' ? 0.6 : 0,
+    correndo: velocidadeAtual > 0,
+  };
+}
+setInterval(() => {
+  if (noMundo && terreno) som.tocando?.atualizar(arredores(terreno));
+}, 200);
 
 // Laço de renderização.
 const deitado = matchMedia('(orientation: landscape) and (max-height: 560px)');
