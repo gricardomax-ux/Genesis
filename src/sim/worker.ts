@@ -14,6 +14,7 @@ import { fotografar, restaurar } from './salvar';
 import { gravarMundo, lerMundo } from '../shared/saves';
 import type { ConfigMundo } from '../shared/tipos';
 import { usarPoder } from './deus';
+import { buscarPessoas } from './busca-pessoas';
 import { plantarIdeia, plantarResolvida, resumoIdeias } from './cultura/ideias';
 
 declare const self: DedicatedWorkerGlobalScope;
@@ -328,6 +329,9 @@ self.onmessage = (ev: MessageEvent<MsgParaSim>) => {
           const grupos = sim.grupos.filter((g) => g.ativo).map((g) => ({ id: g.id, nome: g.nome }));
           enviar({ tipo: 'nomes', pessoas, grupos, ideias: resumoIdeias(sim) });
         }
+        break;
+      case 'buscarPessoas':
+        if (sim) enviar({ tipo: 'pessoasAchadas', busca: buscarPessoas(sim, msg.texto) });
         break;
       case 'descobertas':
         if (sim)

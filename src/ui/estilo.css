@@ -1903,7 +1903,7 @@ input:focus-visible {
 .sem-mundo .rotulos {
   display: none;
 }
-.rotulo {
+.rotulos .rotulo {
   position: absolute;
   left: 0;
   top: 0;
@@ -1918,7 +1918,7 @@ input:focus-visible {
   font-weight: 600;
   letter-spacing: 0.02em;
 }
-.rotulo small {
+.rotulos .rotulo small {
   margin-left: 6px;
   font-weight: 400;
   opacity: 0.75;
@@ -1982,4 +1982,42 @@ input:focus-visible {
 /* O convite para deitar a tela não pode cobrir o botão de falar. */
 #ui:has(.painel-ideias.aberto) .aviso-deitar {
   display: none;
+}
+
+/* ---------- Procurar pessoas (Sociedade) ---------- */
+.pagina-pessoas .busca-diario {
+  font-size: 16px;
+}
+.pagina-pessoas .chips {
+  margin: 8px 0 4px;
+}
+.pagina-pessoas .contagem {
+  margin: 4px 2px 6px;
+}
+.achado {
+  padding: 6px 12px;
+  justify-content: space-between;
+}
+.achado .info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.achado .nome {
+  font-weight: 700;
+}
+.achado .papel {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--divino);
+}
+.achado .quem {
+  font-size: 12px;
+  color: var(--texto-fraco);
+}
+.achado .porque {
+  font-size: 12px;
+  color: var(--divino);
+  text-align: right;
+  max-width: 48%;
 }

@@ -1,9 +1,11 @@
 import type { DescobertaVista, EstatisticasVistas } from '../shared/protocolo';
 import { CORES_SERIE, Grafico } from './grafico';
 import { htmlDescobertas } from './listas';
+import { PaginaPessoas } from './busca-pessoas';
 
 const ABAS = [
   ['geral', 'Geral'],
+  ['pessoas', '🔍 Pessoas'],
   ['grupos', 'Grupos'],
   ['crencas', 'Crenças'],
   ['descobertas', 'Descobertas'],
@@ -39,11 +41,12 @@ function htmlVida(g: GrupoVisto): string {
 }
 
 /**
- * Tela "Observar a sociedade": números de hoje, gráficos de evolução (população, nascimentos e
+ * Tela "Observar a sociedade": busca de pessoas, números de hoje, gráficos de evolução (população, nascimentos e
  * mortes, felicidade, violência, crenças), grupos com seus líderes e a linha do tempo das descobertas.
  */
 export class PainelEstatisticas {
   readonly el = document.createElement('div');
+  readonly pessoas: PaginaPessoas;
   private aba: Aba = 'geral';
   private readonly corpo: HTMLElement;
   private dados: EstatisticasVistas | null = null;
@@ -55,10 +58,11 @@ export class PainelEstatisticas {
   private readonly gCren = new Grafico('Quem acredita (% da população)', '%', 170);
   /** Partes fixas de cada aba (os gráficos não são recriados a cada atualização). */
   private readonly paginas: Record<Aba, HTMLElement>;
-  private readonly dinamico: Record<Aba, HTMLElement>;
+  private readonly dinamico: Record<Exclude<Aba, 'pessoas'>, HTMLElement>;
 
   constructor(
     private readonly pedir: (oque: 'estatisticas' | 'descobertas') => void,
+    buscarPessoas: (texto: string) => void,
     private readonly irPara: (uid: number) => void,
     private readonly irAoLugar: (x: number, z: number) => void,
   ) {
@@ -69,7 +73,8 @@ export class PainelEstatisticas {
     this.corpo = this.el.querySelector('[data-corpo]')!;
     this.el.querySelector<HTMLButtonElement>('[data-fechar]')!.onclick = () => this.fechar();
     const mk = () => document.createElement('div');
-    this.paginas = { geral: mk(), grupos: mk(), crencas: mk(), descobertas: mk() };
+    this.pessoas = new PaginaPessoas(buscarPessoas);
+    this.paginas = { pessoas: this.pessoas.el, geral: mk(), grupos: mk(), crencas: mk(), descobertas: mk() };
     this.dinamico = { geral: mk(), grupos: mk(), crencas: mk(), descobertas: mk() };
     this.paginas.geral.append(this.dinamico.geral, this.gPop.el, this.gNasc.el, this.gFel.el, this.gViol.el);
     const causas = mk();
@@ -118,6 +123,7 @@ export class PainelEstatisticas {
   /** Chamado de tempos em tempos enquanto está aberto. */
   pedirDados(): void {
     if (!this.aberto) return;
+    if (this.aba === 'pessoas') return this.pessoas.pedir();
     this.pedir(this.aba === 'descobertas' ? 'descobertas' : 'estatisticas');
   }
 
@@ -141,6 +147,7 @@ export class PainelEstatisticas {
 
   private render(): void {
     const d = this.dados;
+    if (this.aba === 'pessoas') return;
     if (this.aba === 'descobertas') {
       this.dinamico.descobertas.innerHTML = this.descobertas
         ? htmlDescobertas(this.descobertas.lista, this.descobertas.populacao)

@@ -81,6 +81,7 @@ No Android, abra o link no Chrome e use **⋮ → Adicionar à tela inicial** (o
   - Na 💡, aba **Escrever**, você fala qualquer coisa com uma pessoa e uma IA julga, pela personalidade, pelas crenças, pelas lembranças e pelo que ela está passando, se ela aceita, fica em dúvida ou rejeita, e o que pensou. O que muda nela entra na simulação e se espalha como as outras ideias.
   - Falando com um grupo, a IA só interpreta a frase (um pedido só) e cada pessoa decide pelas regras do jogo.
   - Precisa de internet. O jogo fala com um servidor pequeno (`servidor/`, na Vercel), que guarda a chave da IA e nunca a mostra. São enviados a frase e a descrição da pessoa do jogo. Sem internet, as outras abas funcionam como antes.
+- **Atualização: procurar pessoas.** Em Sociedade → 🔍 Pessoas, procure por nome (aceita pedaço e uma letra errada), povo, idade, jeito ("mulher corajosa"), estado ("doente", "com fome"), o que sabe ("sabe pescar") ou no que acredita. Dá para juntar tudo na mesma busca. Toque no resultado para ir até a pessoa.
 
 ## Como rodar
 

@@ -89,6 +89,7 @@ const marcados = new Marcados((uids) => {
 const painelMarcados = new PainelLista('★ Marcados', (uid) => selecionarUid(uid, true));
 const painelStats = new PainelEstatisticas(
   (oque) => enviar({ tipo: oque }),
+  (texto) => enviar({ tipo: 'buscarPessoas', texto }),
   (uid) => selecionarUid(uid, true),
   (x, z) => camera.posicionar(x, z, 95),
 );
@@ -621,6 +622,9 @@ worker.onmessage = (ev: MessageEvent<MsgDaSim>) => {
       break;
     case 'descobertas':
       painelStats.receberDescobertas(msg.lista, msg.populacao);
+      break;
+    case 'pessoasAchadas':
+      painelStats.pessoas.receber(msg.busca);
       break;
     case 'estatisticas':
       painelStats.receber(msg.dados);

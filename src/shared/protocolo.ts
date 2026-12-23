@@ -65,6 +65,26 @@ export interface DetalhesPessoa {
   ferramenta: string;
 }
 
+/** Resultado da busca de pessoas. */
+export interface BuscaPessoas {
+  /** O texto procurado, para descartar respostas atrasadas. */
+  texto: string;
+  total: number;
+  /** Como o texto foi entendido ("mulher", "coragem alta"...). */
+  filtros: string[];
+  lista: {
+    uid: number;
+    nome: string;
+    sexo: string;
+    idade: number;
+    povo: string;
+    lider: boolean;
+    marcado: boolean;
+    /** Por que apareceu ("Coragem 87%"). */
+    detalhes: string[];
+  }[];
+}
+
 /** Resumo da sociedade para a tela de estatísticas (séries por amostra diária). */
 export interface EstatisticasVistas {
   dias: number[];
@@ -163,6 +183,7 @@ export type MsgParaSim =
   /** Deus mexe na mente: traços (0 a 1) e crenças (-1 a 1) de uma pessoa. */
   | { tipo: 'editarMente'; uid: number; tracos?: [number, number][]; crencas?: [number, number][] }
   | { tipo: 'descobertas' }
+  | { tipo: 'buscarPessoas'; texto: string }
   | { tipo: 'estatisticas' }
   | { tipo: 'diario'; tipos: string[]; busca: string; soMarcados: boolean; limite: number }
   | { tipo: 'camada'; modo: ModoCamada; crenca?: number }
@@ -236,6 +257,7 @@ export type MsgDaSim =
       ideias: { texto: string; crentes: number }[];
     }
   | { tipo: 'progresso'; fracao: number }
+  | { tipo: 'pessoasAchadas'; busca: BuscaPessoas }
   | { tipo: 'erro'; mensagem: string };
 
 /** Como pintar as pessoas no mapa (camadas de visualização). */
