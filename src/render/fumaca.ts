@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-const MAX = 240;
+const MAX = 900;
 const VIDA = 2.6;
 
 /**
@@ -25,7 +25,7 @@ export class Fumaca {
     const mat = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
-      uniforms: { uEscala: { value: 300 } },
+      uniforms: { uEscala: { value: 300 }, uLuz: { value: 1 } },
       vertexShader: `
         attribute float alfa;
         attribute float tam;
@@ -39,10 +39,11 @@ export class Fumaca {
         }`,
       fragmentShader: `
         varying float vAlfa;
+        uniform float uLuz;
         void main() {
           float d = length(gl_PointCoord - 0.5);
           if (d > 0.5) discard;
-          gl_FragColor = vec4(0.82, 0.8, 0.76, vAlfa * (1.0 - d * 2.0));
+          gl_FragColor = vec4(vec3(0.82, 0.8, 0.76) * uLuz, vAlfa * (1.0 - d * 2.0));
         }`,
     });
     this.pontos = new THREE.Points(geo, mat);
@@ -51,8 +52,9 @@ export class Fumaca {
   }
 
   /** `fontes`: [x, y, z, ...] de onde sai fumaça neste quadro. */
-  atualizar(dt: number, fontes: number[], alturaTela: number): void {
+  atualizar(dt: number, fontes: number[], alturaTela: number, luz: number): void {
     (this.pontos.material as THREE.ShaderMaterial).uniforms.uEscala.value = alturaTela * 0.9;
+    (this.pontos.material as THREE.ShaderMaterial).uniforms.uLuz.value = 0.2 + luz * 0.8;
     // Cada fonte solta ~5 baforadas por segundo.
     this.acumulado += dt * 5;
     const novas = Math.floor(this.acumulado);

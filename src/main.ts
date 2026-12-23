@@ -464,7 +464,7 @@ worker.onmessage = (ev: MessageEvent<MsgDaSim>) => {
       hud.atualizarTempo(msg.tempo);
       hud.atualizarPopulacao(msg.populacao);
       if (msg.frutos && cenario) cenario.atualizarFrutos(msg.frutos);
-      animais.atualizar(msg.animais);
+      animais.receber(msg.animais);
       if (msg.construcoes) {
         construcoes.receber(msg.construcoes);
         ultimasConstrucoes = msg.construcoes;
@@ -568,8 +568,9 @@ function quadro(agora: number): void {
   AMBIENTE.uTempo.value = (agora / 1000) % 10000;
   ceu.atualizar(data.fracaoDia, data.fracaoAno);
   pessoas.atualizar(cena.camera, agora, agora / 1000);
-  fumaca.atualizar(Math.min(0.1, dt), pessoas.fontesFumaca, window.innerHeight);
-  construcoes.atualizar(agora / 1000, 1 - ceu.luzDia);
+  animais.desenhar(Math.min(0.1, dt));
+  construcoes.atualizar(agora / 1000, 1 - ceu.luzDia, cena.camera, pessoas.fontesFumaca);
+  fumaca.atualizar(Math.min(0.1, dt), pessoas.fontesFumaca, window.innerHeight, ceu.luzDia);
   atualizarEstrelas();
   reacoes.atualizar(agora, pessoas.uids, (i) => pessoas.posicaoDe(i));
   const pos = pessoas.posicaoDe(selecionado);
@@ -619,6 +620,16 @@ if (parametros.has('debug')) {
         painel.abrir(uidSelecionado);
         enviar({ tipo: 'detalhes', uid: uidSelecionado });
         return true;
+      },
+      bicho(tipo: number, dist: number, incl: number) {
+        let feito = false;
+        animais.cada((x, z, t) => {
+          if (feito || t !== tipo) return;
+          feito = true;
+          camera.posicionar(x, z, dist);
+          camera.inclinar(incl);
+        });
+        return feito;
       },
       velocidade: (v: number) => enviar({ tipo: 'velocidade', valor: v }),
       ensinar: (k: number) => enviar({ tipo: 'debugEnsinar', k }),

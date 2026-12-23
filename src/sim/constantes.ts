@@ -13,5 +13,5 @@ export const TICKS_ENTRE_DECISOES = 20;
  * e cor do povo se for líder (RGB empacotado + 1; 0 = não é líder).
  */
 export const CAMPOS_QUADRO = 6;
-/** Campos de aparência por pessoa: pele(3), roupa(3), cabelo(3), escala, sexo. */
-export const CAMPOS_APARENCIA = 11;
+/** Campos de aparência por pessoa: pele(3), roupa(3), cabelo(3), escala, sexo, idade. */
+export const CAMPOS_APARENCIA = 12;

@@ -15,9 +15,9 @@ export interface OpcoesCamera {
   aoTocar?: (xTela: number, yTela: number) => void;
 }
 
-const DIST_MIN = 12;
+const DIST_MIN = 5;
 const DIST_MAX = 1100;
-const INCL_MIN = 0.22; // rad acima do horizonte
+const INCL_MIN = 0.16; // rad acima do horizonte
 const INCL_MAX = 1.45;
 
 interface Ponteiro {
@@ -228,7 +228,7 @@ export class CameraControle {
     const cz = this.alvoS.z + Math.cos(this.giroS) * horiz;
     let cy = this.alturaAlvo + this.distS * Math.sin(this.inclS);
     // Nunca atravessa o chão (nem a água).
-    const chao = Math.max(0, this.op.altura(cx, cz)) + 4;
+    const chao = Math.max(0, this.op.altura(cx, cz)) + Math.min(4, 1.2 + this.dist * 0.08);
     if (cy < chao) cy = chao;
     this.camera.position.set(cx, cy, cz);
     this.camera.lookAt(this.alvoS.x, this.alturaAlvo, this.alvoS.z);

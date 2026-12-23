@@ -270,7 +270,7 @@ export class Animais {
 
   /** [x, z, rumo, tipo] dos animais vivos, para a tela. */
   quadro(): Float32Array {
-    const out = new Float32Array(this.contar() * 4);
+    const out = new Float32Array(this.contar() * 5);
     let k = 0;
     for (let i = 0; i < this.usados; i++) {
       if (!this.vivo[i]) continue;
@@ -278,6 +278,7 @@ export class Animais {
       out[k++] = this.z[i];
       out[k++] = this.rumo[i];
       out[k++] = this.tipo[i];
+      out[k++] = i;
     }
     return out;
   }

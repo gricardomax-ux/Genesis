@@ -1,160 +1,49 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { geometriaPessoa, materialPessoa } from './corpo';
 import { CAMPOS_APARENCIA, CAMPOS_QUADRO } from '../sim/constantes';
 
 /** Estado visual (igual ao enum Visual da simulação). */
 const ANDANDO = 1;
 const DORMINDO = 2;
 const AGACHADO = 3;
+const CORRENDO = 5;
 const SENTADO = 6;
 /** Animação de acender fogo (Anim.AcenderFogo). */
 const ACENDER_FOGO = 3;
 
-/** Objetos na mão (atributo `objeto` das peças; 0 = corpo, sempre visível). */
-const VARA = 1;
-const LANCA = 2;
-const PEDRA = 3;
-const GRAVETO = 4;
-const TROUXA = 5;
-
-/** Altura do ombro (eixo dos braços). */
-const OMBRO = 1.38;
-
 /** Distância (m) a partir da qual a pessoa vira um pontinho colorido. */
 const DIST_PONTO = 260;
 
-/**
- * Cria uma peça do boneco com atributos:
- * parte (0 pele, 1 roupa, 2 cabelo), balanco (+1/-1 balança ao andar, 0 fixo), pivo (altura do eixo).
- */
-function peca(
-  geo: THREE.BufferGeometry,
-  parte: number,
-  balanco: number,
-  pivo: number,
-  objeto = 0,
-): THREE.BufferGeometry {
-  const g = geo.index ? geo.toNonIndexed() : geo;
-  const n = g.getAttribute('position').count;
-  g.setAttribute('parte', new THREE.BufferAttribute(new Float32Array(n).fill(parte), 1));
-  g.setAttribute('balanco', new THREE.BufferAttribute(new Float32Array(n).fill(balanco), 1));
-  g.setAttribute('pivo', new THREE.BufferAttribute(new Float32Array(n).fill(pivo), 1));
-  g.setAttribute('objeto', new THREE.BufferAttribute(new Float32Array(n).fill(objeto), 1));
-  g.deleteAttribute('uv');
-  if (g.getAttribute('normal') === undefined) g.computeVertexNormals();
-  return g;
-}
+/** Até esta distância (m) a pessoa é desenhada com o corpo detalhado. */
+const DIST_DETALHE = 48;
 
-/**
- * Objeto preso na mão direita. É desenhado na pose final (braço girado `angBraco`)
- * e desfeito para a pose de repouso: o shader gira junto com o braço e ele volta ao lugar.
- * `cor` vai como "roupa" (parte 3 = cor fixa no shader).
- */
-function naMao(geo: THREE.BufferGeometry, angBraco: number, objeto: number): THREE.BufferGeometry {
-  geo.translate(0, -OMBRO, 0);
-  geo.rotateX(-angBraco);
-  geo.translate(0, OMBRO, 0);
-  return peca(geo, 3, 1, OMBRO, objeto);
-}
+/** Um nível de detalhe: a malha instanciada e o que muda de pessoa para pessoa. */
+class Lote {
+  readonly mesh: THREE.InstancedMesh;
+  readonly attrs: Record<
+    'iPele' | 'iRoupa' | 'iCabelo' | 'iAnim' | 'iCorpo' | 'iPovo',
+    THREE.InstancedBufferAttribute
+  >;
+  n = 0;
 
-/** Ponto da mão direita com o braço girado `ang` (para montar os objetos). */
-function mao(ang: number): [number, number, number] {
-  const dy = -0.53;
-  return [0.27, OMBRO + dy * Math.cos(ang), dy * Math.sin(ang)];
-}
+  constructor(geo: THREE.BufferGeometry, mat: THREE.Material, cap: number) {
+    const a = (t: number) =>
+      new THREE.InstancedBufferAttribute(new Float32Array(cap * t), t).setUsage(
+        THREE.DynamicDrawUsage,
+      ) as THREE.InstancedBufferAttribute;
+    this.attrs = { iPele: a(3), iRoupa: a(3), iCabelo: a(3), iAnim: a(4), iCorpo: a(4), iPovo: a(3) };
+    for (const [k, v] of Object.entries(this.attrs)) geo.setAttribute(k, v);
+    this.mesh = new THREE.InstancedMesh(geo, mat, cap);
+    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.mesh.count = 0;
+    this.mesh.frustumCulled = false; // o corte é feito por pessoa
+  }
 
-/** Os objetos que as pessoas carregam, cada um com a cor no atributo `corObj`. */
-function objetos(): THREE.BufferGeometry[] {
-  const lista: { geo: THREE.BufferGeometry; cor: string }[] = [];
-  const add = (geo: THREE.BufferGeometry, cor: string) => lista.push({ geo, cor });
-  // Vara de pescar: sai da mão para a frente e para cima.
-  {
-    const a = -0.9;
-    const [x, y, z] = mao(a);
-    const vara = new THREE.BoxGeometry(0.035, 0.035, 2.6);
-    vara.translate(0, 0, 1.3);
-    vara.rotateX(-0.45);
-    vara.translate(x, y, z);
-    add(naMao(vara, a, VARA), '#7b5b33');
-    // Linha caindo da ponta.
-    const pontaY = y + Math.sin(0.45) * 2.6;
-    const pontaZ = z + Math.cos(0.45) * 2.6;
-    const linha = new THREE.BoxGeometry(0.012, pontaY, 0.012);
-    linha.translate(x, pontaY / 2, pontaZ);
-    add(naMao(linha, a, VARA), '#ddd6c4');
+  enviar(): void {
+    this.mesh.count = this.n;
+    this.mesh.instanceMatrix.needsUpdate = true;
+    for (const v of Object.values(this.attrs)) v.needsUpdate = true;
   }
-  // Lança: deitada, ponta para a frente.
-  {
-    const a = -0.35;
-    const [x, y, z] = mao(a);
-    const cabo = new THREE.BoxGeometry(0.045, 0.045, 2.1);
-    cabo.translate(0, 0, 0.35);
-    cabo.rotateX(-0.15);
-    cabo.translate(x, y, z);
-    add(naMao(cabo, a, LANCA), '#7b5b33');
-    const ponta = new THREE.ConeGeometry(0.06, 0.25, 4);
-    ponta.rotateX(Math.PI / 2);
-    ponta.translate(0, 0, 1.5);
-    ponta.rotateX(-0.15);
-    ponta.translate(x, y, z);
-    add(naMao(ponta, a, LANCA), '#8d8a84');
-  }
-  // Pedra na mão.
-  {
-    const pedra = new THREE.DodecahedronGeometry(0.09, 0);
-    pedra.translate(0.27, OMBRO - 0.6, 0.02);
-    add(peca(pedra, 3, 1, OMBRO, PEDRA), '#8d8a84');
-  }
-  // Graveto de fazer fogo: em pé, girando entre as mãos.
-  {
-    const a = -1.0;
-    const [, y, z] = mao(a);
-    const g = new THREE.BoxGeometry(0.035, 0.55, 0.035);
-    g.translate(0.13, y - 0.27, z + 0.05);
-    add(naMao(g, a, GRAVETO), '#9a7a4c');
-  }
-  // Trouxa (feixe de galhos, frutas, carne) nos braços.
-  {
-    const a = -1.2;
-    const [, y, z] = mao(a);
-    const t = new THREE.BoxGeometry(0.55, 0.3, 0.34);
-    t.translate(0, y + 0.05, z + 0.05);
-    add(naMao(t, a, TROUXA), '#8a6a3a');
-  }
-  const cor = new THREE.Color();
-  return lista.map(({ geo, cor: c }) => {
-    cor.set(c);
-    const n = geo.getAttribute('position').count;
-    const arr = new Float32Array(n * 3);
-    for (let k = 0; k < n; k++) arr.set([cor.r, cor.g, cor.b], k * 3);
-    geo.setAttribute('corObj', new THREE.BufferAttribute(arr, 3));
-    return geo;
-  });
-}
-
-/** Boneco low poly de ~1,7 m: pernas, saia de pele, tronco, braços, cabeça e cabelo. */
-function geometriaBoneco(): THREE.BufferGeometry {
-  const caixa = (w: number, h: number, d: number, x: number, y: number, z = 0) => {
-    const g = new THREE.BoxGeometry(w, h, d);
-    g.translate(x, y, z);
-    return g;
-  };
-  const partes = [
-    peca(caixa(0.15, 0.8, 0.16, -0.1, 0.4), 0, 1, 0.8), // perna esquerda
-    peca(caixa(0.15, 0.8, 0.16, 0.1, 0.4), 0, -1, 0.8), // perna direita
-    peca(caixa(0.44, 0.3, 0.28, 0, 0.75), 1, 0, 0), // saia de pele
-    peca(caixa(0.4, 0.56, 0.24, 0, 1.15), 1, 0, 0), // tronco
-    peca(caixa(0.11, 0.55, 0.12, -0.27, 1.12), 0, -1, 1.38), // braço esquerdo
-    peca(caixa(0.11, 0.55, 0.12, 0.27, 1.12), 0, 1, 1.38), // braço direito
-    peca(new THREE.IcosahedronGeometry(0.15, 0).translate(0, 1.58, 0.01), 0, 0, 0), // cabeça
-    peca(caixa(0.3, 0.12, 0.3, 0, 1.71, -0.02), 2, 0, 0), // cabelo
-    peca(caixa(0.28, 0.22, 0.08, 0, 1.58, -0.13), 2, 0, 0), // nuca
-  ];
-  for (const g of partes) {
-    const n = g.getAttribute('position').count;
-    g.setAttribute('corObj', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
-  }
-  return mergeGeometries([...partes, ...objetos()])!;
 }
 
 /** Losango branco com borda escura (a cor do povo vem da cor do vértice). */
@@ -183,11 +72,6 @@ function texturaLosango(): THREE.CanvasTexture {
   return t;
 }
 
-/**
- * Desenha todas as pessoas: de perto, bonecos (um InstancedMesh, uma chamada de desenho);
- * de longe, pontinhos (THREE.Points). Corta quem está fora da câmera.
- * As posições chegam do worker e são interpoladas entre dois quadros para ficarem suaves.
- */
 function texturaSombra(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = c.height = 64;
@@ -204,17 +88,19 @@ function texturaSombra(): THREE.CanvasTexture {
 /** Máximo de linhas de relação desenhadas. */
 const MAX_LINHAS = 40;
 
+/**
+ * Desenha todas as pessoas: de perto, o corpo detalhado; a meia distância, uma versão leve;
+ * de longe, pontinhos (THREE.Points). Corta quem está fora da câmera.
+ * As posições chegam do worker e são interpoladas entre dois quadros para ficarem suaves.
+ */
 export class PessoasMesh {
   readonly grupo = new THREE.Group();
-  private mesh: THREE.InstancedMesh;
+  private perto: Lote;
+  private longe: Lote;
   private pontos: THREE.Points;
   /** Marcador dos líderes (cor do povo): ponto grande de longe, losango sobre a cabeça de perto. */
   private lideres: THREE.Points;
   private cap: number;
-  private corPele: THREE.InstancedBufferAttribute;
-  private corRoupa: THREE.InstancedBufferAttribute;
-  private corCabelo: THREE.InstancedBufferAttribute;
-  private anim: THREE.InstancedBufferAttribute;
   private uTempo = { value: 0 };
 
   // Quadros recebidos (anterior e atual) para interpolar.
@@ -250,111 +136,9 @@ export class PessoasMesh {
     private readonly altura: (x: number, z: number) => number,
   ) {
     this.cap = capacidade;
-    const geo = geometriaBoneco();
-    this.corPele = new THREE.InstancedBufferAttribute(new Float32Array(capacidade * 3), 3);
-    this.corRoupa = new THREE.InstancedBufferAttribute(new Float32Array(capacidade * 3), 3);
-    this.corCabelo = new THREE.InstancedBufferAttribute(new Float32Array(capacidade * 3), 3);
-    this.anim = new THREE.InstancedBufferAttribute(new Float32Array(capacidade * 4), 4);
-    for (const a of [this.corPele, this.corRoupa, this.corCabelo, this.anim])
-      a.setUsage(THREE.DynamicDrawUsage);
-    geo.setAttribute('iPele', this.corPele);
-    geo.setAttribute('iRoupa', this.corRoupa);
-    geo.setAttribute('iCabelo', this.corCabelo);
-    geo.setAttribute('iAnim', this.anim);
-
-    const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true });
-    mat.onBeforeCompile = (shader) => {
-      shader.uniforms.uTempo = this.uTempo;
-      shader.vertexShader = shader.vertexShader
-        .replace(
-          '#include <common>',
-          `#include <common>
-          attribute float parte;
-          attribute float balanco;
-          attribute float pivo;
-          attribute float objeto;
-          attribute vec3 corObj;
-          attribute vec3 iPele;
-          attribute vec3 iRoupa;
-          attribute vec3 iCabelo;
-          // x = fase, y = andando (0/1), z = pose (1 sentado, 2 agachado), w = animação da ação
-          attribute vec4 iAnim;
-          uniform float uTempo;
-          varying vec3 vCorPessoa;
-
-          // Objeto que cada animação põe na mão (1 vara, 2 lança, 3 pedra, 4 graveto, 5 trouxa).
-          float objetoDa(float an) {
-            if (an == 1.0) return 1.0;
-            if (an == 4.0) return 2.0;
-            if (an == 2.0 || an == 7.0 || an == 16.0) return 3.0;
-            if (an == 3.0) return 4.0;
-            if (an == 5.0) return 5.0;
-            return 0.0;
-          }
-
-          // Ângulo dos braços (direito em x, esquerdo em y) para cada animação; z = 1 se a animação manda.
-          vec3 bracos(float an, float t) {
-            if (an == 1.0) return vec3(-0.9 + sin(t * 1.3) * 0.05, -0.75, 1.0);
-            if (an == 2.0) return vec3(-1.5 + abs(sin(t * 6.0)) * 0.7, -0.9, 1.0);
-            if (an == 3.0) return vec3(-1.0 + sin(t * 16.0) * 0.15, -1.0 - sin(t * 16.0) * 0.15, 1.0);
-            if (an == 4.0) return vec3(-0.35, 99.0, 1.0);
-            if (an == 5.0) return vec3(-1.2, -1.2, 1.0);
-            if (an == 6.0) return vec3(-0.7 + sin(t * 3.0) * 0.35, -0.7 - sin(t * 3.0) * 0.35, 1.0);
-            if (an == 7.0) return vec3(-2.2 + abs(sin(t * 4.0)) * 0.9, -0.4, 1.0);
-            if (an == 8.0) return vec3(-0.6 + sin(t * 2.3) * 0.4 * step(0.0, sin(t * 0.7)), -0.2 + sin(t * 1.7) * 0.15, 1.0);
-            if (an == 9.0) return vec3(-2.9 + sin(t * 1.5) * 0.15, -2.9 + sin(t * 1.5 + 1.0) * 0.15, 1.0);
-            if (an == 10.0) return vec3(-2.3 + sin(t * 5.0) * 0.25, -0.6, 1.0);
-            if (an == 11.0) return vec3(-0.9 + sin(t * 2.0) * 0.25, -0.9 + sin(t * 2.0) * 0.25, 1.0);
-            if (an == 12.0) return vec3(-1.6 + sin(t * 3.0) * 0.2, -0.3, 1.0);
-            if (an == 13.0) return vec3(-0.7 + sin(t * 5.0) * 0.4, -0.7 + sin(t * 5.0) * 0.4, 1.0);
-            if (an == 14.0) return vec3(-1.5 + sin(t * 10.0) * 0.6, -1.5 - sin(t * 10.0) * 0.6, 1.0);
-            if (an == 15.0) return vec3(-1.1 + sin(t * 2.0) * 0.08, -1.1 + sin(t * 2.0) * 0.08, 1.0);
-            if (an == 16.0) return vec3(-2.4, 99.0, 1.0);
-            return vec3(0.0);
-          }`,
-        )
-        .replace(
-          '#include <begin_vertex>',
-          `#include <begin_vertex>
-          float an = iAnim.w;
-          float tt = uTempo + iAnim.x;
-          // Objetos só aparecem na animação certa.
-          if (objeto > 0.5 && abs(objeto - objetoDa(an)) > 0.5) transformed = vec3(0.0);
-          vCorPessoa = parte < 0.5 ? iPele : (parte < 1.5 ? iRoupa : (parte < 2.5 ? iCabelo : corObj));
-          bool sentado = iAnim.z > 0.5 && iAnim.z < 1.5;
-          bool agachado = iAnim.z > 1.5;
-          if (balanco != 0.0) {
-            float ang = balanco * sin(uTempo * 9.0 + iAnim.x) * 0.55 * iAnim.y;
-            if (pivo < 1.0) {
-              // Pernas: esticadas para a frente (sentado) ou para trás, de joelhos (agachado).
-              if (sentado) ang = -1.5708;
-              else if (agachado) ang = 1.2;
-            } else {
-              vec3 b = bracos(an, tt);
-              float pose = balanco > 0.0 ? b.x : b.y;
-              if (b.z > 0.5 && pose < 50.0) ang = pose;
-              else if (sentado) ang = -0.75;
-              else if (agachado) ang = -0.9;
-            }
-            float dy = transformed.y - pivo;
-            float c = cos(ang);
-            float s = sin(ang);
-            transformed.y = pivo + dy * c - transformed.z * s;
-            transformed.z = dy * s + transformed.z * c;
-          }
-          // Leve sobe e desce do corpo ao andar.
-          transformed.y += abs(sin(uTempo * 9.0 + iAnim.x)) * 0.05 * iAnim.y;
-          if (sentado) transformed.y -= 0.62;
-          if (agachado) transformed.y -= 0.51;`,
-        );
-      shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vCorPessoa;')
-        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vCorPessoa;');
-    };
-    this.mesh = new THREE.InstancedMesh(geo, mat, capacidade);
-    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.mesh.count = 0;
-    this.mesh.frustumCulled = false; // o corte é feito por pessoa, abaixo
+    const mat = materialPessoa(this.uTempo);
+    this.perto = new Lote(geometriaPessoa(true), mat, capacidade);
+    this.longe = new Lote(geometriaPessoa(false), mat, capacidade);
 
     const geoPontos = new THREE.BufferGeometry();
     geoPontos.setAttribute(
@@ -423,7 +207,7 @@ export class PessoasMesh {
     );
     this.linhas.frustumCulled = false;
     this.linhas.renderOrder = 2;
-    this.grupo.add(this.mesh, this.sombras, this.pontos, this.lideres, this.linhas);
+    this.grupo.add(this.perto.mesh, this.longe.mesh, this.sombras, this.pontos, this.lideres, this.linhas);
   }
 
   /** Liga (cores por espaço) ou desliga (null) a camada de cores. */
@@ -503,6 +287,7 @@ export class PessoasMesh {
     const posPontos = this.pontos.geometry.getAttribute('position') as THREE.BufferAttribute;
     const corPontos = this.pontos.geometry.getAttribute('color') as THREE.BufferAttribute;
     let nMesh = 0;
+    this.perto.n = this.longe.n = 0;
     let nPontos = 0;
     let nLideres = 0;
     const posLider = this.lideres.geometry.getAttribute('position') as THREE.BufferAttribute;
@@ -575,28 +360,46 @@ export class PessoasMesh {
         );
       }
       m.compose(pos, q, esc);
-      this.mesh.setMatrixAt(nMesh, m);
-      m.makeScale(escala, 1, escala).setPosition(x, y + 0.06, z);
-      this.sombras.setMatrixAt(nMesh, m);
-      // Cores e animação acompanham o índice da instância desenhada.
-      this.corPele.setXYZ(nMesh, this.aparencia[a], this.aparencia[a + 1], this.aparencia[a + 2]);
-      this.corRoupa.setXYZ(nMesh, cr, cg, cb);
-      this.corCabelo.setXYZ(nMesh, this.aparencia[a + 6], this.aparencia[a + 7], this.aparencia[a + 8]);
-      this.anim.setXYZW(
-        nMesh,
+      const lote = d2 < DIST_DETALHE * DIST_DETALHE ? this.perto : this.longe;
+      const k = lote.n++;
+      const at = lote.attrs;
+      const ap = this.aparencia;
+      lote.mesh.setMatrixAt(k, m);
+      at.iPele.setXYZ(k, ap[a], ap[a + 1], ap[a + 2]);
+      at.iRoupa.setXYZ(k, cr, cg, cb);
+      at.iCabelo.setXYZ(k, ap[a + 6], ap[a + 7], ap[a + 8]);
+      at.iAnim.setXYZW(
+        k,
         (i * 2.399) % 6.283,
-        estado === ANDANDO ? 1 : 0,
+        estado === CORRENDO ? 2 : estado === ANDANDO ? 1 : 0,
         this.debugPose >= 0 ? this.debugPose : estado === SENTADO ? 1 : estado === AGACHADO ? 2 : 0,
         anim,
       );
+      const idade = ap[a + 11];
+      at.iCorpo.setXYZW(
+        k,
+        ap[a + 10],
+        Math.max(0, 1 - idade / 15),
+        Math.min(1, Math.max(0, (idade - 45) / 25)),
+        (this.uids[i] * 0.6180339) % 1,
+      );
+      if (lider > 0)
+        at.iPovo.setXYZ(
+          k,
+          (((lider - 1) >> 16) & 255) / 255,
+          (((lider - 1) >> 8) & 255) / 255,
+          ((lider - 1) & 255) / 255,
+        );
+      else at.iPovo.setXYZ(k, -1, -1, -1);
+      m.makeScale(escala, 1, escala).setPosition(x, y + 0.06, z);
+      this.sombras.setMatrixAt(nMesh, m);
       this.visiveis.push(i);
       nMesh++;
     }
-    this.mesh.count = this.sombras.count = nMesh;
+    this.perto.enviar();
+    this.longe.enviar();
+    this.sombras.count = nMesh;
     this.sombras.instanceMatrix.needsUpdate = true;
-    this.mesh.instanceMatrix.needsUpdate = true;
-    this.corPele.needsUpdate = this.corRoupa.needsUpdate = this.corCabelo.needsUpdate = true;
-    this.anim.needsUpdate = true;
     this.pontos.geometry.setDrawRange(0, nPontos);
     this.lideres.geometry.setDrawRange(0, nLideres);
     posLider.needsUpdate = true;

@@ -1848,6 +1848,7 @@ export class Simulacao {
       out.set(cabelo, o + 6);
       out[o + 9] = escalaPorIdade(p.idade[i], a.altura);
       out[o + 10] = p.sexo[i];
+      out[o + 11] = p.idade[i];
       uids[i] = p.uid[i];
     }
     return { dados: out, uids };

@@ -59,7 +59,7 @@ function criarRuido(): THREE.DataTexture {
   t.needsUpdate = true;
   return t;
 }
-const RUIDO = { value: criarRuido() };
+export const RUIDO = { value: criarRuido() };
 
 /** Sombra das árvores, arbustos e pedras no chão, pintada uma vez numa imagem do mapa inteiro. */
 function criarSombras(t: DadosTerreno, c: DadosCenario): THREE.DataTexture {
