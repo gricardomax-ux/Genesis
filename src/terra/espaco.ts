@@ -57,6 +57,9 @@ export class Espaco {
   private readonly escala = { value: 1 };
   private readonly ceu: THREE.Mesh;
 
+  private readonly nublado = { value: 0 };
+  private readonly nuvem = { value: new THREE.Color() };
+
   constructor(imagemLua: string) {
     this.firmamento.matrixAutoUpdate = false;
     this.firmamento.add(this.viaLactea(), this.estrelas());
@@ -156,7 +159,12 @@ export class Espaco {
         side: THREE.BackSide,
         transparent: true,
         depthWrite: false,
-        uniforms: { uSolReal: SOL_REAL, uAlto: this.alto },
+        uniforms: {
+          uSolReal: SOL_REAL,
+          uAlto: this.alto,
+          uNublado: this.nublado,
+          uNuvem: this.nuvem,
+        },
         vertexShader: `varying vec3 vDir;
           void main() {
             vDir = position;
@@ -165,6 +173,8 @@ export class Espaco {
         fragmentShader: `varying vec3 vDir;
           uniform vec3 uSolReal;
           uniform float uAlto;
+          uniform float uNublado;
+          uniform vec3 uNuvem;
           void main() {
             vec3 d = normalize(vDir);
             float h = max(d.y + 0.03, 0.0);
@@ -180,6 +190,7 @@ export class Espaco {
             vec3 fogo = mix(vec3(0.62, 0.17, 0.16), vec3(1.0, 0.44, 0.13), exp(-h * 7.0));
             cor = mix(cor, fogo, poente * exp(-h * 5.0) * (0.1 + 0.85 * pow(junto, 3.0)));
             cor += vec3(1.0, 0.85, 0.65) * pow(junto, 40.0) * 0.16 * dia;
+            cor = mix(cor, uNuvem * (1.0 - 0.2 * h), uNublado);
             gl_FragColor = vec4(cor, 1.0 - uAlto);
             #include <colorspace_fragment>
           }`,
@@ -311,11 +322,21 @@ export class Espaco {
   }
 
   /** `alto`: 0 no chão, 1 no espaço. */
-  atualizar(camera: THREE.PerspectiveCamera, alto: number, nitidez: number): void {
+  atualizar(
+    camera: THREE.PerspectiveCamera,
+    alto: number,
+    nitidez: number,
+    nublado: number,
+    nuvem: THREE.Color,
+  ): void {
     this.alto.value = alto;
+    this.nublado.value = nublado * 0.92;
+    this.nuvem.value.copy(nuvem);
+    this.discoSol.visible = nublado < 0.9;
+    this.discoSol.material.opacity = 1 - nublado;
     this.ar.visible = alto > 0.01;
     // As estrelas só saem com o Sol bem abaixo do horizonte.
-    const escuro = Math.max(alto ** 2.5, THREE.MathUtils.smoothstep(-this.sol.y, 0.06, 0.3));
+    const escuro = Math.max(alto ** 2.5, THREE.MathUtils.smoothstep(-this.sol.y, 0.06, 0.3)) * (1 - nublado);
     this.ceu.visible = alto < 0.99;
     this.brilho.value = escuro;
     this.tapa.value = escuro;
@@ -331,16 +352,5 @@ export class Espaco {
     // Baixo no horizonte e visto do chão, o Sol fica alaranjado.
     const baixo = (1 - alto) * (1 - THREE.MathUtils.smoothstep(this.sol.y, 0.02, 0.35));
     this.discoSol.material.color.setRGB(1, 1 - baixo * 0.38, 1 - baixo * 0.68);
-  }
-
-  descartar(): void {
-    this.grupo.traverse((o) => {
-      if (!(o instanceof THREE.Mesh || o instanceof THREE.Points)) return;
-      o.geometry.dispose();
-      (o.material as THREE.Material).dispose();
-    });
-    ((this.esferaLua.material as THREE.ShaderMaterial).uniforms.uMapa.value as THREE.Texture).dispose();
-    this.discoSol.material.map?.dispose();
-    this.discoSol.material.dispose();
   }
 }

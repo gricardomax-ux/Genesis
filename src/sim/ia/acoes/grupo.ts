@@ -1,3 +1,4 @@
+import { dist } from '../../mundo/geo';
 import { nomeCom } from '../../social/grupos';
 import type { Simulacao } from '../../simulacao';
 import { Acao, Fase, MAX_RELACOES, Visual } from '../../pessoas/pessoas';
@@ -30,12 +31,7 @@ function souLider(s: Simulacao, i: number): boolean {
 /** Quanto falta comida em volta do acampamento (0 = farto, 1 = nada). */
 export function escassezNoAcampamento(s: Simulacao, g: number): number {
   const grupo = s.grupos[g];
-  let frutas = 0;
-  const r2 = 160 * 160;
-  for (let k = 0; k < s.recursos.quantidade; k++) {
-    if ((s.recursos.x[k] - grupo.x) ** 2 + (s.recursos.z[k] - grupo.z) ** 2 < r2)
-      frutas += s.recursos.frutos[k];
-  }
+  let frutas = s.recursos.emVolta(grupo.x, grupo.z, 160, false);
   const membros = Math.max(1, s.membros[g].length);
   // Quem planta e guarda não depende só do que o mato dá.
   for (const k of s.rocasDoGrupo(g)) frutas += s.construcoes.valor[k] / 13;
@@ -388,7 +384,7 @@ function outroLiderPerto(s: Simulacao, i: number, aliado: boolean): number {
     if (emGuerra(s, p.bando[i], g.id)) continue;
     const j = p.indiceDoUid(g.lider);
     if (j < 0) continue;
-    const d = Math.hypot(p.x[j] - p.x[i], p.z[j] - p.z[i]);
+    const d = dist(p.x[j], p.z[j], p.x[i], p.z[i]);
     if (d < dm) {
       dm = d;
       melhor = j;
@@ -545,7 +541,7 @@ function familiaParaConvidar(s: Simulacao, i: number): number {
     if (n === 0 || g.aldeia || n + meus > (meu.aldeia ? 100 : 50)) continue;
     if (relacaoGrupos(s, meu.id, g.id) < -0.3 || emGuerra(s, meu.id, g.id)) continue;
     // Famílias sem líder são as mais fáceis de convencer: contam como se estivessem mais perto.
-    const d = Math.hypot(g.x - meu.x, g.z - meu.z) * (g.lider ? 1.8 : 1);
+    const d = dist(g.x, g.z, meu.x, meu.z) * (g.lider ? 1.8 : 1);
     if (d >= dm) continue;
     let chefe = g.lider ? p.indiceDoUid(g.lider) : -1;
     if (chefe < 0)

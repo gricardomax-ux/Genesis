@@ -1,6 +1,21 @@
+import { astros } from '../shared/astros';
+import { ALTURA, paraMapa, type Terra } from '../terra/dados';
+import { dist, dist2, dx, leste, rumoAte, usarGeometria } from './mundo/geo';
+import { acharBerco, CampoTerra, ChaoTerra, RAIO_TERRA } from './mundo/terra-chao';
+import {
+  caca,
+  calorDoClima,
+  estacaoNoLugar,
+  fertilidade,
+  horaEm,
+  noiteEm,
+  terraDeMamute,
+} from './mundo/terra-lugar';
+import { NaturezaTerra } from './mundo/terra-natureza';
+import { TrilhasTerra } from './mundo/terra-trilhas';
 import { nomeCom } from './social/grupos';
-import { acimaDaAgua, alturaEm, indiceMaisProximo } from '../shared/terreno-util';
-import { Bioma } from '../shared/tipos';
+import { acimaDaAgua, indiceMaisProximo } from '../shared/terreno-util';
+import { BERCO, Bioma } from '../shared/tipos';
 import { Rng } from '../shared/rng';
 import { dataDoTempo, SEGUNDOS_POR_ANO, SEGUNDOS_POR_DIA } from '../shared/calendario';
 import type { ConfigMundo, DadosCenario, DadosTerreno } from '../shared/tipos';
@@ -8,10 +23,10 @@ import type { DescobertaVista, DetalhesPessoa, EventoVisto, RelacaoVista } from 
 import { Anim } from '../shared/anim';
 import { CAMPOS_APARENCIA, CAMPOS_QUADRO, MAX_PESSOAS, TICK_DT, TICKS_ENTRE_DECISOES } from './constantes';
 import { GradeEstatica } from './espacial';
-import { GradeDinamica } from './espacial-dinamico';
+import { GradeDinamica, GradeTerra, type Vizinhos } from './espacial-dinamico';
 import { gerarCenario, gerarTerreno } from './mundo/terreno';
-import { Navegacao } from './mundo/navegacao';
-import { CampoFluxo } from './mundo/campo-fluxo';
+import { type Chao, Navegacao } from './mundo/navegacao';
+import { type Campo, CampoFluxo } from './mundo/campo-fluxo';
 import { Recursos } from './mundo/recursos';
 import { Animais } from './mundo/animais';
 import { Construcoes, RAIO_CERCA, RAIO_CONSTRUCAO, ROCA_CHEIA, TipoConstrucao } from './mundo/construcoes';
@@ -153,15 +168,28 @@ const BONUS_OBJETIVO: Float32Array[] = [
   return v;
 });
 
+/** Lugar do mapa antigo num mundo que é a Terra. */
+const SEM_TERRENO: DadosTerreno = {
+  n: 2,
+  tamanho: 1,
+  alturas: new Float32Array(4),
+  biomas: new Uint8Array(4),
+  aguaDoce: new Float32Array(4).fill(NaN),
+};
+
 export class Simulacao {
   readonly rng: Rng;
   readonly terreno: DadosTerreno;
   readonly cenario: DadosCenario;
-  readonly nav: Navegacao;
-  readonly aguaGrade: GradeEstatica;
+  readonly nav: Chao;
+  /** O planeta, quando o mundo é a Terra (nos mapas antigos, null). */
+  readonly globo: ChaoTerra | null = null;
+  readonly natureza: NaturezaTerra | null = null;
+  /** Onde a civilização começou: a data e o tempo do mundo são os de lá. */
+  readonly casa: [number, number] = [0, 0];
   /** Caminho até a água doce mais próxima a partir de qualquer ponto. */
-  readonly campoAgua: CampoFluxo;
-  readonly recursos: Recursos;
+  readonly campoAgua: Campo;
+  readonly recursos: Recursos | NaturezaTerra;
   readonly pessoas = new Pessoas();
   readonly nomes: GeradorNomes;
   readonly grupos: Grupo[] = [];
@@ -178,7 +206,7 @@ export class Simulacao {
   readonly animais: Animais;
   readonly construcoes = new Construcoes();
   /** Caminhos batidos de tanto passar gente. */
-  readonly trilhas: Trilhas;
+  readonly trilhas: Trilhas | TrilhasTerra;
   readonly guerras: Guerra[] = [];
   readonly ataques: Ataque[] = [];
   /** Trocas já feitas entre dois grupos (chave "a:b"). */
@@ -207,10 +235,13 @@ export class Simulacao {
   /** Versão do terreno em que este mundo vive (ver `restaurar`). */
   versaoTerreno = 2;
   leituras: LeituraDoPovo[] = [];
-  readonly gradePessoas: GradeDinamica;
-  readonly gradePedras: GradeEstatica;
+  readonly gradePessoas: Vizinhos;
+  readonly gradePedras: Pick<GradeEstatica, 'maisProximo'>;
   /** Entradas de cavernas alcançáveis: [x, z, rotação] por caverna. */
-  readonly cavernas: Float32Array;
+  private readonly cavernasFixas: Float32Array = new Float32Array(0);
+  get cavernas(): Float32Array {
+    return this.natureza ? this.natureza.cenario.cavernas : this.cavernasFixas;
+  }
   /** Buffer temporário para consultas espaciais. */
   readonly bufTemp = new Int32Array(256);
   readonly contexto = new Contexto();
@@ -222,6 +253,11 @@ export class Simulacao {
   ehNoite = false;
   hora = 7;
   estacao = 'Primavera';
+  /** Quanto se acha de raiz e folha onde a pessoa da vez está. */
+  fertilidade = 1;
+  /** Relógio e estação do planeta: hora na longitude 0, estação do norte e onde o Sol está. */
+  private relogio = { hora: 7, estacao: 'Primavera', sol: 0 };
+  private calorDoLugar = 0;
   mortes = 0;
   /** Séries diárias para a tela de estatísticas. */
   readonly stats = new Estatisticas();
@@ -257,20 +293,50 @@ export class Simulacao {
   /** Fogueiras acesas (índices), recalculado a cada segundo de jogo. */
   private readonly fogos: number[] = [];
 
-  constructor(readonly config: ConfigMundo) {
+  constructor(
+    readonly config: ConfigMundo,
+    terra?: Terra,
+  ) {
+    usarGeometria(config.tipoTerreno === 'terra' ? RAIO_TERRA : 0);
     this.rng = new Rng(config.semente + ':sim');
     this.rngClima = new Rng(config.semente + ':clima');
     this.maldade = config.maldade ?? 0.5;
     this.diversidade = config.diversidade ?? 0.5;
+    this.nomes = new GeradorNomes(new Rng(config.semente + ':nomes'));
+    const rngAnimais = new Rng(config.semente + ':animais');
+    if (config.tipoTerreno === 'terra') {
+      if (!terra) throw new Error('Faltou o mapa da Terra.');
+      const globo = (this.globo = new ChaoTerra(terra));
+      const natureza = (this.natureza = new NaturezaTerra(terra, config.abundancia));
+      this.terreno = SEM_TERRENO;
+      this.cenario = natureza.cenario;
+      this.nav = globo;
+      this.trilhas = new TrilhasTerra();
+      this.campoAgua = globo.agua;
+      this.recursos = natureza;
+      this.gradePedras = natureza.gradePedras;
+      this.gradePessoas = new GradeTerra(16, this.pessoas.cap);
+      this.animais = new Animais(globo, rngAnimais, config.abundancia, {
+        povos: () => this.grupos.filter((g) => g.ativo),
+        caca: (x, z) => caca(terra.clima(x, z)),
+        elefante: (x, z) => !terraDeMamute(terra.clima(x, z)),
+      });
+      const { lat, lon } = config.lugar ?? BERCO;
+      const p = paraMapa(lat, lon);
+      this.casa = acharBerco(globo, p.x, p.z);
+      this.criarPopulacaoInicial(config.populacao);
+      this.animais.povoar();
+      this.primeiroDia();
+      return;
+    }
     this.terreno = gerarTerreno(config);
     this.cenario = gerarCenario(this.terreno, config);
-    this.nav = new Navegacao(this.terreno);
+    const nav = new Navegacao(this.terreno);
+    this.nav = nav;
     this.trilhas = new Trilhas(this.terreno.tamanho);
-    this.aguaGrade = new GradeEstatica(this.nav.aguaX, this.nav.aguaZ, this.terreno.tamanho, 40);
-    this.campoAgua = new CampoFluxo(this.nav, this.nav.aguaX, this.nav.aguaZ);
+    this.campoAgua = new CampoFluxo(nav, nav.aguaX, nav.aguaZ);
     this.recursos = new Recursos(this.cenario, this.terreno.tamanho, config.abundancia);
-    this.nomes = new GeradorNomes(new Rng(config.semente + ':nomes'));
-    this.animais = new Animais(this.nav, new Rng(config.semente + ':animais'), config.abundancia);
+    this.animais = new Animais(nav, rngAnimais, config.abundancia, this.terreno.tamanho);
     this.gradePessoas = new GradeDinamica(this.terreno.tamanho, 16, this.pessoas.cap);
     const pd = this.cenario.pedras;
     const px: number[] = [];
@@ -285,12 +351,40 @@ export class Simulacao {
       this.terreno.tamanho,
       40,
     );
-    this.cavernas = this.ajustarCavernas(this.cenario.cavernas);
+    this.cavernasFixas = this.ajustarCavernas(this.cenario.cavernas);
     this.criarPopulacaoInicial(config.populacao);
+    this.primeiroDia();
+  }
+
+  /** Últimos passos da criação, iguais em qualquer mapa. */
+  private primeiroDia(): void {
     this.atualizarRelogio();
     this.gradePessoas.reconstruir(this.pessoas.usados, this.pessoas.vivo, this.pessoas.x, this.pessoas.z);
     // Primeira amostra, para a tela Sociedade já ter números no primeiro dia.
     this.stats.amostrar(this, 0);
+  }
+
+  /** Caminhos até um acampamento. */
+  criarCampo(x: number, z: number): Campo {
+    return this.globo ? new CampoTerra(this.globo, x, z) : new CampoFluxo(this.nav as Navegacao, [x], [z]);
+  }
+
+  /**
+   * Passa a valer a hora, a estação e o clima deste ponto da Terra (nos mapas antigos é tudo igual).
+   * Quem usa volta depois com `situarEmCasa`.
+   */
+  situar(x: number, z: number): void {
+    if (!this.globo) return;
+    const c = this.globo.terra.clima(x, z);
+    this.hora = horaEm(this.relogio.hora, x);
+    this.ehNoite = noiteEm(this.relogio.sol, this.hora, z);
+    this.estacao = estacaoNoLugar(this.relogio.estacao, c, z);
+    this.fertilidade = fertilidade(c);
+    this.calorDoLugar = calorDoClima(c);
+  }
+
+  situarEmCasa(): void {
+    this.situar(...this.casa);
   }
 
   /** Garante que a entrada de cada caverna fica num ponto onde dá para andar. */
@@ -299,7 +393,7 @@ export class Simulacao {
     for (let k = 0; k < cav.length; k += 3) {
       const rot = cav[k + 2];
       for (let d = 0; d <= 24; d += 2) {
-        const x = cav[k] + Math.sin(rot) * d;
+        const x = cav[k] + Math.sin(rot) * d * leste(cav[k + 1]);
         const z = cav[k + 1] + Math.cos(rot) * d;
         if (this.nav.passavel(x, z) && this.campoAgua.distanciaEm(x, z) < Infinity) {
           out.push(x, z, rot);
@@ -322,23 +416,35 @@ export class Simulacao {
     const nGrupos = Math.max(2, Math.round(total / 9));
     const meio = this.terreno.tamanho / 2;
     const acampamentos: [number, number][] = [];
+    const { globo } = this;
     for (let b = 0; b < nGrupos; b++) {
-      for (let t = 0; t < 300; t++) {
-        const x = rng.entre(-meio * 0.85, meio * 0.85);
-        const z = rng.entre(-meio * 0.85, meio * 0.85);
-        if (!this.nav.passavel(x, z) || this.nav.altura(x, z) < 1.5 || this.nav.altura(x, z) > 40) continue;
+      for (let t = 0; t < (globo ? 900 : 300); t++) {
+        let x: number;
+        let z: number;
+        if (globo) {
+          // Na Terra, os acampamentos se espalham em volta do berço, sempre perto de água doce.
+          const a = rng.entre(0, Math.PI * 2);
+          const d = b ? Math.sqrt(rng.real()) * (110 + nGrupos * 14 + t * 0.6) : 0;
+          x = this.casa[0] + Math.sin(a) * d * leste(this.casa[1]);
+          z = this.casa[1] + Math.cos(a) * d;
+          if (globo.aguaReta(x, z) === Infinity || !globo.passavel(x, z)) continue;
+        } else {
+          x = rng.entre(-meio * 0.85, meio * 0.85);
+          z = rng.entre(-meio * 0.85, meio * 0.85);
+          if (!this.nav.passavel(x, z) || this.nav.altura(x, z) < 1.5 || this.nav.altura(x, z) > 40) continue;
+        }
         // Cabe um acampamento em terra seca.
         if (!this.chaoSeco(x, z, 7)) continue;
         // Acampa perto da água (mas não na beira): ninguém quer andar horas para beber.
         const agua = this.campoAgua.distanciaEm(x, z);
         if (agua < 8 || agua > 45 + t * 0.5) continue;
         const distMin = Math.max(28, 150 - t * 0.5);
-        if (acampamentos.some(([ax, az]) => Math.hypot(ax - x, az - z) < distMin)) continue;
+        if (acampamentos.some(([ax, az]) => dist(ax, az, x, z) < distMin)) continue;
         acampamentos.push([x, z]);
         break;
       }
     }
-    if (acampamentos.length === 0) acampamentos.push([0, 0]);
+    if (acampamentos.length === 0) acampamentos.push(this.casa);
 
     const tamanhos = acampamentos.map(() => 0);
     for (let k = 0; k < total; k++) tamanhos[k % acampamentos.length]++;
@@ -357,8 +463,7 @@ export class Simulacao {
       const [gx, gz] = acampamentos[g];
       criarGrupo(this, '', gx, gz);
       let povo = povos[0];
-      for (const pv of povos)
-        if (Math.hypot(pv.x - gx, pv.z - gz) < Math.hypot(povo.x - gx, povo.z - gz)) povo = pv;
+      for (const pv of povos) if (dist(pv.x, pv.z, gx, gz) < dist(povo.x, povo.z, gx, gz)) povo = pv;
       const tom = povo.tom + rng.entre(-0.4, 0.4);
       const cultura = povo.cultura.map((v) => v + rng.normal() * 0.1);
       cultura[C.Deus] = 0;
@@ -368,7 +473,7 @@ export class Simulacao {
         let x = gx;
         let z = gz;
         for (let t = 0; t < 10; t++) {
-          const tx = gx + rng.entre(-18, 18);
+          const tx = gx + rng.entre(-18, 18) * leste(gz);
           const tz = gz + rng.entre(-18, 18);
           if (this.nav.passavel(tx, tz)) {
             x = tx;
@@ -462,7 +567,7 @@ export class Simulacao {
     // Relações iniciais entre famílias: vizinhas se conhecem um pouco.
     for (let a = 0; a < this.grupos.length; a++)
       for (let b = a + 1; b < this.grupos.length; b++) {
-        const d = Math.hypot(this.grupos[a].x - this.grupos[b].x, this.grupos[a].z - this.grupos[b].z);
+        const d = dist(this.grupos[a].x, this.grupos[a].z, this.grupos[b].x, this.grupos[b].z);
         ajustarRelacaoGrupos(this, a, b, rng.normal() * 0.15 + (d < 200 ? 0.1 : 0));
       }
     for (let i = 0; i < p.usados; i++) {
@@ -472,7 +577,7 @@ export class Simulacao {
         const j = rng.inteiro(0, p.usados - 1);
         if (!p.vivo[j] || p.bando[j] === p.bando[i] || p.idade[j] < 12) continue;
         const outro = this.grupos[p.bando[j]];
-        if (Math.hypot(outro.x - g.x, outro.z - g.z) > 260) continue;
+        if (dist(outro.x, outro.z, g.x, g.z) > 260) continue;
         const afeto = rng.normal() * 0.2 + 0.08;
         p.ajustarRelacao(i, p.uid[j], afeto, afeto * 0.5, 0);
         p.ajustarRelacao(j, p.uid[i], afeto, afeto * 0.5, 0);
@@ -531,12 +636,15 @@ export class Simulacao {
     this.hora = d.hora + d.minuto / 60;
     this.ehNoite = this.hora >= 20 || this.hora < 6;
     this.estacao = d.estacao;
+    if (!this.globo) return;
+    this.relogio = { hora: this.hora, estacao: d.estacao, sol: astros(this.tempo).sol[1] };
+    this.situarEmCasa();
   }
 
   /** Data curta para históricos: "Ano 2, Verão". */
   dataCurta(): string {
     const d = dataDoTempo(this.tempo);
-    return `Ano ${d.ano}, ${d.estacao}`;
+    return `Ano ${d.ano}, ${this.globo ? this.estacao : d.estacao}`;
   }
 
   evento(tipo: TipoEvento, texto: string, uids: number[] = []): void {
@@ -566,6 +674,7 @@ export class Simulacao {
    * (menos ticks, mesma lógica) para não travar o celular.
    */
   passo(escala = 1): void {
+    usarGeometria(this.globo ? RAIO_TERRA : 0);
     const dt = TICK_DT * escala;
     const antes = this.tempo;
     this.intervaloDecisao = Math.max(2, Math.ceil(TICKS_ENTRE_DECISOES / escala));
@@ -584,7 +693,7 @@ export class Simulacao {
       this.atualizarRelogio();
       this.recursos.crescer(
         (this.tempo - this.ultimoCrescimento) / SEGUNDOS_POR_DIA,
-        this.estacao,
+        this.globo ? this.relogio.estacao : this.estacao,
         this.clima.crescimento,
       );
       this.ultimoCrescimento = this.tempo;
@@ -600,6 +709,7 @@ export class Simulacao {
     const porDia = dt / SEGUNDOS_POR_DIA;
     for (let i = 0; i < p.usados; i++) {
       if (!p.vivo[i]) continue;
+      this.situar(p.x[i], p.z[i]);
       this.necessidadesRapidas(i, porDia, dt);
       if ((this.tick + i) % 10 === 0) {
         this.necessidadesLentas(i, porDia * 10);
@@ -607,6 +717,7 @@ export class Simulacao {
       }
       this.executar(i, dt);
     }
+    this.situarEmCasa();
   }
 
   /** Necessidades rápidas: a cada tick. */
@@ -627,10 +738,11 @@ export class Simulacao {
     const dormindo = p.acao[i] === Acao.Dormir && p.fase[i] === Fase.Fazendo;
     const idade = p.idade[i];
     let alvo = (CALOR_ESTACAO[this.estacao] ?? 60) - (this.ehNoite ? 25 : 0);
+    alvo += this.calorDoLugar;
     if (p.sabe(i, K.Roupa)) alvo += 20;
     if (dormindo) {
       const g = this.grupos[p.bando[i]];
-      if (g && Math.abs(g.x - p.x[i]) < 30 && Math.abs(g.z - p.z[i]) < 30) {
+      if (g && Math.abs(dx(p.x[i], p.z[i], g.x, g.z)) < 30 && Math.abs(g.z - p.z[i]) < 30) {
         if (this.construcoes.contar(TipoConstrucao.Casa, p.x[i], p.z[i], 5) > 0) alvo += 50;
         else if (this.construcoes.contar(TipoConstrucao.Cabana, p.x[i], p.z[i], 6) > 0) alvo += 40;
         else if (this.construcoes.contar(TipoConstrucao.Abrigo, p.x[i], p.z[i], 6) > 0) alvo += 25;
@@ -807,7 +919,7 @@ export class Simulacao {
         if (j < 0) return terminar(this, i);
         p.alvoX[i] = p.x[j];
         p.alvoZ[i] = p.z[j];
-        if (Math.hypot(p.x[j] - p.x[i], p.z[j] - p.z[i]) > 450) return terminar(this, i);
+        if (dist(p.x[j], p.z[j], p.x[i], p.z[i]) > 450) return terminar(this, i);
         r = passo(p, this.nav, i, dt, p.raio[i]);
         break;
       }
@@ -992,7 +1104,7 @@ export class Simulacao {
     let d2m = raio * raio;
     for (const k of this.fogos) {
       if (!c.ativo[k] || c.valor[k] <= 0) continue;
-      const d2 = (c.x[k] - x) ** 2 + (c.z[k] - z) ** 2;
+      const d2 = dist2(c.x[k], c.z[k], x, z);
       if (d2 < d2m) {
         d2m = d2;
         melhor = k;
@@ -1062,11 +1174,11 @@ export class Simulacao {
   cabe(tipo: TipoConstrucao, x: number, z: number, grupo?: { x: number; z: number }): boolean {
     const c = this.construcoes;
     const raio = RAIO_CONSTRUCAO[tipo];
-    if (grupo && Math.abs(Math.hypot(x - grupo.x, z - grupo.z) - RAIO_CERCA) < raio + 0.5) return false;
+    if (grupo && Math.abs(dist(x, z, grupo.x, grupo.z) - RAIO_CERCA) < raio + 0.5) return false;
     for (let k = 0; k < c.usados; k++) {
       const t = c.tipo[k];
       if (!c.ativo[k] || t === TipoConstrucao.Corpo || t === TipoConstrucao.Cerca) continue;
-      if (Math.hypot(c.x[k] - x, c.z[k] - z) < (raio + RAIO_CONSTRUCAO[t]) * 0.95) return false;
+      if (dist(c.x[k], c.z[k], x, z) < (raio + RAIO_CONSTRUCAO[t]) * 0.95) return false;
     }
     return true;
   }
@@ -1099,7 +1211,7 @@ export class Simulacao {
     for (const u of p.filhos[i]) {
       const f = p.indiceDoUid(u);
       if (f < 0 || p.idade[f] >= 10 || p.abandonado[f]) continue;
-      const longe = p.idade[f] < 4 && Math.hypot(p.x[f] - p.x[i], p.z[f] - p.z[i]) > 25 ? 0.5 : 0;
+      const longe = p.idade[f] < 4 && dist(p.x[f], p.z[f], p.x[i], p.z[i]) > 25 ? 0.5 : 0;
       const fome = p.comida[f] < 55 ? 1 - p.comida[f] / 55 : 0;
       const n = fome + longe;
       if (n > maior) {
@@ -1214,7 +1326,7 @@ export class Simulacao {
     let d2m = 250 * 250;
     for (const k of this.rocasDoGrupo(g)) {
       if (!c.ativo[k] || c.tipo[k] !== TipoConstrucao.Roca || c.valor[k] < 40) continue;
-      const d2 = (c.x[k] - x) ** 2 + (c.z[k] - z) ** 2;
+      const d2 = dist2(c.x[k], c.z[k], x, z);
       if (d2 < d2m) {
         d2m = d2;
         melhor = k;
@@ -1237,7 +1349,7 @@ export class Simulacao {
     if (k >= 0 || !criar) return k;
     for (let t = 0; t < 12; t++) {
       const ang = this.rng.entre(0, Math.PI * 2);
-      const x = grupo.x + Math.cos(ang) * (25 + t);
+      const x = grupo.x + Math.cos(ang) * (25 + t) * leste(grupo.z);
       const z = grupo.z + Math.sin(ang) * (25 + t);
       if (this.nav.passavel(x, z) && this.chaoSeco(x, z, 5) && this.cabe(TipoConstrucao.Curral, x, z, grupo))
         return this.construcoes.criar(TipoConstrucao.Curral, x, z, g, 0, ang);
@@ -1247,6 +1359,7 @@ export class Simulacao {
 
   /** Todo o chão até `raio` do ponto é terra seca, com uma folga até a beira do mar, rio ou lago? */
   chaoSeco(x: number, z: number, raio: number): boolean {
+    if (this.globo) return Math.abs(z) < ALTURA / 2 - 200 && this.globo.beira(x, z) > raio + 2.8;
     const t = this.terreno;
     const lim = t.tamanho / 2 - raio - 8;
     if (Math.abs(x) > lim || Math.abs(z) > lim) return false;
@@ -1255,7 +1368,7 @@ export class Simulacao {
       const n = f === 0 ? 1 : raio > 8 ? 32 : 10;
       for (let k = 0; k < n; k++) {
         const a = (k / n) * Math.PI * 2;
-        if (acimaDaAgua(t, x + Math.sin(a) * r, z + Math.cos(a) * r) < 0.4) return false;
+        if (acimaDaAgua(t, x + Math.sin(a) * r * leste(z), z + Math.cos(a) * r) < 0.4) return false;
       }
     }
     return true;
@@ -1267,7 +1380,7 @@ export class Simulacao {
       const n = d === 0 ? 1 : Math.max(8, Math.ceil(d));
       for (let k = 0; k < n; k++) {
         const a = (k / n) * Math.PI * 2;
-        const px = x + Math.sin(a) * d;
+        const px = x + Math.sin(a) * d * leste(z);
         const pz = z + Math.cos(a) * d;
         if (this.nav.passavel(px, pz) && this.chaoSeco(px, pz, raio)) return [px, pz];
       }
@@ -1304,12 +1417,12 @@ export class Simulacao {
       [0, raio],
       [0, -raio],
     ]) {
-      const h = alturaEm(this.terreno, x + dx, z + dz);
+      const h = this.nav.altura(x + dx * leste(z), z + dz);
       if (h < min) min = h;
       if (h > max) max = h;
     }
     // Também precisa ser seco: longe da praia e da beira do rio ou lago.
-    return max - min < raio * 0.45 && min > 1 && this.chaoSeco(x, z, raio + 1);
+    return max - min < raio * 0.45 && (min > 1 || !!this.globo) && this.chaoSeco(x, z, raio + 1);
   }
 
   /**
@@ -1317,6 +1430,7 @@ export class Simulacao {
    * [x, z, rumo], ou null se não houver água a poucos metros.
    */
   beiraDaAgua(x: number, z: number): [number, number, number] | null {
+    if (this.globo) return this.globo.margem(x, z);
     const t = this.terreno;
     const n = t.n;
     const passo = t.tamanho / (n - 1);
@@ -1334,7 +1448,7 @@ export class Simulacao {
         if (t.biomas[k] !== Bioma.AguaDoce) continue;
         const wx = i * passo - t.tamanho / 2;
         const wz = j * passo - t.tamanho / 2;
-        const d2 = (wx - x) ** 2 + (wz - z) ** 2;
+        const d2 = dist2(wx, wz, x, z);
         if (d2 < d2m) {
           d2m = d2;
           melhor = k;
@@ -1346,10 +1460,10 @@ export class Simulacao {
     const wx = wi * passo - t.tamanho / 2;
     const wz = ((melhor - wi) / n) * passo - t.tamanho / 2;
     const d = Math.sqrt(d2m);
-    const rumo = Math.atan2(wx - x, wz - z);
+    const rumo = rumoAte(x, z, wx, wz);
     // Para um pouco antes do ponto molhado: é onde a água aparece na margem.
     const recuo = Math.min(d, passo * 0.5);
-    return [wx - Math.sin(rumo) * recuo, wz - Math.cos(rumo) * recuo, rumo];
+    return [wx - Math.sin(rumo) * recuo * leste(wz), wz - Math.cos(rumo) * recuo, rumo];
   }
 
   /** Não há nenhuma construção (fora corpos) a menos de `raio` do ponto? */
@@ -1358,7 +1472,7 @@ export class Simulacao {
     const r2 = raio * raio;
     for (let k = 0; k < c.usados; k++) {
       if (!c.ativo[k] || c.tipo[k] === TipoConstrucao.Corpo) continue;
-      if ((c.x[k] - x) ** 2 + (c.z[k] - z) ** 2 < r2) return false;
+      if (dist2(c.x[k], c.z[k], x, z) < r2) return false;
     }
     return true;
   }
@@ -1369,12 +1483,20 @@ export class Simulacao {
   /** Alguém comeu comida trazida perto do acampamento: os restos caem no chão. */
   jogarSementes(g: number, x: number, z: number, quanto: number): void {
     const grupo = this.grupos[g];
-    if (!grupo || Math.abs(x - grupo.x) > 40 || Math.abs(z - grupo.z) > 40) return;
+    if (!grupo || Math.abs(dx(grupo.x, grupo.z, x, z)) > 40 || Math.abs(z - grupo.z) > 40) return;
     this.sementes[g] = (this.sementes[g] ?? 0) + quanto;
   }
 
   /** Fogo natural (de raio): uma árvore perto de onde vive gente pega fogo e queima por um tempo. */
   raioIncendio(): void {
+    if (this.natureza) {
+      const i = this.rng.inteiro(0, Math.max(0, this.pessoas.usados - 1));
+      const { x, z, vivo } = this.pessoas;
+      const px = x[i] + this.rng.entre(-90, 90) * leste(z[i]);
+      const arvore = vivo[i] ? this.natureza.arvorePerto(px, z[i] + this.rng.entre(-90, 90), 50) : null;
+      if (arvore) cairRaio(this, ...arvore, false);
+      return;
+    }
     const a = this.cenario.arvores;
     const n = a.length / 4;
     if (!n) return;
@@ -1391,9 +1513,14 @@ export class Simulacao {
   /** Um raio caiu aqui: se acertou uma árvore, ela fica em chamas por um tempo. */
   queimarArvore(x: number, z: number): boolean {
     this.queimando = this.queimando.filter((f) => f.ate > this.tempo);
+    if (this.natureza) {
+      const l = this.natureza.arvorePerto(x, z, 5);
+      if (l) this.queimando.push({ x: l[0], z: l[1], ate: this.tempo + 420 });
+      return !!l;
+    }
     const a = this.cenario.arvores;
     for (let k = 0; k < a.length; k += 4) {
-      if (Math.hypot(a[k] - x, a[k + 1] - z) > 5) continue;
+      if (dist(a[k], a[k + 1], x, z) > 5) continue;
       this.queimando.push({ x: a[k], z: a[k + 1], ate: this.tempo + 420 });
       return true;
     }
@@ -1402,7 +1529,7 @@ export class Simulacao {
 
   /** Há uma árvore em chamas por perto? */
   fogoNaturalPerto(x: number, z: number, raio: number): boolean {
-    return this.queimando.some((f) => f.ate > this.tempo && Math.hypot(f.x - x, f.z - z) < raio);
+    return this.queimando.some((f) => f.ate > this.tempo && dist(f.x, f.z, x, z) < raio);
   }
 
   /** Atualiza o que ainda é conhecido por alguém vivo; o que ninguém mais sabe se perde. */
@@ -1720,9 +1847,10 @@ export class Simulacao {
     this.versaoAparencia++;
     this.animais.diario(this.estacao, SEGUNDOS_POR_DIA);
     this.clima.diario(this.tempo, this.estacao, this.rngClima);
-    const inverno = this.estacao === 'Inverno';
     for (let i = 0; i < p.usados; i++) {
       if (!p.vivo[i]) continue;
+      this.situar(p.x[i], p.z[i]);
+      const inverno = this.estacao === 'Inverno';
       const idade = p.idade[i];
       // Velhice: risco cresce exponencialmente depois dos 40.
       if (idade > 40 && rng.chance(0.0005 * Math.exp((idade - 40) / 6))) {
@@ -1786,6 +1914,7 @@ export class Simulacao {
         }
       }
     }
+    this.situarEmCasa();
     this.adotarOrfaos();
     experienciasDiarias(this);
     influenciaDiaria(this);
@@ -1793,6 +1922,7 @@ export class Simulacao {
     for (const [u, pd] of this.pensamentosDeus) if (pd.ate <= this.tempo) this.pensamentosDeus.delete(u);
     this.conferirEsquecidos();
     this.rotinaNeolitica();
+    this.situarEmCasa();
     this.ruinas();
     this.trilhas.diario();
     recontarMembros(this);
@@ -1832,7 +1962,7 @@ export class Simulacao {
       )
         continue;
       const g = this.grupos[c.grupo[k]];
-      const emUso = g?.ativo && Math.abs(c.x[k] - g.x) < 70 && Math.abs(c.z[k] - g.z) < 70;
+      const emUso = g?.ativo && Math.abs(dx(g.x, g.z, c.x[k], c.z[k])) < 70 && Math.abs(c.z[k] - g.z) < 70;
       if (!emUso && this.rng.chance(1 / 45)) c.remover(k);
     }
   }
@@ -1857,6 +1987,7 @@ export class Simulacao {
       if (!c.ativo[k]) continue;
       const t = c.tipo[k];
       if (t === TipoConstrucao.Roca) {
+        this.situar(c.x[k], c.z[k]);
         const semCuidado = (this.tempo - c.aux[k]) / SEGUNDOS_POR_DIA;
         if (semCuidado > 15 || !this.grupos[c.grupo[k]]?.ativo) {
           c.remover(k);

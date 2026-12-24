@@ -1,4 +1,4 @@
-import type { ConfigMundo, TipoTerreno } from '../shared/tipos';
+import type { ConfigMundo } from '../shared/tipos';
 import type { ResumoMundo } from '../shared/saves';
 import { dataDoTempo } from '../shared/calendario';
 import { montarConfiguracoes } from './config';
@@ -6,13 +6,13 @@ import { montarConfiguracoes } from './config';
 type Tela = 'inicio' | 'criar' | 'carregar' | 'config';
 
 export interface AcoesMenu {
+  /** Tudo escolhido, menos o lugar: o próximo passo é o globo. */
   criar: (config: ConfigMundo) => void;
-  abrir: (id: string) => void;
+  abrir: (mundo: ResumoMundo) => void;
   listar: () => Promise<ResumoMundo[]>;
   apagar: (id: string) => Promise<void>;
   exportar: (id: string) => Promise<void>;
   importar: (arquivo: File) => Promise<string>;
-  planeta: () => void;
 }
 
 /** Semente curta e fácil de ditar. Fora da simulação, então pode usar crypto. */
@@ -20,12 +20,6 @@ export function sementeAleatoria(): string {
   const n = crypto.getRandomValues(new Uint32Array(1))[0] % 100000;
   return String(n).padStart(5, '0');
 }
-
-const TERRENOS: [TipoTerreno, string, string][] = [
-  ['ilha', 'Ilha', 'Mar em toda a volta'],
-  ['vale', 'Vale', 'Rio entre montanhas'],
-  ['litoral', 'Litoral', 'Costa de um lado, terra do outro'],
-];
 
 const ERAS: [string, boolean][] = [
   ['Pré-história', true],
@@ -116,10 +110,10 @@ export class MenuInicial {
     return !this.el.hidden;
   }
 
-  async abrir(): Promise<void> {
+  async abrir(tela: Tela = 'inicio'): Promise<void> {
     this.el.hidden = false;
     await this.recarregar();
-    this.ir('inicio');
+    this.ir(tela);
   }
 
   fechar(): void {
@@ -187,7 +181,7 @@ export class MenuInicial {
         this.botao(
           'Continuar',
           'principal grande',
-          () => this.acoes.abrir(ultimo.id),
+          () => this.acoes.abrir(ultimo),
           `${ultimo.config.nome} · ${descrever(ultimo)}`,
         ),
       );
@@ -195,12 +189,6 @@ export class MenuInicial {
     this.caixa.append(
       this.botao('Novo mundo', ultimo ? 'grande' : 'principal grande', () => this.ir('criar')),
       this.botao('Carregar mundo', 'grande', () => this.ir('carregar')),
-      this.botao(
-        'A Terra (teste)',
-        'grande',
-        () => this.acoes.planeta(),
-        'O mapa do mundo real, ainda sem gente',
-      ),
       this.botao('Configurações', 'grande', () => this.ir('config')),
     );
   }
@@ -212,10 +200,6 @@ export class MenuInicial {
     f.innerHTML = `
       <label class="campo"><span>Nome do mundo</span><input name="nome" maxlength="32" autocomplete="off" placeholder="Deixe vazio e eu dou um nome" /></label>
       <label class="campo"><span>Semente</span><span class="com-botao"><input name="semente" maxlength="24" autocomplete="off" /><button type="button" data-sortear aria-label="Sortear semente">🎲</button></span></label>
-      <fieldset class="campo largo"><legend>Terreno</legend><div class="opcoes tres">${TERRENOS.map(
-        ([id, n, d], k) =>
-          `<label><input type="radio" name="terreno" value="${id}"${k ? '' : ' checked'} /><b>${n}</b><small>${d}</small></label>`,
-      ).join('')}</div></fieldset>
       <label class="campo"><span>População <b data-v="populacao"></b></span><input name="populacao" type="range" min="50" max="800" step="10" value="300" /></label>
       ${AJUSTES.map(
         (a) =>
@@ -225,7 +209,7 @@ export class MenuInicial {
         ([n, ok], k) =>
           `<label class="${ok ? '' : 'breve'}"><input type="radio" name="era"${k ? ' disabled' : ' checked'} /><b>${n}</b>${ok ? '' : '<small>em breve</small>'}</label>`,
       ).join('')}</div></fieldset>
-      <button class="principal grande largo" type="submit">Criar</button>`;
+      <button class="principal grande largo" type="submit">Escolher o lugar na Terra</button>`;
     const campo = (n: string) => f.elements.namedItem(n) as HTMLInputElement;
     campo('semente').value = sementeAleatoria();
     f.querySelector<HTMLButtonElement>('[data-sortear]')!.onclick = () => {
@@ -241,11 +225,10 @@ export class MenuInicial {
     f.onsubmit = (ev) => {
       ev.preventDefault();
       const semente = campo('semente').value.trim() || sementeAleatoria();
-      const tipo = (new FormData(f).get('terreno') ?? 'ilha') as TipoTerreno;
       this.acoes.criar({
-        nome: campo('nome').value.trim() || `${TERRENOS.find((t) => t[0] === tipo)![1]} ${semente}`,
+        nome: campo('nome').value.trim() || `Terra ${semente}`,
         semente,
-        tipoTerreno: tipo,
+        tipoTerreno: 'terra',
         populacao: Number(campo('populacao').value),
         abundancia: Number(campo('abundancia').value) / 100,
         maldade: Number(campo('maldade').value) / 100,
@@ -298,7 +281,7 @@ export class MenuInicial {
         this.botao(
           m.config.nome,
           'abrir',
-          () => this.acoes.abrir(m.id),
+          () => this.acoes.abrir(m),
           `${descrever(m)} · salvo ${quando(m.salvoEm)}`,
         ),
         exportar,

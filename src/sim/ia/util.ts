@@ -1,3 +1,4 @@
+import { dist, leste } from '../mundo/geo';
 import { campoDoGrupo } from '../social/grupos';
 import type { Simulacao } from '../simulacao';
 import { Fase, Visual } from '../pessoas/pessoas';
@@ -104,7 +105,7 @@ export function alvoValido(s: Simulacao, i: number): number {
 
 export function distancia(s: Simulacao, i: number, j: number): number {
   const p = s.pessoas;
-  return Math.hypot(p.x[i] - p.x[j], p.z[i] - p.z[j]);
+  return dist(p.x[i], p.z[i], p.x[j], p.z[j]);
 }
 
 /** Ponto aleatório transitável a uma distância entre `dMin` e `dMax` de (x, z). */
@@ -118,7 +119,7 @@ export function pontoPerto(
   for (let t = 0; t < 10; t++) {
     const a = s.rng.entre(0, Math.PI * 2);
     const d = s.rng.entre(dMin, dMax);
-    const px = x + Math.sin(a) * d;
+    const px = x + Math.sin(a) * d * leste(z);
     const pz = z + Math.cos(a) * d;
     if (s.nav.passavel(px, pz)) return [px, pz];
   }

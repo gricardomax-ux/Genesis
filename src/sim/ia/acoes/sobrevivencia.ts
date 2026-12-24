@@ -1,3 +1,4 @@
+import { dist, dist2, leste, rumoAte } from '../../mundo/geo';
 import type { Simulacao } from '../../simulacao';
 import { Acao, Fase, Visual } from '../../pessoas/pessoas';
 import { T } from '../../pessoas/tracos';
@@ -31,20 +32,26 @@ function frutaPerto(s: Simulacao, i: number, raio = RAIO_FRUTA): number {
     p.x[i],
     p.z[i],
     raio,
-    (k) => s.recursos.frutos[k] >= 1 && (s.recursos.x[k] - fx) ** 2 + (s.recursos.z[k] - fz) ** 2 > 900,
+    (k) => s.recursos.frutos[k] >= 1 && dist2(s.recursos.x[k], s.recursos.z[k], fx, fz) > 900,
   );
 }
 
 function irAFruta(s: Simulacao, i: number, f: number): void {
   const a = s.rng.entre(0, Math.PI * 2);
   s.pessoas.alvoRecurso[i] = f;
-  irPara(s, i, s.recursos.x[f] + Math.sin(a) * 1.8, s.recursos.z[f] + Math.cos(a) * 1.8);
+  irPara(
+    s,
+    i,
+    s.recursos.x[f] + Math.sin(a) * 1.8 * leste(s.recursos.z[f]),
+    s.recursos.z[f] + Math.cos(a) * 1.8,
+  );
 }
 
 /** Colhe uma fruta da fonte f; retorna os pontos de comida obtidos (0 se acabou). */
 function colherFruta(s: Simulacao, f: number): number {
   if (f < 0 || s.recursos.frutos[f] < 1) return 0;
   s.recursos.frutos[f] -= 1;
+  s.recursos.mexeu(f);
   return 13;
 }
 
@@ -62,7 +69,7 @@ function horaDaRoda(s: Simulacao): boolean {
 function fogoDaRoda(s: Simulacao, i: number): number {
   const p = s.pessoas;
   const g = s.grupos[p.bando[i]];
-  if (!g || Math.hypot(g.x - p.x[i], g.z - p.z[i]) > 150) return -1;
+  if (!g || dist(g.x, g.z, p.x[i], p.z[i]) > 150) return -1;
   const f = s.fogueiraDoGrupo(p.bando[i]);
   return f >= 0 && s.construcoes.valor[f] > 0 ? f : -1;
 }
@@ -71,14 +78,20 @@ function fogoDaRoda(s: Simulacao, i: number): number {
 export function sentarNaRoda(s: Simulacao, i: number, f: number): void {
   const a = s.rng.entre(0, Math.PI * 2);
   const r = s.rng.entre(2.4, 4.2);
-  irPara(s, i, s.construcoes.x[f] + Math.sin(a) * r, s.construcoes.z[f] + Math.cos(a) * r, 0.8);
+  irPara(
+    s,
+    i,
+    s.construcoes.x[f] + Math.sin(a) * r * leste(s.construcoes.z[f]),
+    s.construcoes.z[f] + Math.cos(a) * r,
+    0.8,
+  );
   s.pessoas.alvoRecurso[i] = f;
 }
 
 /** Já sentado: vira o rosto para o fogo. */
 function olharPara(s: Simulacao, i: number, x: number, z: number): void {
   const p = s.pessoas;
-  p.rumo[i] = Math.atan2(x - p.x[i], z - p.z[i]);
+  p.rumo[i] = rumoAte(p.x[i], p.z[i], x, z);
 }
 
 export const descansar: DefAcao = {
@@ -211,7 +224,7 @@ export const comer: DefAcao = {
     }
     const pilha = s.pilhaDoGrupo(p.bando[i], false);
     if (pilha >= 0 && s.construcoes.valor[pilha] > 5) {
-      const d = Math.hypot(s.construcoes.x[pilha] - p.x[i], s.construcoes.z[pilha] - p.z[i]);
+      const d = dist(s.construcoes.x[pilha], s.construcoes.z[pilha], p.x[i], p.z[i]);
       if (d < 220) {
         p.alvoRecurso[i] = -10 - pilha; // marca: comer da pilha
         irPara(
@@ -296,7 +309,7 @@ export const forragear: DefAcao = {
     p.visual[i] = Visual.Agachado;
     p.timer[i] -= dt;
     if (p.timer[i] > 0) return;
-    const rend = (FORRAGEIO_ESTACAO[s.estacao] ?? 1) * (p.idade[i] < 6 ? 0.5 : 1);
+    const rend = (FORRAGEIO_ESTACAO[s.estacao] ?? 1) * s.fertilidade * (p.idade[i] < 6 ? 0.5 : 1);
     p.comida[i] = Math.min(100, p.comida[i] + 22 * rend);
     terminar(s, i);
   },
@@ -314,7 +327,7 @@ function ateABeira(s: Simulacao, i: number): boolean {
   const p = s.pessoas;
   const beira = s.beiraDaAgua(p.x[i], p.z[i]);
   if (!beira) return false;
-  if (p.modo[i] === Modo.CampoAgua && Math.hypot(beira[0] - p.x[i], beira[1] - p.z[i]) > 0.8) {
+  if (p.modo[i] === Modo.CampoAgua && dist(beira[0], beira[1], p.x[i], p.z[i]) > 0.8) {
     irPara(s, i, beira[0], beira[1], 0.4);
     return true;
   }
@@ -419,7 +432,7 @@ function escolherCama(s: Simulacao, i: number): number {
     if (!VAGAS[t as TipoConstrucao]) continue;
     // As mais quentes contam como se estivessem mais perto.
     const d =
-      ((c.x[k] - g.x) ** 2 + (c.z[k] - g.z) ** 2) *
+      dist2(c.x[k], c.z[k], g.x, g.z) *
       (t === TipoConstrucao.Casa ? 0.3 : t === TipoConstrucao.Cabana ? 0.5 : 1);
     if (d >= melhorD) continue;
     const v = vagaLivre(s, i, k);
@@ -441,12 +454,16 @@ function lugarDaVaga(s: Simulacao, cama: number): [number, number, number] {
     const lx = -2.25 + (v % 4) * 1.5;
     const lz = v < 4 ? -1.15 : 1.15;
     const [sen, cos] = [Math.sin(c.rot[k]), Math.cos(c.rot[k])];
-    return [c.x[k] + lx * cos + lz * sen, c.z[k] - lx * sen + lz * cos, c.rot[k] + (v < 4 ? Math.PI : 0)];
+    return [
+      c.x[k] + (lx * cos + lz * sen) * leste(c.z[k]),
+      c.z[k] - lx * sen + lz * cos,
+      c.rot[k] + (v < 4 ? Math.PI : 0),
+    ];
   }
   // Deitados em estrela: pés junto da parede, cabeça para o meio.
   const r = c.tipo[k] === TipoConstrucao.Cabana ? 1.9 : 1.45;
   const a = c.rot[k] + Math.PI / n + (v / n) * Math.PI * 2;
-  return [c.x[k] + Math.sin(a) * r, c.z[k] + Math.cos(a) * r, a];
+  return [c.x[k] + Math.sin(a) * r * leste(c.z[k]), c.z[k] + Math.cos(a) * r, a];
 }
 
 export const dormir: DefAcao = {
@@ -465,7 +482,7 @@ export const dormir: DefAcao = {
     const p = s.pessoas;
     const g = s.grupos[p.bando[i]];
     s.cama[i] = -1;
-    const perto = Math.hypot(g.x - p.x[i], g.z - p.z[i]) < 600;
+    const perto = dist(g.x, g.z, p.x[i], p.z[i]) < 600;
     const cama = perto ? escolherCama(s, i) : -1;
     if (cama >= 0) {
       // Vai até a porta e entra.
@@ -473,7 +490,13 @@ export const dormir: DefAcao = {
       const k = cama >> 3;
       const c = s.construcoes;
       const porta = distPorta(c.tipo[k]);
-      irPara(s, i, c.x[k] + Math.sin(c.rot[k]) * porta, c.z[k] + Math.cos(c.rot[k]) * porta, 1.2);
+      irPara(
+        s,
+        i,
+        c.x[k] + Math.sin(c.rot[k]) * porta * leste(c.z[k]),
+        c.z[k] + Math.cos(c.rot[k]) * porta,
+        1.2,
+      );
       return true;
     }
     // Sem lugar debaixo de um teto: dorme em volta do fogo, junto dos outros.
@@ -481,7 +504,13 @@ export const dormir: DefAcao = {
     if (f >= 0) {
       const a = s.rng.entre(0, Math.PI * 2);
       const r = s.rng.entre(2.6, 5);
-      irPara(s, i, s.construcoes.x[f] + Math.sin(a) * r, s.construcoes.z[f] + Math.cos(a) * r, 1);
+      irPara(
+        s,
+        i,
+        s.construcoes.x[f] + Math.sin(a) * r * leste(s.construcoes.z[f]),
+        s.construcoes.z[f] + Math.cos(a) * r,
+        1,
+      );
       return true;
     }
     if (!perto || !irParaAcampamento(s, i, s.rng.entre(2, 6))) fazerAqui(s, i, 0);
@@ -526,7 +555,7 @@ export const dormir: DefAcao = {
         const k = cama >> 3;
         const c = s.construcoes;
         const porta = distPorta(c.tipo[k]);
-        p.x[i] = c.x[k] + Math.sin(c.rot[k]) * porta;
+        p.x[i] = c.x[k] + Math.sin(c.rot[k]) * porta * leste(c.z[k]);
         p.z[i] = c.z[k] + Math.cos(c.rot[k]) * porta;
       }
       s.cama[i] = -1;
@@ -671,7 +700,7 @@ export const cacar: DefAcao = {
     p.visual[i] = Visual.Lutando;
     if (a < 0 || !s.animais.vivo[a]) return terminar(s, i);
     // Se o animal fugiu para longe, volta a perseguir.
-    if (Math.hypot(s.animais.x[a] - p.x[i], s.animais.z[a] - p.z[i]) > 6) {
+    if (dist(s.animais.x[a], s.animais.z[a], p.x[i], p.z[i]) > 6) {
       p.fase[i] = Fase.Indo;
       p.modo[i] = Modo.Animal;
       p.timer[i] = 20; // persegue mais um pouco
@@ -715,7 +744,7 @@ export const cacar: DefAcao = {
       if (s.animais.tipo[a] === TipoAnimal.Mamute)
         s.evento(
           'outro',
-          `${p.nomes[i]} e companheiros abateram um mamute!`,
+          `${p.nomes[i]} e companheiros abateram um ${s.animais.nome(a)}!`,
           todos.map((j) => p.uid[j]),
         );
       return;
@@ -728,7 +757,7 @@ export const cacar: DefAcao = {
   },
   pensar: (s, i, indo) => {
     const a = s.pessoas.alvoRecurso[i];
-    const nome = a >= 0 ? (ANIMAIS[s.animais.tipo[a]]?.nome ?? 'bicho') : 'bicho';
+    const nome = a >= 0 ? s.animais.nome(a) : 'bicho';
     return indo ? `Vou caçar aquele ${nome}.` : 'Agora! Não deixa escapar!';
   },
 };
@@ -775,7 +804,7 @@ export const fazerFogo: DefAcao = {
     const p = s.pessoas;
     if (!p.sabe(i, K.Fogo)) return IMPOSSIVEL;
     const g = s.grupos[p.bando[i]];
-    if (Math.hypot(g.x - p.x[i], g.z - p.z[i]) > 250) return IMPOSSIVEL;
+    if (dist(g.x, g.z, p.x[i], p.z[i]) > 250) return IMPOSSIVEL;
     const f = s.fogueiraDoGrupo(p.bando[i]);
     if (f >= 0 && s.construcoes.valor[f] > 200) return IMPOSSIVEL;
     const anoitecendo = s.hora > 17 || s.hora < 6;
@@ -880,7 +909,7 @@ export const construir: DefAcao = {
     const p = s.pessoas;
     if (!p.sabe(i, K.Abrigo) || s.ehNoite) return IMPOSSIVEL;
     const g = s.grupos[p.bando[i]];
-    if (Math.hypot(g.x - p.x[i], g.z - p.z[i]) > 300) return IMPOSSIVEL;
+    if (dist(g.x, g.z, p.x[i], p.z[i]) > 300) return IMPOSSIVEL;
     const obra = s.obraNecessaria(p.bando[i], i);
     if (obra < 0) return IMPOSSIVEL;
     return (
@@ -905,7 +934,7 @@ export const construir: DefAcao = {
     for (let t = 0; t < 14; t++) {
       const raio = s.rng.entre(9, 16 + t * 2);
       const a = s.rng.entre(0, Math.PI * 2);
-      const x = g.x + Math.sin(a) * raio;
+      const x = g.x + Math.sin(a) * raio * leste(g.z);
       const z = g.z + Math.cos(a) * raio;
       if (!s.nav.passavel(x, z) || !s.planoEm(x, z, 2.5) || !s.cabe(obra, x, z, g)) continue;
       irPara(s, i, x, z, 1.5);
@@ -927,7 +956,7 @@ export const construir: DefAcao = {
       // Casas e celeiros ficam de frente para o meio do acampamento.
       const rot =
         tipo >= TipoConstrucao.Casa
-          ? Math.atan2(g.x - x, g.z - z) + s.rng.entre(-0.2, 0.2)
+          ? rumoAte(x, z, g.x, g.z) + s.rng.entre(-0.2, 0.2)
           : s.rng.entre(0, Math.PI * 2);
       const k = s.erguer(tipo, x, z, p.bando[i], 0, rot, p.uid[i], 5);
       if (k < 0) return terminar(s, i);
@@ -952,7 +981,7 @@ export const guardarComida: DefAcao = {
     const p = s.pessoas;
     if (p.carregando[i] < 30 || p.comida[i] < 40) return IMPOSSIVEL;
     const g = s.grupos[p.bando[i]];
-    if (Math.hypot(g.x - p.x[i], g.z - p.z[i]) > 350) return IMPOSSIVEL;
+    if (dist(g.x, g.z, p.x[i], p.z[i]) > 350) return IMPOSSIVEL;
     return (
       0.25 +
       p.traco(i, T.Conscienciosidade) * 0.35 +

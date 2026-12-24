@@ -1,3 +1,4 @@
+import { dist2 } from '../mundo/geo';
 import type { Simulacao } from '../simulacao';
 import { Acao, MAX_CRENCAS, N_ACOES } from '../pessoas/pessoas';
 import { N_TRACOS, T } from '../pessoas/tracos';
@@ -77,9 +78,7 @@ export function pessoasDoAlvo(s: Simulacao, alvo: Alvo): number[] {
   const lista: number[] = [];
   for (let i = 0; i < p.usados; i++) {
     if (!p.vivo[i] || p.idade[i] < 4) continue;
-    const dx = p.x[i] - alvo.x;
-    const dz = p.z[i] - alvo.z;
-    if (dx * dx + dz * dz <= r2) lista.push(i);
+    if (dist2(p.x[i], p.z[i], alvo.x, alvo.z) <= r2) lista.push(i);
   }
   return lista;
 }

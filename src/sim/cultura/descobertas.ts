@@ -1,3 +1,4 @@
+import { dx } from '../mundo/geo';
 import type { Simulacao } from '../simulacao';
 import { Acao, Fase } from '../pessoas/pessoas';
 import { T } from '../pessoas/tracos';
@@ -110,15 +111,17 @@ export function podeTentar(s: Simulacao, i: number, k: number): boolean {
  */
 export function experienciasDiarias(s: Simulacao): void {
   const p = s.pessoas;
-  const brotam = s.estacao === 'Primavera' || s.estacao === 'Verão';
   // Restos de comida jogados em volta do acampamento brotam na primavera e no verão.
   // (Os restos vão apodrecendo; o que caiu no outono ainda pode brotar na primavera.)
   const brotos = new Float32Array(s.grupos.length);
   for (let g = 0; g < s.grupos.length; g++) {
     const sem = s.sementes[g] ?? 0;
+    s.situar(s.grupos[g].x, s.grupos[g].z);
+    const brotam = s.estacao === 'Primavera' || s.estacao === 'Verão';
     if (brotam) brotos[g] = Math.min(1, sem / 600);
     s.sementes[g] = sem * 0.95;
   }
+  s.situarEmCasa();
   // Fogo de raio no verão (natureza, não progresso): às vezes uma árvore pega fogo.
   if (s.estacao === 'Verão' && s.rng.chance(0.12)) s.raioIncendio();
   const comidaNoChao = s.grupos.map((g) => {
@@ -129,7 +132,7 @@ export function experienciasDiarias(s: Simulacao): void {
   for (let i = 0; i < p.usados; i++) {
     if (!p.vivo[i] || p.idade[i] < 8) continue;
     const g = s.grupos[p.bando[i]];
-    const perto = g && Math.abs(p.x[i] - g.x) < 40 && Math.abs(p.z[i] - g.z) < 40;
+    const perto = g && Math.abs(dx(g.x, g.z, p.x[i], p.z[i])) < 40 && Math.abs(p.z[i] - g.z) < 40;
     if (perto && brotos[p.bando[i]] > 0) experiencia(s, i, K.Agricultura, 0.006 * brotos[p.bando[i]]);
     if (perto && g && s.rocasDoGrupo(g.id).length) {
       // Quem planta fica: morar anos no mesmo abrigo que molha faz pensar numa casa de verdade.

@@ -1,3 +1,4 @@
+import { dist, rumoAte } from '../../mundo/geo';
 import { Acao, Fase, Visual } from '../../pessoas/pessoas';
 import { T } from '../../pessoas/tracos';
 import { C } from '../../cultura/crencas';
@@ -207,7 +208,7 @@ export const conversar: DefAcao = {
     const p = s.pessoas;
     p.visual[i] = Visual.Parado;
     const j = alvoValido(s, i);
-    if (j >= 0) p.rumo[i] = Math.atan2(p.x[j] - p.x[i], p.z[j] - p.z[i]);
+    if (j >= 0) p.rumo[i] = rumoAte(p.x[i], p.z[i], p.x[j], p.z[j]);
     p.timer[i] -= dt;
     if (p.timer[i] > 0) return;
     if (j >= 0) s.aoConversar(i, j);
@@ -455,7 +456,7 @@ export const cuidarFilho: DefAcao = {
     const p = s.pessoas;
     const f = s.filhoQuePrecisa(i);
     if (f < 0) return IMPOSSIVEL;
-    const longe = Math.hypot(p.x[f] - p.x[i], p.z[f] - p.z[i]) > 25 ? 0.25 : 0;
+    const longe = dist(p.x[f], p.z[f], p.x[i], p.z[i]) > 25 ? 0.25 : 0;
     return (
       p.traco(i, T.Protecao) * 0.45 +
       falta(p.comida[f]) * 1.3 +

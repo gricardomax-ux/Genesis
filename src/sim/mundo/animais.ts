@@ -1,7 +1,8 @@
 import type { Rng } from '../../shared/rng';
 import { Bioma } from '../../shared/tipos';
-import type { Navegacao } from './navegacao';
-import type { GradeDinamica } from '../espacial-dinamico';
+import { dist, dist2, dx as difX, leste } from './geo';
+import type { Chao } from './navegacao';
+import type { Vizinhos } from '../espacial-dinamico';
 
 /** Tipos de animal de caça. */
 export const enum TipoAnimal {
@@ -56,6 +57,15 @@ export const ANIMAIS: DefAnimal[] = [
   },
 ];
 
+/** O que os animais precisam saber da Terra. */
+export interface FaunaTerra {
+  /** Acampamentos com gente. */
+  povos(): { x: number; z: number }[];
+  /** Quanta caça o lugar sustenta (0 a 1). */
+  caca(x: number, z: number): number;
+  elefante(x: number, z: number): boolean;
+}
+
 interface Manada {
   tipo: TipoAnimal;
   x: number;
@@ -84,12 +94,21 @@ export class Animais {
   readonly manadas: Manada[] = [];
   usados = 0;
   private buscaVizinhos = new Int32Array(64);
+  /** Na Terra os bichos só existem em volta de onde vive gente. */
+  private terra: FaunaTerra | null = null;
 
   constructor(
-    private readonly nav: Navegacao,
+    private readonly nav: Chao,
     private readonly rng: Rng,
     abundancia: number,
+    onde: number | FaunaTerra,
   ) {
+    if (typeof onde !== 'number') {
+      this.terra = onde;
+      this.abundancia = abundancia;
+      return;
+    }
+    this.meio = onde / 2;
     const qtd: [TipoAnimal, number][] = [
       [TipoAnimal.Cervo, Math.round(8 + abundancia * 8)],
       [TipoAnimal.Javali, Math.round(4 + abundancia * 4)],
@@ -98,8 +117,50 @@ export class Animais {
     for (const [tipo, n] of qtd) for (let k = 0; k < n; k++) this.criarManada(tipo);
   }
 
-  private pontoDePasto(): [number, number] | null {
-    const meio = this.nav.terreno.tamanho / 2;
+  private readonly meio: number = 0;
+  private readonly abundancia: number = 0;
+
+  /** Lugar bom para uma manada perto de algum povo, fora da vista do acampamento. */
+  private pastoNaTerra(tipo: TipoAnimal): [number, number] | null {
+    const t = this.terra!;
+    const povos = t.povos();
+    if (!povos.length) return null;
+    const p = povos[this.rng.inteiro(0, povos.length - 1)];
+    for (let k = 0; k < 30; k++) {
+      const a = this.rng.entre(0, Math.PI * 2);
+      const d = this.rng.entre(110, 420);
+      const x = p.x + Math.sin(a) * d * leste(p.z);
+      const z = p.z + Math.cos(a) * d;
+      if (this.rng.chance(1 - t.caca(x, z)) || !this.bomPasto(x, z)) continue;
+      if (tipo === TipoAnimal.Mamute && povos.some((g) => dist(g.x, g.z, x, z) < 120)) continue;
+      return [x, z];
+    }
+    return null;
+  }
+
+  private bomPasto(x: number, z: number): boolean {
+    const b = this.nav.bioma(x, z);
+    return (b === Bioma.Campo || b === Bioma.Floresta || b === Bioma.Morro) && this.nav.passavel(x, z);
+  }
+
+  /** Terra: manadas longe de todo mundo somem, e outras chegam perto dos povos. */
+  povoar(): void {
+    const t = this.terra;
+    if (!t) return;
+    const povos = t.povos();
+    this.manadas.forEach((m, id) => {
+      if (povos.some((g) => dist(g.x, g.z, m.x, m.z) < 750)) return;
+      for (let i = 0; i < this.usados; i++) if (this.manada[i] === id) this.vivo[i] = 0;
+      m.extinta = Infinity;
+    });
+    const alvo = Math.min(56, Math.round(9 + povos.length * (0.5 + this.abundancia * 0.4)));
+    for (let n = this.manadas.length; n < alvo; n++)
+      this.criarManada(n % 9 === 4 ? TipoAnimal.Mamute : n % 3 === 1 ? TipoAnimal.Javali : TipoAnimal.Cervo);
+  }
+
+  private pontoDePasto(tipo: TipoAnimal): [number, number] | null {
+    if (this.terra) return this.pastoNaTerra(tipo);
+    const meio = this.meio;
     for (let t = 0; t < 60; t++) {
       const x = this.rng.entre(-meio * 0.9, meio * 0.9);
       const z = this.rng.entre(-meio * 0.9, meio * 0.9);
@@ -111,7 +172,7 @@ export class Animais {
   }
 
   private criarManada(tipo: TipoAnimal, reaproveitar = -1): void {
-    const p = this.pontoDePasto();
+    const p = this.pontoDePasto(tipo);
     if (!p) return;
     const m: Manada = { tipo, x: p[0], z: p[1], alvoX: p[0], alvoZ: p[1], timer: 0, extinta: 0 };
     let id = reaproveitar;
@@ -140,7 +201,7 @@ export class Animais {
     const raio = m.tipo === TipoAnimal.Mamute ? 9 : 6;
     this.offX[i] = this.rng.entre(-raio, raio);
     this.offZ[i] = this.rng.entre(-raio, raio);
-    this.x[i] = m.x + this.offX[i];
+    this.x[i] = m.x + this.offX[i] * leste(m.z);
     this.z[i] = m.z + this.offZ[i];
     this.rumo[i] = this.rng.entre(-Math.PI, Math.PI);
   }
@@ -162,7 +223,7 @@ export class Animais {
     let d2m = raio * raio;
     for (let i = 0; i < this.usados; i++) {
       if (!this.vivo[i] || (filtro && !filtro(i))) continue;
-      const d2 = (this.x[i] - x) ** 2 + (this.z[i] - z) ** 2;
+      const d2 = dist2(this.x[i], this.z[i], x, z);
       if (d2 < d2m) {
         d2m = d2;
         melhor = i;
@@ -172,14 +233,14 @@ export class Animais {
   }
 
   /** Atualiza manadas e animais. Chamar a cada poucos ticks com o dt acumulado. */
-  atualizar(dt: number, pessoas: GradeDinamica, px: Float32Array, pz: Float32Array): void {
+  atualizar(dt: number, pessoas: Vizinhos, px: Float32Array, pz: Float32Array): void {
     // Centros das manadas passeiam.
     for (const m of this.manadas) {
       m.timer -= dt;
       if (m.timer <= 0) {
         m.timer = this.rng.entre(40, 120);
         for (let t = 0; t < 8; t++) {
-          const ax = m.x + this.rng.entre(-150, 150);
+          const ax = m.x + this.rng.entre(-150, 150) * leste(m.z);
           const az = m.z + this.rng.entre(-150, 150);
           const b = this.nav.bioma(ax, az);
           if (this.nav.passavel(ax, az) && (b === Bioma.Campo || b === Bioma.Floresta || b === Bioma.Morro)) {
@@ -189,12 +250,12 @@ export class Animais {
           }
         }
       }
-      const dx = m.alvoX - m.x;
+      const dx = difX(m.x, m.z, m.alvoX, m.alvoZ);
       const dz = m.alvoZ - m.z;
       const d = Math.hypot(dx, dz);
       if (d > 1) {
         const v = Math.min(d, 0.7 * dt);
-        const nx = m.x + (dx / d) * v;
+        const nx = m.x + (dx / d) * v * leste(m.z);
         const nz = m.z + (dz / d) * v;
         if (this.nav.passavel(nx, nz)) {
           m.x = nx;
@@ -207,7 +268,7 @@ export class Animais {
       if (!this.vivo[i]) continue;
       const def = ANIMAIS[this.tipo[i]];
       const m = this.manadas[this.manada[i]];
-      let tx = m.x + this.offX[i];
+      let tx = m.x + this.offX[i] * leste(m.z);
       let tz = m.z + this.offZ[i];
       let vel = def.velocidade * 0.35;
       const n = pessoas.consultar(this.x[i], this.z[i], def.fuga, this.buscaVizinhos);
@@ -221,21 +282,21 @@ export class Animais {
         }
         mx /= n;
         mz /= n;
-        const fx = this.x[i] - mx;
+        const fx = difX(mx, mz, this.x[i], this.z[i]);
         const fz = this.z[i] - mz;
         const fd = Math.hypot(fx, fz) || 1;
-        tx = this.x[i] + (fx / fd) * 20;
+        tx = this.x[i] + (fx / fd) * 20 * leste(this.z[i]);
         tz = this.z[i] + (fz / fd) * 20;
         vel = def.velocidade;
-        m.alvoX = m.x + (fx / fd) * 60;
+        m.alvoX = m.x + (fx / fd) * 60 * leste(m.z);
         m.alvoZ = m.z + (fz / fd) * 60;
       }
-      const dx = tx - this.x[i];
+      const dx = difX(this.x[i], this.z[i], tx, tz);
       const dz = tz - this.z[i];
       const d = Math.hypot(dx, dz);
       if (d < 0.5) continue;
       const v = Math.min(d, vel * dt);
-      const nx = this.x[i] + (dx / d) * v;
+      const nx = this.x[i] + (dx / d) * v * leste(this.z[i]);
       const nz = this.z[i] + (dz / d) * v;
       if (this.nav.passavel(nx, nz)) {
         this.x[i] = nx;
@@ -247,6 +308,7 @@ export class Animais {
 
   /** Uma vez por dia: manadas crescem na primavera/verão; manadas extintas voltam depois de um tempo. */
   diario(estacao: string, segundosPorDia: number): void {
+    this.povoar();
     const contagem = new Array(this.manadas.length).fill(0);
     for (let i = 0; i < this.usados; i++) if (this.vivo[i]) contagem[this.manada[i]]++;
     this.manadas.forEach((m, id) => {
@@ -268,7 +330,13 @@ export class Animais {
     });
   }
 
-  /** [x, z, rumo, tipo] dos animais vivos, para a tela. */
+  /** Nome do bicho: onde não faz frio, o bicho grande é o elefante. */
+  nome(i: number): string {
+    if (this.tipo[i] === TipoAnimal.Mamute && this.terra?.elefante(this.x[i], this.z[i])) return 'elefante';
+    return ANIMAIS[this.tipo[i]]?.nome ?? 'bicho';
+  }
+
+  /** [x, z, rumo, tipo (3 = elefante), espaço] dos animais vivos, para a tela. */
   quadro(): Float32Array {
     const out = new Float32Array(this.contar() * 5);
     let k = 0;
@@ -277,7 +345,8 @@ export class Animais {
       out[k++] = this.x[i];
       out[k++] = this.z[i];
       out[k++] = this.rumo[i];
-      out[k++] = this.tipo[i];
+      out[k++] =
+        this.tipo[i] === TipoAnimal.Mamute && this.terra?.elefante(this.x[i], this.z[i]) ? 3 : this.tipo[i];
       out[k++] = i;
     }
     return out;

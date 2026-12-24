@@ -69,6 +69,11 @@ export class EfeitosPoderes {
     this.clarao = this.forcaChuva = 0;
   }
 
+  /** Leva os efeitos em curso para a cena montada em volta de outro ponto. */
+  mover(m: THREE.Matrix4): void {
+    for (const v of this.vivos) v.obj.applyMatrix4(m);
+  }
+
   mostrar(e: EfeitoVisto, agora: number, camera: THREE.Camera): void {
     if (e.tipo === 'raio') this.raio(e.x, e.z, agora, camera);
     else if (e.tipo === 'incendio') this.queimado(e.x, e.z, agora, true);
@@ -241,7 +246,10 @@ export class EfeitosPoderes {
         c.scale.set(1.3 * f, 2.2 * f, 1).multiplyScalar(alto * 0.27);
         c.material.opacity = fogo * f;
       });
-      if (seg < (arvore < 0 && !casa ? 9 : 38)) this.fumaca.push(ax, y + alto * 0.9 + 0.2, az);
+      if (seg < (arvore < 0 && !casa ? 9 : 38)) {
+        const f = new THREE.Vector3(ax, y + alto * 0.9 + 0.2, az).applyMatrix4(g.matrix);
+        this.fumaca.push(f.x, f.y, f.z);
+      }
     });
   }
 

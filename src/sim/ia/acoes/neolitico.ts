@@ -1,3 +1,4 @@
+import { dist, dx, leste } from '../../mundo/geo';
 import type { Simulacao } from '../../simulacao';
 import { Acao, Fase, Visual } from '../../pessoas/pessoas';
 import { T } from '../../pessoas/tracos';
@@ -24,7 +25,7 @@ function rocaParaCuidar(s: Simulacao, g: number): number {
   let maisVelha = Infinity;
   for (const k of s.rocasDoGrupo(g)) {
     if (!c.ativo[k] || c.tipo[k] !== TipoConstrucao.Roca) continue;
-    if (Math.abs(c.x[k] - grupo.x) > 60 || Math.abs(c.z[k] - grupo.z) > 60) continue;
+    if (Math.abs(dx(grupo.x, grupo.z, c.x[k], c.z[k])) > 60 || Math.abs(c.z[k] - grupo.z) > 60) continue;
     if (c.aux[k] < maisVelha) {
       maisVelha = c.aux[k];
       melhor = k;
@@ -61,7 +62,7 @@ export const plantar: DefAcao = {
       for (let t = 0; t < 8; t++) {
         const ang = s.rng.entre(0, Math.PI * 2);
         const d = s.rng.entre(24, 46);
-        const x = grupo.x + Math.cos(ang) * d;
+        const x = grupo.x + Math.cos(ang) * d * leste(grupo.z);
         const z = grupo.z + Math.sin(ang) * d;
         if (!s.nav.passavel(x, z) || !s.chaoSeco(x, z, 4.5) || !s.cabe(TipoConstrucao.Roca, x, z, grupo))
           continue;
@@ -144,7 +145,7 @@ export const domesticar: DefAcao = {
     const a = p.alvoRecurso[i];
     p.visual[i] = Visual.Agachado;
     if (a < 0 || !s.animais.vivo[a]) return terminar(s, i);
-    if (Math.hypot(s.animais.x[a] - p.x[i], s.animais.z[a] - p.z[i]) > 6) {
+    if (dist(s.animais.x[a], s.animais.z[a], p.x[i], p.z[i]) > 6) {
       p.fase[i] = Fase.Indo;
       p.modo[i] = Modo.Animal;
       return;

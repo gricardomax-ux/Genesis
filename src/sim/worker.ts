@@ -13,6 +13,10 @@ import { Simulacao } from './simulacao';
 import { fotografar, restaurar } from './salvar';
 import { gravarMundo, lerMundo } from '../shared/saves';
 import type { ConfigMundo } from '../shared/tipos';
+import { Terra } from '../terra/dados';
+import { Recursos } from './mundo/recursos';
+import { Trilhas } from './mundo/trilhas';
+import type { TrilhasTerra } from './mundo/terra-trilhas';
 import { usarPoder } from './deus';
 import { buscarPessoas } from './busca-pessoas';
 import { plantarIdeia, plantarResolvida, resumoIdeias } from './cultura/ideias';
@@ -28,6 +32,9 @@ const INTERVALO_CONSTRUCOES_MS = 1500;
 const ESCALA_PULO = 10;
 
 let sim: Simulacao | null = null;
+let terra: Terra | null = null;
+/** Onde a câmera está na Terra. */
+let olhar = { x: 0, z: 0, dist: 1e9 };
 /** Identidade do mundo atual, para salvar. */
 let mundo: { id: string; config: ConfigMundo; criadoEm: number } | null = null;
 let segundoPlano = false;
@@ -74,9 +81,15 @@ function enviarQuadro(agora: number): void {
   const posicoes = sim.quadro();
   const transf: Transferable[] = [posicoes.buffer];
   let frutos: Uint8Array | undefined;
+  let frutas: Float32Array | undefined;
   if (agora - ultimoFrutos > INTERVALO_FRUTOS_MS) {
-    frutos = sim.recursos.niveis();
-    transf.push(frutos.buffer);
+    if (sim.recursos instanceof Recursos) {
+      frutos = sim.recursos.niveis();
+      transf.push(frutos.buffer);
+    } else {
+      frutas = olhar.dist < 260 ? sim.recursos.frutasPerto(olhar.x, olhar.z, 150) : new Float32Array(0);
+      transf.push(frutas.buffer);
+    }
     ultimoFrutos = agora;
   }
   const animais = sim.animais.quadro();
@@ -92,9 +105,15 @@ function enviarQuadro(agora: number): void {
     ultimoConstrucoes = agora;
   }
   let trilhas: Uint8Array | undefined;
+  let trilhasTerra: ReturnType<TrilhasTerra['janela']> | undefined;
   if (agora - ultimoTrilhas > INTERVALO_TRILHAS_MS) {
-    trilhas = sim.trilhas.quadro();
-    transf.push(trilhas.buffer);
+    if (sim.trilhas instanceof Trilhas) {
+      trilhas = sim.trilhas.quadro();
+      transf.push(trilhas.buffer);
+    } else if (olhar.dist < 1200) {
+      trilhasTerra = sim.trilhas.janela(olhar.x, olhar.z);
+      transf.push(trilhasTerra.dados.buffer);
+    }
     ultimoTrilhas = agora;
   }
   let aldeias: AldeiaVista[] | undefined;
@@ -115,6 +134,7 @@ function enviarQuadro(agora: number): void {
       populacao: sim.pessoas.vivos,
       mortes: sim.mortes,
       frutos,
+      frutas,
       animais,
       construcoes,
       eventos: eventos.length ? eventos.slice(-30) : undefined,
@@ -124,6 +144,7 @@ function enviarQuadro(agora: number): void {
       leituras: leituras.length ? leituras : undefined,
       grupos: sim.gruposAtivos(),
       trilhas,
+      trilhasTerra,
       aldeias,
     },
     transf,
@@ -179,34 +200,45 @@ function laco(): void {
 
 setInterval(laco, 8);
 
-/** Troca o mundo atual e manda terreno e cenário para a tela montar. */
-function comecar(nova: Simulacao, id: string, config: ConfigMundo, criadoEm: number): void {
-  sim = nova;
-  mundo = { id, config, criadoEm };
-  for (const u of marcados) sim.marcados.add(u);
+/** Mapa antigo: a tela recebe o terreno e o cenário inteiros. */
+function mandarMapa(s: Simulacao, config: ConfigMundo): void {
   // Copia os arrays do terreno para transferir sem perder a cópia do worker.
-  const t = {
-    ...sim.terreno,
-    alturas: sim.terreno.alturas.slice(),
-    biomas: sim.terreno.biomas.slice(),
-    aguaDoce: sim.terreno.aguaDoce.slice(),
+  const terreno = {
+    ...s.terreno,
+    alturas: s.terreno.alturas.slice(),
+    biomas: s.terreno.biomas.slice(),
+    aguaDoce: s.terreno.aguaDoce.slice(),
   };
-  const c = sim.cenario;
+  const c = s.cenario;
   const cenario = {
     arvores: c.arvores.slice(),
     pedras: c.pedras.slice(),
     arbustos: c.arbustos.slice(),
-    cavernas: sim.cavernas.slice(),
+    cavernas: s.cavernas.slice(),
   };
-  enviar({ tipo: 'mundoPronto', config, terreno: t, cenario }, [
-    t.alturas.buffer,
-    t.biomas.buffer,
-    t.aguaDoce.buffer,
+  enviar({ tipo: 'mundoPronto', config, mapa: { terreno, cenario }, casa: s.casa }, [
+    terreno.alturas.buffer,
+    terreno.biomas.buffer,
+    terreno.aguaDoce.buffer,
     cenario.arvores.buffer,
     cenario.pedras.buffer,
     cenario.arbustos.buffer,
     cenario.cavernas.buffer,
   ]);
+}
+
+/** Troca o mundo atual e manda terreno e cenário para a tela montar. */
+function comecar(nova: Simulacao, id: string, config: ConfigMundo, criadoEm: number): void {
+  sim = nova;
+  mundo = { id, config, criadoEm };
+  for (const u of marcados) sim.marcados.add(u);
+  const mais = sim.membros.reduce((m, l, g) => (l.length > sim!.membros[m].length ? g : m), 0);
+  const g = sim.grupos[mais];
+  const casa: [number, number] = sim.tempo > 0 && g ? [g.x, g.z] : sim.casa;
+  if (sim.globo) {
+    olhar = { x: casa[0], z: casa[1], dist: 200 };
+    enviar({ tipo: 'mundoPronto', config, mapa: null, casa });
+  } else mandarMapa(sim, config);
   versaoAparenciaEnviada = -1;
   acumulado = 0;
   ticksPulo = 0;
@@ -221,7 +253,7 @@ function comecar(nova: Simulacao, id: string, config: ConfigMundo, criadoEm: num
 async function abrir(id: string): Promise<void> {
   try {
     const { resumo, foto } = await lerMundo(id);
-    comecar(restaurar(resumo.config, foto), id, resumo.config, resumo.criadoEm);
+    comecar(restaurar(resumo.config, foto, terra ?? undefined), id, resumo.config, resumo.criadoEm);
   } catch (e) {
     enviar({ tipo: 'mundoFalhou', mensagem: e instanceof Error ? e.message : String(e) });
   }
@@ -247,7 +279,15 @@ self.onmessage = (ev: MessageEvent<MsgParaSim>) => {
   try {
     switch (msg.tipo) {
       case 'criarMundo':
-        comecar(new Simulacao(msg.config), msg.id, msg.config, Date.now());
+        comecar(new Simulacao(msg.config, terra ?? undefined), msg.id, msg.config, Date.now());
+        break;
+      case 'terra':
+        terra = new Terra(msg.dados);
+        break;
+      case 'olhar':
+        // Andou bastante: as trilhas do lugar novo vão já.
+        if (Math.abs(msg.x - olhar.x) + Math.abs(msg.z - olhar.z) > 150) ultimoTrilhas = -1e9;
+        olhar = msg;
         break;
       case 'abrirMundo':
         void abrir(msg.id);

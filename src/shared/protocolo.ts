@@ -1,3 +1,4 @@
+import type { TerraCompacta } from '../terra/dados';
 import type { ConfigMundo, DadosCenario, DadosTerreno } from './tipos';
 import type { IdeiaEscolhida, IdeiaResolvida } from '../ideias/gramatica';
 import type { EfeitoVisto, LeituraDoPovo, Poder, TipoClima } from './poderes';
@@ -169,6 +170,10 @@ export interface DescobertaVista {
 /** Mensagens da interface para o worker da simulação. */
 export type MsgParaSim =
   | { tipo: 'criarMundo'; id: string; config: ConfigMundo }
+  /** O mapa da Terra, mandado uma vez, antes de criar ou abrir um mundo nela. */
+  | { tipo: 'terra'; dados: TerraCompacta }
+  /** Para onde a câmera olha na Terra: frutas e trilhas só vêm dali. */
+  | { tipo: 'olhar'; x: number; z: number; dist: number }
   /** Abre um mundo salvo no aparelho. */
   | { tipo: 'abrirMundo'; id: string }
   /** Grava o mundo atual no aparelho (responde 'salvo'). */
@@ -207,7 +212,14 @@ export type MsgDaSim =
   | { tipo: 'salvo'; erro?: string }
   /** Não deu para criar ou abrir o mundo. */
   | { tipo: 'mundoFalhou'; mensagem: string }
-  | { tipo: 'mundoPronto'; config: ConfigMundo; terreno: DadosTerreno; cenario: DadosCenario }
+  | {
+      tipo: 'mundoPronto';
+      config: ConfigMundo;
+      /** O mapa antigo, ou null na Terra. */
+      mapa: { terreno: DadosTerreno; cenario: DadosCenario } | null;
+      /** Onde o povo está (o berço, num mundo novo). */
+      casa: [number, number];
+    }
   | {
       tipo: 'quadro';
       tempo: number;
@@ -217,6 +229,8 @@ export type MsgDaSim =
       mortes: number;
       /** Nível de frutas (0 a 255) por fonte, enviado de vez em quando. */
       frutos?: Uint8Array;
+      /** Fontes de comida perto da câmera, na Terra: [x, z, tamanho, giro, planta, nível]. */
+      frutas?: Float32Array;
       /** [x, z, rumo, tipo, espaço] por animal vivo. */
       animais: Float32Array;
       /** Construções [tipo, x, z, valor, rot, grupo], enviadas de vez em quando. */
@@ -234,6 +248,8 @@ export type MsgDaSim =
       grupos: number;
       /** Trilhas batidas (0 a 255 por quadradinho do mapa), de tempos em tempos. */
       trilhas?: Uint8Array;
+      /** Na Terra: só uma janela do mapa, com o canto e o lado dela em metros. */
+      trilhasTerra?: { dados: Uint8Array; x: number; z: number; lado: number };
       /** Aldeias, para os nomes no mapa, de tempos em tempos. */
       aldeias?: AldeiaVista[];
     }

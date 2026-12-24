@@ -1,67 +1,17 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { folhagem, geometriasArvores, pintar, tronco } from '../render/cenario-mesh';
+import { folhagem, geometriaPedra, geometriasArvores, pintar, tronco } from '../render/cenario-mesh';
 import { materialNatural } from '../render/texturas';
 import type { Terra } from './dados';
 import { encolhe, noGlobo, referencia } from './esfera';
+import { CAMPOS_PLANTA, LADO, larguraQuadro, Planta, sortearPlantas } from './plantas';
 
-/** Lado de cada quadrado de plantas, em metros. */
-const LADO = 64;
 /** Até onde as plantas aparecem em volta do ponto que a câmera mira. */
 const ALCANCE = 520;
 
-enum Planta {
-  Copada,
-  Pinheiro,
-  Palmeira,
-  Acacia,
-  Cacto,
-  Arbusto,
-  /** De longe, a mesma árvore e o mesmo arbusto com bem menos triângulos. */
-  CopadaLonge,
-  ArbustoLonge,
-}
-const N_PLANTAS = 6;
-const MAXIMO = [900, 4800, 1600, 900, 500, 700, 7000, 3000];
+const MAXIMO = [900, 4800, 1600, 900, 500, 700, 7000, 3000, 400];
 /** A partir daqui usa a versão simples. */
 const LONGE = 110;
-
-/** Por clima (código de Köppen-Geiger): plantas por quadrado e a chance de cada uma. */
-const FLORA: [quantas: number, ...chances: number[]][] = (() => {
-  //            quantas  copada pinh  palm  acácia cacto arbusto
-  const selva: [number, ...number[]] = [44, 0.76, 0, 0.12, 0, 0, 0.12];
-  const moncao: [number, ...number[]] = [28, 0.72, 0, 0.14, 0, 0, 0.14];
-  const savana: [number, ...number[]] = [6, 0.14, 0, 0.02, 0.5, 0, 0.34];
-  const deserto: [number, ...number[]] = [0.5, 0, 0, 0.04, 0.06, 0.4, 0.5];
-  const deserFrio: [number, ...number[]] = [0.6, 0, 0, 0, 0, 0.1, 0.9];
-  const semiarido: [number, ...number[]] = [3, 0.04, 0, 0, 0.36, 0.1, 0.5];
-  const estepe: [number, ...number[]] = [2, 0.1, 0.05, 0, 0, 0, 0.85];
-  const mediter: [number, ...number[]] = [8, 0.4, 0.15, 0.02, 0, 0, 0.43];
-  const temper: [number, ...number[]] = [15, 0.72, 0.13, 0, 0, 0, 0.15];
-  const contin: [number, ...number[]] = [15, 0.45, 0.42, 0, 0, 0, 0.13];
-  const taiga: [number, ...number[]] = [23, 0.05, 0.87, 0, 0, 0, 0.08];
-  const tundra: [number, ...number[]] = [1, 0, 0.04, 0, 0, 0, 0.96];
-  const nada: [number, ...number[]] = [0, 0, 0, 0, 0, 0, 0];
-  const tres = <X>(x: X) => [x, x, x];
-  return [
-    nada,
-    selva,
-    moncao,
-    savana,
-    deserto,
-    deserFrio,
-    semiarido,
-    estepe,
-    ...tres(mediter),
-    ...tres(temper),
-    ...tres(temper),
-    ...[contin, contin, taiga, taiga],
-    ...[contin, contin, taiga, taiga],
-    ...[contin, contin, taiga, taiga],
-    tundra,
-    nada,
-  ];
-})();
 
 function acacia(): THREE.BufferGeometry {
   const copa = folhagem(
@@ -110,22 +60,12 @@ function cacto(): THREE.BufferGeometry {
   ])!;
 }
 
-/** Sorteio que só depende do lugar: a mesma árvore está sempre no mesmo ponto. */
-function sorteio(i: number, j: number): () => number {
-  let s = (Math.imul(i, 0x1f123bb5) ^ Math.imul(j, 0x5f356495) ^ 0x3c6ef372) >>> 0;
-  return () => {
-    s = (s + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(s ^ (s >>> 15), 1 | s);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 /** Árvores e arbustos em volta de onde a câmera olha, conforme o clima de cada lugar. */
 export class MatoTerra {
   readonly grupo = new THREE.Group();
   private readonly malhas: THREE.InstancedMesh[];
-  private readonly material = materialNatural({ side: THREE.DoubleSide }, 'planta');
+  readonly material = materialNatural({ side: THREE.DoubleSide }, 'planta');
+  private readonly pedra = materialNatural({ flatShading: true }, 'pedra');
   /** Quadrados já sorteados: x, y, z, tamanho, giro, planta, tom. */
   private readonly quadrados = new Map<string, Float32Array>();
   private cx = Infinity;
@@ -134,7 +74,11 @@ export class MatoTerra {
   /** Lugar no globo em volta do qual as plantas foram montadas. */
   private readonly lugar = new THREE.Matrix4();
 
-  constructor(private readonly terra: Terra) {
+  constructor(
+    private readonly terra: Terra,
+    /** Lugares onde nada é desenhado, em cima do morro das cavernas. */
+    private readonly ocupado: (x: number, z: number) => boolean,
+  ) {
     this.grupo.matrixAutoUpdate = false;
     const [comum, , pinheiro] = geometriasArvores();
     const arbusto = (detalhe: number) =>
@@ -161,51 +105,15 @@ export class MatoTerra {
         0,
       ),
     ])!;
-    this.malhas = [comum, pinheiro, palmeira(), acacia(), cacto(), arbusto(1), copadaLonge, arbusto(0)].map(
-      (g, k) => {
-        const m = new THREE.InstancedMesh(g, this.material, MAXIMO[k]);
-        m.setColorAt(0, new THREE.Color());
-        m.frustumCulled = false;
-        m.count = 0;
-        this.grupo.add(m);
-        return m;
-      },
-    );
-  }
-
-  /** Largura, no mapa, dos quadrados da fila j: maior perto dos polos, para medir sempre o mesmo. */
-  private largura(j: number): number {
-    return LADO / encolhe((j + 0.5) * LADO);
-  }
-
-  private sortear(i: number, j: number): Float32Array {
-    const r = sorteio(i, j);
-    const larg = this.largura(j);
-    const x0 = i * larg;
-    const z0 = j * LADO;
-    const [quantas, ...chances] = FLORA[this.terra.clima(x0 + larg / 2, z0 + LADO / 2)];
-    const s: number[] = [];
-    // O número de tentativas varia: clareiras e moitas mais fechadas.
-    for (let n = quantas * (0.45 + r() * 1.1) + r(); n >= 1; n--) {
-      const x = x0 + r() * larg;
-      const z = z0 + r() * LADO;
-      let q = r();
-      const tam = r();
-      const giro = r() * Math.PI * 2;
-      const tom = r();
-      let planta = 0;
-      while (planta < N_PLANTAS - 1 && (q -= chances[planta]) > 0) planta++;
-      if (this.terra.costa(x, z) < 5 || this.terra.rio(x, z) > -3) continue;
-      const h = this.terra.altura(x, z);
-      // Paredão não segura árvore.
-      if (
-        Math.abs(this.terra.altura(x + 3 / encolhe(z), z) - h) + Math.abs(this.terra.altura(x, z + 3) - h) >
-        4.2
-      )
-        continue;
-      s.push(x, h - 0.25, z, 0.72 + tam * 0.6, giro, planta, tom);
-    }
-    return Float32Array.from(s);
+    const formas = [comum, pinheiro, palmeira(), acacia(), cacto(), arbusto(1), copadaLonge, arbusto(0)];
+    this.malhas = [...formas, geometriaPedra()].map((g, k) => {
+      const m = new THREE.InstancedMesh(g, k === Planta.Pedra ? this.pedra : this.material, MAXIMO[k]);
+      m.setColorAt(0, new THREE.Color());
+      m.frustumCulled = false;
+      m.count = 0;
+      this.grupo.add(m);
+      return m;
+    });
   }
 
   /** `x`, `z`: onde a câmera mira; `dist`: distância dela até lá. */
@@ -236,7 +144,7 @@ export class MatoTerra {
       for (let j = -anel; j <= anel; j++)
         for (let i = -anel; i <= anel; i++) {
           if (Math.max(Math.abs(i), Math.abs(j)) !== anel) continue;
-          const ci = Math.floor(this.cx / this.largura(cj + j));
+          const ci = Math.floor(this.cx / larguraQuadro(cj + j));
           const k = `${ci + i}:${cj + j}`;
           let q = this.quadrados.get(k);
           if (!q) {
@@ -244,7 +152,7 @@ export class MatoTerra {
               this.faltam = true;
               continue;
             }
-            this.quadrados.set(k, (q = this.sortear(ci + i, cj + j)));
+            this.quadrados.set(k, (q = sortearPlantas(this.terra, ci + i, cj + j)));
           }
           perto.push(q);
         }
@@ -263,7 +171,7 @@ export class MatoTerra {
     const paraDentro = this.lugar.clone().invert();
     const ex = encolhe(this.cz);
     for (const lista of perto)
-      for (let k = 0; k < lista.length; k += 7) {
+      for (let k = 0; k < lista.length; k += CAMPOS_PLANTA) {
         const d = Math.hypot((lista[k] - this.cx) * ex, lista[k + 2] - this.cz);
         let planta = lista[k + 5] as Planta;
         if (d > LONGE && planta === Planta.Copada) planta = Planta.CopadaLonge;
@@ -271,7 +179,7 @@ export class MatoTerra {
         if (n[planta] >= MAXIMO[planta]) continue;
         // Na borda as plantas encolhem até sumir, em vez de aparecer de repente.
         const some = Math.min(1, (ALCANCE - d) / 130);
-        if (some <= 0) continue;
+        if (some <= 0 || this.ocupado(lista[k], lista[k + 2])) continue;
         const t = lista[k + 3] * some;
         noGlobo(lista[k], lista[k + 2], lista[k + 1], p).applyMatrix4(paraDentro);
         m.compose(p, q.setFromAxisAngle(cima, lista[k + 4]), e.set(t, t * (0.9 + lista[k + 6] * 0.3), t));
@@ -287,11 +195,17 @@ export class MatoTerra {
     });
   }
 
-  descartar(): void {
-    for (const m of this.malhas) {
-      m.geometry.dispose();
-      m.dispose();
-    }
-    this.material.dispose();
+  /** Árvores em volta de um ponto do mapa: x, z, tamanho, planta. */
+  arvoresPerto(x: number, z: number, raio: number): number[] {
+    const s: number[] = [];
+    const cj = Math.floor(z / LADO);
+    for (let j = cj - 1; j <= cj + 1; j++)
+      for (let i = -1; i <= 1; i++) {
+        const l = sortearPlantas(this.terra, Math.floor(x / larguraQuadro(j)) + i, j);
+        for (let k = 0; k < l.length; k += CAMPOS_PLANTA)
+          if (l[k + 5] <= Planta.Acacia && Math.hypot((l[k] - x) * encolhe(z), l[k + 2] - z) < raio)
+            s.push(l[k], l[k + 2], l[k + 3], l[k + 5]);
+      }
+    return s;
   }
 }

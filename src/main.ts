@@ -5,12 +5,12 @@
  */
 import './ui/estilo.css';
 import * as THREE from 'three';
-import type { AlvoIdeia, DetalhesPessoa, MsgDaSim, MsgParaSim } from './shared/protocolo';
+import type { AldeiaVista, AlvoIdeia, DetalhesPessoa, MsgDaSim, MsgParaSim } from './shared/protocolo';
 import { BuscaIdeias } from './ideias/busca';
-import { Bioma, type ConfigMundo, type DadosTerreno } from './shared/tipos';
+import { BERCO, Bioma, type ConfigMundo, type DadosCenario, type DadosTerreno } from './shared/tipos';
 import { acimaDaAgua, alturaEm, indiceMaisProximo } from './shared/terreno-util';
 import { dataDoTempo } from './shared/calendario';
-import { MAX_PESSOAS } from './sim/constantes';
+import { CAMPOS_QUADRO, MAX_PESSOAS } from './sim/constantes';
 import { Cena } from './render/cena';
 import { criarMeshTerreno } from './render/terreno-mesh';
 import { CenarioMesh } from './render/cenario-mesh';
@@ -24,7 +24,15 @@ import { Hud } from './ui/hud';
 import { MenuInicial, sementeAleatoria } from './ui/menu-inicial';
 import { aoMudarPreferencias, preferencias, vibrar } from './ui/config';
 import { AvisoDeitar, deitarTela } from './ui/tela-deitada';
-import { apagarMundo, deArquivo, gravarMundo, lerMundo, listarMundos, paraArquivo } from './shared/saves';
+import {
+  apagarMundo,
+  deArquivo,
+  gravarMundo,
+  lerMundo,
+  listarMundos,
+  paraArquivo,
+  type ResumoMundo,
+} from './shared/saves';
 import { PainelPessoa } from './ui/painel-pessoa';
 import { FeedEventos } from './ui/eventos';
 import { RotulosAldeias } from './ui/rotulos';
@@ -42,6 +50,10 @@ import type { Poder, TipoClima } from './shared/poderes';
 import { Som, type Arredores } from './som/som';
 import { iniciarPwa } from './pwa';
 import type { Planeta } from './terra/planeta';
+import { LARGURA, paraMapa as globoParaMapa } from './terra/dados';
+
+/** Raio do globo, em metros do jogo. */
+const RAIO = LARGURA / (2 * Math.PI);
 
 const canvas = document.getElementById('tela') as HTMLCanvasElement;
 const cena = new Cena(canvas);
@@ -57,13 +69,45 @@ let noMundo = false;
 let tempoMundo = 0;
 let ultimasConstrucoes: Float32Array = new Float32Array(0);
 
-const altura = (x: number, z: number) => (terreno ? alturaEm(terreno, x, z) : 0);
-const pessoas = new PessoasMesh(MAX_PESSOAS, altura);
-cena.cena.add(pessoas.grupo);
-const animais = new AnimaisMesh(altura);
-cena.cena.add(animais.grupo);
+/** O globo, baixado e montado uma vez só. */
+let planeta: Planeta | null = null;
+/** O mundo aberto é na Terra (e não num mapa antigo). */
+let naTerra = false;
+
+// Tudo o que é desenhado usa x, y e z da cena. Nos mapas antigos eles são os do próprio mapa; na
+// Terra, a cena é montada em volta de um ponto do globo, e `paraMapa` e `paraCena` fazem a troca.
+const altura = (x: number, z: number) =>
+  naTerra ? planeta!.ancora.altura(x, z) : terreno ? alturaEm(terreno, x, z) : 0;
+const pisada = (x: number, z: number) =>
+  naTerra ? planeta!.ancora.pisada(x, z) : Math.max(altura(x, z), -0.6);
+const paraMapa = (p: THREE.Vector3): THREE.Vector3 => {
+  if (naTerra) [p.x, p.z] = planeta!.ancora.noMapa(p.x, p.y, p.z);
+  return p;
+};
+const paraCena = (x: number, z: number): THREE.Vector3 =>
+  naTerra ? planeta!.ancora.naCena(x, z) : new THREE.Vector3(x, altura(x, z), z);
+/** Últimos quadros da simulação, com x e z do mapa. */
+let ultimasPosicoes: Float32Array = new Float32Array(0);
+let penultimasPosicoes: Float32Array = new Float32Array(0);
+let ultimosAnimais: Float32Array = new Float32Array(0);
+let ultimasAldeias: AldeiaVista[] = [];
+/** Onde uma pessoa está no mapa, mesmo longe da câmera. */
+function ondeNoMapa(i: number): { x: number; z: number } | null {
+  if (!naTerra) return pessoas.posicaoDe(i);
+  const o = i * CAMPOS_QUADRO;
+  if (i < 0 || !(ultimasPosicoes[o + 3] >= 0)) return null;
+  return { x: ultimasPosicoes[o], z: ultimasPosicoes[o + 1] };
+}
+
+const pessoas = new PessoasMesh(MAX_PESSOAS, pisada);
+/** O povo e o que é dele: some quando a câmera sobe para o espaço. */
+const gente = new THREE.Group();
+cena.cena.add(gente);
+gente.add(pessoas.grupo);
+const animais = new AnimaisMesh(pisada);
+gente.add(animais.grupo);
 const construcoes = new ConstrucoesMesh(altura);
-cena.cena.add(construcoes.grupo);
+gente.add(construcoes.grupo);
 
 // Anel dourado sob a pessoa selecionada (a "luz divina" do Modo Deus).
 const anel = new THREE.Mesh(
@@ -78,7 +122,7 @@ const anel = new THREE.Mesh(
 );
 anel.visible = false;
 anel.renderOrder = 2;
-cena.cena.add(anel);
+gente.add(anel);
 let selecionado = -1; // espaço (índice) da pessoa selecionada
 let uidSelecionado = 0;
 
@@ -149,7 +193,7 @@ const materialEstrela = new THREE.SpriteMaterial({
 const estrelas: THREE.Sprite[] = [];
 const grupoEstrelas = new THREE.Group();
 grupoEstrelas.renderOrder = 3;
-cena.cena.add(grupoEstrelas);
+gente.add(grupoEstrelas);
 
 function atualizarEstrelas(): void {
   const uids = marcados.uids();
@@ -175,10 +219,12 @@ function atualizarEstrelas(): void {
 
 // Reações às ideias plantadas (ícones e balões sobre as cabeças).
 const reacoes = new Reacoes();
-cena.cena.add(reacoes.grupo);
+gente.add(reacoes.grupo);
 const fumaca = new Fumaca();
-cena.cena.add(fumaca.pontos);
-const efeitosPoderes = new EfeitosPoderes(altura, (x, z) => !!terreno && acimaDaAgua(terreno, x, z) > 0.1);
+gente.add(fumaca.pontos);
+const efeitosPoderes = new EfeitosPoderes(altura, (x, z) =>
+  naTerra ? altura(x, z) - pisada(x, z) < 0.05 : !!terreno && acimaDaAgua(terreno, x, z) > 0.1,
+);
 cena.cena.add(efeitosPoderes.grupo);
 let clima: TipoClima = 'limpo';
 let velocidadeAtual = 1;
@@ -188,7 +234,7 @@ let ultimoDetalhe: DetalhesPessoa | null = null;
 const lupa = new MenuIdeias({
   pedirNomes: () => enviar({ tipo: 'listaNomes' }),
   contexto: () => {
-    const pos = uidSelecionado ? pessoas.posicaoDe(selecionado) : null;
+    const pos = uidSelecionado ? ondeNoMapa(selecionado) : null;
     const d = ultimoDetalhe && ultimoDetalhe.uid === uidSelecionado ? ultimoDetalhe : null;
     return {
       pessoa: pos && d ? { uid: d.uid, nome: d.nome, bando: d.bando, x: pos.x, z: pos.z } : null,
@@ -248,7 +294,12 @@ setInterval(() => {
 
 const painel = new PainelPessoa({
   seguir: (ligado) => {
-    camera.seguir = ligado ? () => pessoas.posicaoDe(selecionado) : null;
+    camera.seguir = ligado
+      ? () => {
+          const p = pessoas.posicaoDe(selecionado);
+          return p ? paraMapa(p) : (ondeNoMapa(selecionado) as THREE.Vector3 | null);
+        }
+      : null;
   },
   fechar: () => desselecionar(),
   selecionar: (uid) => selecionarUid(uid, false),
@@ -298,11 +349,12 @@ document
     cartaoLeitura.el,
   );
 
-const camera = new CameraControle(cena.camera, canvas, {
+const cameraPlana = new CameraControle(cena.camera, canvas, {
   limite: 800,
   altura,
   aoTocar: (x, y) => tocar(x, y),
 });
+let camera = cameraPlana;
 
 const hud = new Hud({
   mudarVelocidade: (v) => {
@@ -351,12 +403,14 @@ function tocar(x: number, y: number): void {
   if (hud.fecharPaineis() && painelPoderes.naMao) return;
   if (painelPoderes.naMao) {
     // Com um poder na mão, o toque é o lugar onde ele cai.
-    const c = pontoNoChao(x, y);
+    const naTela = naTerra ? planeta!.pontoEm(x, y) : null;
+    const c = naTerra ? naTela && { x: naTela[0], z: naTela[1] } : pontoNoChao(x, y);
     if (!c) return;
     vibrar(painelPoderes.naMao.id === 'raio' ? [80, 40, 120] : [30, 40, 60]);
     enviar({ tipo: 'poder', poder: painelPoderes.naMao.id, x: c.x, z: c.z });
     return;
   }
+  if (!gente.visible) return;
   const i = pessoas.escolher(x, y, cena.camera, canvas.clientWidth, canvas.clientHeight);
   if (i < 0) {
     desselecionar();
@@ -379,7 +433,7 @@ function selecionarUid(uid: number, irAte: boolean): void {
   uidSelecionado = uid;
   painel.abrir(uid);
   enviar({ tipo: 'detalhes', uid });
-  const p = pessoas.posicaoDe(i);
+  const p = ondeNoMapa(i);
   if (p && irAte) camera.posicionar(p.x, p.z, 40);
 }
 
@@ -402,8 +456,8 @@ setInterval(() => {
 const raizUi = document.getElementById('ui')!;
 const avisoDeitar = new AvisoDeitar();
 const menu = new MenuInicial({
-  criar: (config) => criarMundo(config),
-  abrir: (id) => entrar(id, 'Abrindo o mundo…', { tipo: 'abrirMundo', id }),
+  criar: (config) => void escolherBerco(config),
+  abrir: (m) => void abrirMundo(m),
   listar: listarMundos,
   apagar: async (id) => {
     await apagarMundo(id);
@@ -427,54 +481,133 @@ const menu = new MenuInicial({
     gravarMarcados(id, m.marcados);
     return m.resumo.config.nome;
   },
-  planeta: () => void abrirPlaneta(),
 });
 raizUi.append(menu.el, avisoDeitar.el);
 raizUi.classList.add('sem-mundo');
 history.replaceState(null, '');
 
-/** O planeta de teste, quando aberto (só o mapa, sem simulação). */
-let planeta: Planeta | null = null;
-let abrindoPlaneta = false;
-async function abrirPlaneta(): Promise<void> {
-  if (planeta || abrindoPlaneta || noMundo) return;
-  abrindoPlaneta = true;
-  void deitarTela();
-  hud.mostrarCarregando(true, 'Baixando a Terra…');
-  try {
-    const m = await import('./terra/planeta');
-    const p = await m.Planeta.abrir(
-      cena,
-      ceu,
-      raizUi,
-      (f) =>
+let baixandoTerra: Promise<Planeta | null> | null = null;
+/** O globo pronto para usar, com o mapa já entregue à simulação. Null se não deu para baixar. */
+function prepararTerra(): Promise<Planeta | null> {
+  return (baixandoTerra ??= (async () => {
+    hud.mostrarCarregando(true, 'Baixando a Terra…');
+    try {
+      const m = await import('./terra/planeta');
+      planeta = await m.Planeta.abrir(cena, ceu, (f) =>
         hud.mostrarCarregando(
           true,
           f < 1 ? `Baixando a Terra… ${Math.round(f * 100)}%` : 'Montando a Terra…',
         ),
-      fecharPlaneta,
-    );
-    camera.ativa = false;
-    cena.definirDeslocamento(0, 0);
-    planeta = p;
-    menu.fechar();
-    history.pushState({ mundo: true }, '');
-  } catch (e) {
-    console.error(e);
-    hud.mostrarAviso('Não consegui abrir a Terra. Veja a internet e tente de novo.', 5000);
-  } finally {
-    abrindoPlaneta = false;
-    hud.mostrarCarregando(false);
-  }
+      );
+      planeta.aoMudarAncora = aoMudarAncora;
+      enviar({ tipo: 'terra', dados: planeta.compacta });
+      return planeta;
+    } catch (e) {
+      console.error(e);
+      hud.mostrarAviso('Não consegui baixar a Terra. Veja a internet e tente de novo.', 5000);
+      baixandoTerra = null;
+      return null;
+    } finally {
+      hud.mostrarCarregando(false);
+    }
+  })());
 }
 
-function fecharPlaneta(): void {
-  if (!planeta) return;
-  planeta.descartar();
-  planeta = null;
-  camera.ativa = true;
-  void menu.abrir();
-  if ((history.state as { mundo?: boolean } | null)?.mundo) history.back();
+/** A cena foi montada em volta de outro ponto do globo: leva tudo junto. */
+function aoMudarAncora(movimento: THREE.Matrix4): void {
+  if (!naTerra || !planeta) return;
+  fumaca.mover(movimento);
+  efeitosPoderes.mover(movimento);
+  porRotulos();
+  if (!planeta.noChao) return;
+  pessoas.remedir(gentePerto(penultimasPosicoes), gentePerto(ultimasPosicoes));
+  animais.receber(planeta.paraCenaPerto(ultimosAnimais, 5, 0));
+  construcoes.receber(planeta.paraCenaPerto(ultimasConstrucoes, 6, 1));
+}
+const gentePerto = (d: Float32Array) => planeta!.paraCenaPerto(d, CAMPOS_QUADRO, 0, -1);
+
+/** Nomes no mapa: de perto, as aldeias; do alto, quanta gente vive em cada canto da Terra. */
+function porRotulos(): void {
+  if (!naTerra) return rotulos.receber(ultimasAldeias);
+  const lista = planeta!.noChao ? ultimasAldeias : povosDoAlto();
+  rotulos.receber(
+    lista.map((a) => {
+      const p = paraCena(a.x, a.z);
+      return { ...a, x: p.x, z: p.z };
+    }),
+  );
+}
+
+/** Junta quem vive a menos de 2,5 km num povo só. */
+function povosDoAlto(): AldeiaVista[] {
+  const povos: AldeiaVista[] = [];
+  const d = ultimasPosicoes;
+  for (let o = 0; o < d.length; o += CAMPOS_QUADRO) {
+    if (d[o + 3] < 0) continue;
+    const p = povos.find((q) => Math.abs(q.x - d[o]) + Math.abs(q.z - d[o + 1]) < 2500);
+    if (p) p.gente++;
+    else
+      povos.push({
+        id: -1 - povos.length,
+        nome: 'Povo',
+        x: d[o],
+        z: d[o + 1],
+        gente: 1,
+        cor: [1, 0.84, 0.48],
+        emGuerra: false,
+      });
+  }
+  return povos;
+}
+
+/** Diz à simulação para onde a câmera olha: frutas e trilhas só vêm dali. */
+let ultimoOlhar = { x: 0, z: 0, dist: 0 };
+setInterval(() => {
+  if (!noMundo || !naTerra) return;
+  const c = camera.centro();
+  const andou = Math.abs(c.x - ultimoOlhar.x) + Math.abs(c.z - ultimoOlhar.z);
+  if (andou < 15 && Math.abs(c.dist - ultimoOlhar.dist) < c.dist * 0.1) return;
+  ultimoOlhar = c;
+  enviar({ tipo: 'olhar', ...c });
+}, 300);
+
+/** Segundo passo de criar um mundo: tocar no globo onde o povo nasce. */
+async function escolherBerco(config: ConfigMundo): Promise<void> {
+  if (noMundo) return;
+  void deitarTela();
+  const p = await prepararTerra();
+  if (!p || noMundo || p.visivel) return;
+  cameraPlana.ativa = false;
+  gente.visible = false;
+  if (grupoMundo) grupoMundo.visible = false;
+  cena.definirDeslocamento(0, 0);
+  p.escolher(
+    raizUi,
+    (lat, lon) => criarMundo({ ...config, lugar: { lat, lon } }),
+    () => {
+      sairDaTerra();
+      void menu.abrir('criar');
+      if ((history.state as { mundo?: boolean } | null)?.mundo) history.back();
+    },
+  );
+  menu.fechar();
+  history.pushState({ mundo: true }, '');
+}
+
+/** Tira o globo da tela e volta às coisas dos mapas antigos. */
+function sairDaTerra(): void {
+  planeta?.esconder();
+  naTerra = false;
+  camera = cameraPlana;
+  cameraPlana.ativa = true;
+  gente.visible = true;
+  rotulos.raio = 0;
+  rotulos.longe = 1500;
+}
+
+async function abrirMundo(m: ResumoMundo): Promise<void> {
+  if (m.config.tipoTerreno === 'terra' && !(await prepararTerra())) return;
+  entrar(m.id, 'Abrindo o mundo…', { tipo: 'abrirMundo', id: m.id });
 }
 
 function criarMundo(config: ConfigMundo): void {
@@ -525,6 +658,7 @@ function irAoMenu(): void {
   painelPoderes.guardar();
   cartaoLeitura.fechar();
   efeitosPoderes.limpar();
+  if (naTerra) sairDaTerra();
   raizUi.classList.add('sem-mundo');
   avisoDeitar.definirNoMundo(false);
   void menu.abrir();
@@ -546,7 +680,10 @@ document.addEventListener('visibilitychange', () => {
 
 // Botão voltar do celular: fecha o que estiver aberto; sem nada aberto, salva e volta ao menu.
 window.addEventListener('popstate', () => {
-  if (planeta) return fecharPlaneta();
+  if (planeta?.escolha && !noMundo) {
+    sairDaTerra();
+    return void menu.abrir('criar');
+  }
   if (!noMundo) return;
   const fechou = painelPoderes.guardar() || hud.fecharPaineis() || uidSelecionado !== 0;
   history.pushState({ mundo: true }, '');
@@ -572,6 +709,48 @@ function descartar(obj: THREE.Object3D): void {
   });
 }
 
+/** Monta um mapa antigo. */
+function abrirMapa(novo: DadosTerreno, cen: DadosCenario): void {
+  if (planeta?.visivel) sairDaTerra();
+  terreno = novo;
+  grupoMundo = new THREE.Group();
+  const malhaTerreno = criarMeshTerreno(novo, cen);
+  efeitosPoderes.arvores = cen.arvores;
+  const c = (cenario = new CenarioMesh(novo, cen));
+  construcoes.naRocha = (o, d) => c.naRocha(o, d);
+  grupoMundo.add(malhaTerreno, c.grupo);
+  cena.cena.add(grupoMundo);
+  ceu.definirMateriais([malhaTerreno.userData.material as THREE.Material, ...c.materiais]);
+  camera.posicionar(0, 0, 850);
+}
+
+/** Põe a câmera em cima do povo, na Terra. */
+function entrarNaTerra([x, z]: [number, number], config: ConfigMundo, escolhendo: boolean): void {
+  const p = planeta!;
+  terreno = null;
+  cenario = null;
+  naTerra = true;
+  p.fecharEscolha();
+  p.mostrar();
+  p.aoTocar = tocar;
+  cameraPlana.ativa = false;
+  camera = p.camera;
+  construcoes.naRocha = (o, d) => p.detalhes.naRocha(o, d);
+  rotulos.raio = RAIO;
+  rotulos.longe = 1e6;
+  ultimoOlhar = { x: 0, z: 0, dist: 0 };
+  if (escolhendo) {
+    p.voar(x, z, 210, 4.5);
+    const lugar = config.lugar && globoParaMapa(config.lugar.lat, config.lugar.lon);
+    if (lugar && Math.hypot(lugar.x - x, lugar.z - z) > 400)
+      hud.mostrarAviso('O povo nasceu à beira da água doce mais perto dali.', 6000);
+  } else {
+    camera.posicionar(x, z, 210);
+    camera.inclinar(0.75);
+    p.preparar(40);
+  }
+}
+
 worker.onmessage = (ev: MessageEvent<MsgDaSim>) => {
   const msg = ev.data;
   switch (msg.tipo) {
@@ -579,22 +758,15 @@ worker.onmessage = (ev: MessageEvent<MsgDaSim>) => {
       if (grupoMundo) {
         cena.cena.remove(grupoMundo);
         descartar(grupoMundo);
+        grupoMundo = null;
       }
-      terreno = msg.terreno;
-      definirTrilhas(null);
+      ultimasAldeias = [];
       rotulos.receber([]);
-      grupoMundo = new THREE.Group();
-      const malhaTerreno = criarMeshTerreno(msg.terreno, msg.cenario);
-      efeitosPoderes.arvores = msg.cenario.arvores;
-      cenario = new CenarioMesh(msg.terreno, msg.cenario);
-      {
-        const cen = cenario;
-        construcoes.naRocha = (o, d) => cen.naRocha(o, d);
-      }
-      grupoMundo.add(malhaTerreno, cenario.grupo);
-      cena.cena.add(grupoMundo);
-      ceu.definirMateriais([malhaTerreno.userData.material as THREE.Material, ...cenario.materiais]);
-      camera.posicionar(0, 0, 850);
+      definirTrilhas(null);
+      ultimasPosicoes = penultimasPosicoes = new Float32Array(0);
+      const escolhendo = !!planeta?.escolha;
+      if (msg.mapa) abrirMapa(msg.mapa.terreno, msg.mapa.cenario);
+      else entrarNaTerra(msg.casa, msg.config, escolhendo);
       hud.definirNome(msg.config.nome);
       noMundo = true;
       menu.fechar();
@@ -604,7 +776,7 @@ worker.onmessage = (ev: MessageEvent<MsgDaSim>) => {
       hud.marcarVelocidade(1);
       velocidadeAtual = 1;
       hud.mostrarCarregando(false);
-      history.pushState({ mundo: true }, '');
+      if (!escolhendo) history.pushState({ mundo: true }, '');
       // Já aparece em "Carregar mundo" desde o começo.
       salvar();
       void navigator.storage?.persist?.();
@@ -622,26 +794,40 @@ worker.onmessage = (ev: MessageEvent<MsgDaSim>) => {
       break;
     case 'quadro':
       tempoMundo = msg.tempo;
-      pessoas.receberQuadro(msg.posicoes, performance.now());
+      penultimasPosicoes = ultimasPosicoes.length === msg.posicoes.length ? ultimasPosicoes : msg.posicoes;
+      ultimasPosicoes = msg.posicoes;
+      if (!naTerra) pessoas.receberQuadro(msg.posicoes, performance.now());
+      else if (gente.visible) pessoas.receberQuadro(gentePerto(msg.posicoes), performance.now());
       clima = msg.clima;
-      hud.atualizarTempo(msg.tempo, clima);
+      hud.atualizarTempo(naTerra ? planeta!.dataLocal(msg.tempo) : dataDoTempo(msg.tempo), clima);
       for (const e of msg.efeitos ?? []) {
-        efeitosPoderes.mostrar(e, performance.now(), cena.camera);
+        const onde = paraCena(e.x, e.z);
         const c = cena.camera.position;
-        const d = Math.hypot(e.x - c.x, e.z - c.z, c.y);
+        const d = onde.distanceTo(c);
+        if (d > 8000) continue;
+        if (naTerra) efeitosPoderes.arvores = arvoresNaCena(e.x, e.z);
+        efeitosPoderes.mostrar({ ...e, x: onde.x, z: onde.z }, performance.now(), cena.camera);
         if (e.tipo === 'raio') som.tocando?.trovao(d);
         else if (e.tipo !== 'incendio') som.tocando?.milagre(e.tipo);
       }
       if (msg.leituras?.length) cartaoLeitura.mostrar(msg.leituras[msg.leituras.length - 1]);
       hud.atualizarPopulacao(msg.populacao);
       if (msg.frutos && cenario) cenario.atualizarFrutos(msg.frutos);
-      animais.receber(msg.animais);
+      if (msg.frutas) planeta?.detalhes.receber(msg.frutas);
+      ultimosAnimais = msg.animais;
+      if (!naTerra) animais.receber(msg.animais);
+      else if (gente.visible) animais.receber(planeta!.paraCenaPerto(msg.animais, 5, 0));
       if (msg.construcoes) {
-        construcoes.receber(msg.construcoes);
         ultimasConstrucoes = msg.construcoes;
+        if (!naTerra) construcoes.receber(msg.construcoes);
+        else if (gente.visible) construcoes.receber(planeta!.paraCenaPerto(msg.construcoes, 6, 1));
       }
       if (msg.trilhas) definirTrilhas(msg.trilhas);
-      if (msg.aldeias) rotulos.receber(msg.aldeias);
+      if (msg.trilhasTerra && naTerra) planeta!.definirTrilhas(msg.trilhasTerra);
+      if (msg.aldeias) {
+        ultimasAldeias = msg.aldeias;
+        porRotulos();
+      }
       if (msg.eventos) feed.adicionar(msg.eventos);
       if (msg.baloes) for (const b of msg.baloes) reacoes.ideia(b.uid, b.texto, performance.now());
       break;
@@ -718,8 +904,25 @@ worker.onmessage = (ev: MessageEvent<MsgDaSim>) => {
   }
 };
 
+/** Há água neste ponto do mapa? */
+function temAgua(x: number, z: number): boolean {
+  if (naTerra) return planeta!.terra.costa(x, z) <= 0 || planeta!.terra.rio(x, z) >= 0;
+  const b = terreno!.biomas[indiceMaisProximo(terreno!, x, z)];
+  return b === Bioma.Mar || b === Bioma.AguaDoce;
+}
+
+/** Árvores em volta de um ponto do mapa, na cena: x, z, tamanho, tipo (2 = pinheiro). */
+function arvoresNaCena(x: number, z: number): Float32Array {
+  const l = planeta!.arvoresPerto(x, z, 8);
+  for (let k = 0; k < l.length; k += 4) {
+    const p = paraCena(l[k], l[k + 1]);
+    l.splice(k, 4, p.x, p.z, l[k + 2], l[k + 3] === 1 ? 2 : 0);
+  }
+  return Float32Array.from(l);
+}
+
 /** O que há em volta do ponto que a câmera olha, para os sons. */
-function arredores(t: DadosTerreno): Arredores {
+function arredores(): Arredores {
   const c = camera.centro();
   const alcance = Math.min(140, 12 + c.dist * 0.5);
   let agua = 0;
@@ -727,30 +930,28 @@ function arredores(t: DadosTerreno): Arredores {
     const r = alcance * (k % 2 ? 1 : 0.45);
     const x = c.x + Math.sin(k * 0.785) * r;
     const z = c.z + Math.cos(k * 0.785) * r;
-    const b = t.biomas[indiceMaisProximo(t, x, z)];
-    if (b === Bioma.Mar || b === Bioma.AguaDoce) agua += 1 / 16;
+    if (temAgua(x, z)) agua += 1 / 16;
   }
-  let gente = 0;
+  const meio = paraCena(c.x, c.z);
+  const perto = (x: number, z: number) => Math.abs(x - meio.x) < alcance && Math.abs(z - meio.z) < alcance;
+  let vozes = 0;
   const p = pessoas.posicoes;
-  for (let o = 0; o < p.length; o += 3)
-    if (Math.abs(p[o] - c.x) < alcance && Math.abs(p[o + 2] - c.z) < alcance) gente++;
+  if (gente.visible) for (let o = 0; o < p.length; o += 3) if (perto(p[o], p[o + 2])) vozes++;
   const bichos: Arredores['bichos'] = [0, 0, 0];
-  animais.cada((x, z, tipo) => {
-    if (Math.abs(x - c.x) < alcance && Math.abs(z - c.z) < alcance) bichos[tipo]++;
-  });
+  if (gente.visible) animais.cada((x, z, tipo) => void (perto(x, z) && bichos[Math.min(2, tipo)]++));
   return {
     dist: c.dist,
     dia: ceu.luzDia,
     agua: Math.min(1, agua * 1.6),
-    fogo: Math.max(0, 1 - construcoes.fogoMaisPerto(c.x, c.z) / 25),
-    pessoas: gente,
+    fogo: Math.max(0, 1 - construcoes.fogoMaisPerto(meio.x, meio.z) / 25),
+    pessoas: vozes,
     bichos,
     chuva: clima === 'tempestade' ? 1 : clima === 'chuva' ? 0.6 : 0,
     correndo: velocidadeAtual > 0,
   };
 }
 setInterval(() => {
-  if (noMundo && terreno) som.tocando?.atualizar(arredores(terreno));
+  if (noMundo) som.tocando?.atualizar(arredores());
 }, 200);
 
 // Laço de renderização.
@@ -758,18 +959,22 @@ const deitado = matchMedia('(orientation: landscape) and (max-height: 560px)');
 let ultimo = performance.now();
 let fpsSuave = 60;
 let ultimoFpsUi = 0;
+let tempoEscolha = 45;
 function quadro(agora: number): void {
   const dt = Math.min(0.1, (agora - ultimo) / 1000);
   ultimo = agora;
   if (dt > 0) fpsSuave += (1 / dt - fpsSuave) * 0.05;
-  // No menu inicial não há mundo para desenhar: poupa bateria.
-  if (planeta) {
+  if (!noMundo && planeta?.visivel) {
+    // Escolhendo o lugar: o tempo anda como no mundo, com a África de manhã.
+    tempoEscolha += dt;
     cena.animar(dt);
+    planeta.quadro(agora, dt, tempoEscolha, 'limpo', 0);
     cena.ajustarResolucao(fpsSuave, agora);
-    planeta.quadro(agora, dt, fpsSuave);
+    cena.renderizar();
     requestAnimationFrame(quadro);
     return;
   }
+  // No menu inicial não há mundo para desenhar: poupa bateria.
   if (!noMundo) {
     requestAnimationFrame(quadro);
     return;
@@ -781,20 +986,29 @@ function quadro(agora: number): void {
   else if (deitado.matches) cena.definirDeslocamento(0, painel.el.offsetWidth / window.innerWidth / 2);
   else cena.definirDeslocamento(0.2, 0);
   cena.animar(dt);
-  camera.atualizar(dt);
-  const data = dataDoTempo(tempoMundo);
-  AMBIENTE.uTempo.value = (agora / 1000) % 10000;
-  ceu.definirClima(clima, efeitosPoderes.clarao, dt);
-  ceu.atualizar(data.fracaoDia, data.fracaoAno);
-  pessoas.atualizar(cena.camera, agora, agora / 1000);
-  animais.desenhar(Math.min(0.1, dt));
-  construcoes.atualizar(agora / 1000, 1 - ceu.luzDia, cena.camera, pessoas.fontesFumaca);
-  pessoas.fontesFumaca.push(...efeitosPoderes.fumaca);
-  fumaca.atualizar(Math.min(0.1, dt), pessoas.fontesFumaca, window.innerHeight, ceu.luzDia);
-  efeitosPoderes.atualizar(agora, dt, cena.camera, clima, ceu.luzDia);
-  atualizarEstrelas();
+  if (naTerra) {
+    const estavaPerto = gente.visible;
+    planeta!.quadro(agora, dt, tempoMundo, clima, efeitosPoderes.clarao);
+    gente.visible = planeta!.noChao;
+    if (gente.visible !== estavaPerto) porRotulos();
+  } else {
+    camera.atualizar(dt);
+    const data = dataDoTempo(tempoMundo);
+    AMBIENTE.uTempo.value = (agora / 1000) % 10000;
+    ceu.definirClima(clima, efeitosPoderes.clarao, dt);
+    ceu.atualizar(data.fracaoDia, data.fracaoAno);
+  }
+  if (gente.visible) {
+    pessoas.atualizar(cena.camera, agora, agora / 1000);
+    animais.desenhar(Math.min(0.1, dt));
+    construcoes.atualizar(agora / 1000, 1 - ceu.luzDia, cena.camera, pessoas.fontesFumaca);
+    pessoas.fontesFumaca.push(...efeitosPoderes.fumaca);
+    fumaca.atualizar(Math.min(0.1, dt), pessoas.fontesFumaca, window.innerHeight, ceu.luzDia);
+    atualizarEstrelas();
+    reacoes.atualizar(agora, pessoas.uids, (i) => pessoas.posicaoDe(i));
+  }
+  efeitosPoderes.atualizar(agora, dt, cena.camera, gente.visible ? clima : 'limpo', ceu.luzDia);
   rotulos.atualizar(cena.camera, window.innerWidth, window.innerHeight);
-  reacoes.atualizar(agora, pessoas.uids, (i) => pessoas.posicaoDe(i));
   const pos = pessoas.posicaoDe(selecionado);
   anel.visible = !!pos && uidSelecionado !== 0;
   if (pos) {
@@ -820,9 +1034,21 @@ iniciarPwa((atualizar) =>
 
 const parametros = new URLSearchParams(location.search);
 hud.mostrarCarregando(false);
-if (parametros.has('terra')) {
-  void menu.abrir().then(abrirPlaneta);
-} else if (parametros.has('debug') && !parametros.has('menu')) {
+const debug = parametros.has('debug');
+if (debug && parametros.has('terra')) {
+  // Testes: ?debug&terra=lat,lon nasce direto num lugar da Terra.
+  const [lat, lon] = (parametros.get('terra') || `${BERCO.lat},${BERCO.lon}`).split(',').map(Number);
+  void prepararTerra().then(() =>
+    criarMundo({
+      nome: 'Terra',
+      semente: '7',
+      tipoTerreno: 'terra',
+      abundancia: 0.5,
+      populacao: 220,
+      lugar: { lat, lon },
+    }),
+  );
+} else if (debug && !parametros.has('menu')) {
   // Testes automatizados entram direto num mundo.
   const s = sementeAleatoria();
   criarMundo({ nome: `Ilha ${s}`, semente: s, tipoTerreno: 'ilha', abundancia: 0.5, populacao: 300 });
@@ -831,13 +1057,13 @@ if (parametros.has('terra')) {
 }
 
 // Ganchos de teste automatizado (só com ?debug na URL).
-if (parametros.has('debug')) {
+if (debug) {
   Object.assign(window, {
     genesisDebug: {
       planeta: () => planeta,
       /** Seleciona a pessoa do espaço i e aproxima a câmera dela. */
       focar(i: number, dist = 25, incl?: number) {
-        const p = pessoas.posicaoDe(i);
+        const p = ondeNoMapa(i);
         if (!p) return false;
         camera.posicionar(p.x, p.z, dist);
         if (incl !== undefined) camera.inclinar(incl);
@@ -849,17 +1075,18 @@ if (parametros.has('debug')) {
       },
       bicho(tipo: number, dist: number, incl: number) {
         let feito = false;
-        animais.cada((x, z, t) => {
-          if (feito || t !== tipo) return;
+        for (let k = 0; k < ultimosAnimais.length; k += 5) {
+          const [x, z, , t] = ultimosAnimais.subarray(k);
+          if (feito || t !== tipo) continue;
           feito = true;
           camera.posicionar(x, z, dist);
           camera.inclinar(incl);
-        });
+        }
         return feito;
       },
       poder: (poder: Poder, x: number, z: number) => enviar({ tipo: 'poder', poder, x, z }),
       arvore: (k: number) => [efeitosPoderes.arvores[k * 4], efeitosPoderes.arvores[k * 4 + 1]],
-      ondeEsta: (i: number) => pessoas.posicaoDe(i),
+      ondeEsta: (i: number) => ondeNoMapa(i),
       velocidade: (v: number) => enviar({ tipo: 'velocidade', valor: v }),
       ensinar: (k: number) => enviar({ tipo: 'debugEnsinar', k }),
       /** Aproxima a câmera da n-ésima construção do tipo dado. */
@@ -882,6 +1109,8 @@ if (parametros.has('debug')) {
         return false;
       },
       tempo: () => tempoMundo,
+      onde: () => camera.centro(),
+      hora: () => (naTerra ? planeta!.dataLocal(tempoMundo) : dataDoTempo(tempoMundo)).hora,
       /** Mostra um balão de ideia sobre a pessoa do espaço i. */
       selecionar: (i: number) => selecionarUid(pessoas.uids[i], true),
       balao: (i: number, texto: string) => reacoes.ideia(pessoas.uids[i], texto, performance.now()),

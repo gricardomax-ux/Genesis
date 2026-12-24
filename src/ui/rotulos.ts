@@ -20,6 +20,10 @@ export class RotulosAldeias {
   private readonly rotulos = new Map<number, Rotulo>();
   private ordem: Rotulo[] = [];
   private readonly v = new THREE.Vector3();
+  /** Até que distância os nomes aparecem. */
+  longe = LONGE;
+  /** Raio do planeta, para esconder os nomes do outro lado dele (0 = mundo plano). */
+  raio = 0;
 
   constructor(private readonly altura: (x: number, z: number) => number) {
     this.el.className = 'rotulos';
@@ -58,6 +62,14 @@ export class RotulosAldeias {
       });
   }
 
+  /** O planeta está na frente deste ponto? */
+  private atras(p: THREE.Vector3, camera: THREE.Camera): boolean {
+    if (!this.raio) return false;
+    const c = camera.position;
+    const paraFora = p.x * (c.x - p.x) + (p.y + this.raio) * (c.y - p.y) + p.z * (c.z - p.z);
+    return paraFora < 0;
+  }
+
   /** A cada quadro: põe cada nome em cima da sua aldeia. */
   atualizar(camera: THREE.Camera, larg: number, alt: number): void {
     const usados: [number, number, number][] = [];
@@ -71,7 +83,7 @@ export class RotulosAldeias {
       const meia = (r.larg || 90) / 2;
       const livre = () =>
         !usados.some(([ux, uy, um]) => Math.abs(ux - x) < um + meia && Math.abs(uy - y) < 22);
-      const ver = dentro && d > PERTO && d < LONGE && livre();
+      const ver = dentro && d > PERTO && d < this.longe && !this.atras(r.pos, camera) && livre();
       r.el.style.visibility = ver ? 'visible' : 'hidden';
       if (!ver) continue;
       usados.push([x, y, meia]);

@@ -1360,7 +1360,7 @@ select {
 [hidden] {
   display: none !important;
 }
-#ui.sem-mundo > *:not(.menu-inicial, .carregando, .aviso, .tela-planeta) {
+#ui.sem-mundo > *:not(.menu-inicial, .carregando, .aviso, .escolha) {
   display: none;
 }
 #ui > .aviso {
@@ -2023,59 +2023,75 @@ input:focus-visible {
 }
 
 /* ---------- Planeta de teste ---------- */
-#ui > .tela-planeta {
+
+/* Escolher no globo onde o povo nasce. */
+#ui > .escolha {
   position: absolute;
   inset: 0;
   pointer-events: none;
 }
-.tela-planeta button {
+.escolha button {
   pointer-events: auto;
 }
-.tela-planeta .topo {
+.escolha p {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0;
+}
+.escolha p b {
+  color: var(--divino);
+}
+.escolha p span {
+  font-size: 13px;
+}
+.escolha .topo {
   position: absolute;
   top: calc(var(--seg-topo) + 8px);
   left: calc(var(--seg-esq) + 8px);
   right: calc(var(--seg-dir) + 8px);
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
 }
-.tela-planeta .topo button {
+.escolha .topo button {
   flex: none;
   white-space: nowrap;
-}
-.tela-planeta .topo > * {
   background: var(--fundo);
 }
-.tela-planeta .onde {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  padding: 4px 12px;
-  border-radius: 12px;
-  font-size: 13px;
+.escolha .topo p {
+  text-shadow: 0 1px 4px #000;
 }
-.tela-planeta .onde b {
-  color: var(--divino);
-}
-.tela-planeta .medidas {
-  margin-left: auto;
-  padding: 4px 8px;
-  border-radius: 8px;
-  font:
-    12px ui-monospace,
-    monospace;
-  color: #bfe6a0;
-  text-align: right;
-}
-.tela-planeta .tempo-planeta {
+.escolha .lugar {
   position: absolute;
   bottom: calc(var(--seg-base) + 10px);
-  left: calc(var(--seg-esq) + 8px);
+  left: 50%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  width: min(640px, calc(100% - 20px));
+  padding: 10px 14px;
+  border: 1px solid var(--borda);
+  border-radius: 14px;
   background: var(--fundo);
-  font-size: 13px;
+  transform: translateX(-50%);
 }
-.tela-planeta .tempo-planeta b {
-  margin-left: 10px;
-  color: var(--divino);
+.escolha .lugar p {
+  flex: 1 1 260px;
+}
+.escolha .acoes {
+  display: flex;
+  flex: 1 0 auto;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.escolha .principal {
+  background: linear-gradient(#ffd77a, #e9a84a);
+  border-color: #ffe7a8;
+  color: #2a1608;
+  font-weight: 700;
+}
+.escolha .principal:disabled {
+  opacity: 0.4;
 }

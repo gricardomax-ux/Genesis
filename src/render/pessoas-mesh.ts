@@ -259,6 +259,12 @@ export class PessoasMesh {
     this.tAtual = agora;
   }
 
+  /** As mesmas pessoas, medidas a partir de outro ponto (a cena mudou de âncora). */
+  remedir(anterior: Float32Array, atual: Float32Array): void {
+    this.anterior = anterior;
+    this.atual = atual;
+  }
+
   /** Nova aparência (quando alguém nasce, morre ou cresce). */
   receberAparencias(dados: Float32Array, uids: Uint32Array): void {
     this.aparencia = dados;
@@ -311,7 +317,7 @@ export class PessoasMesh {
       const salto = Math.abs(this.atual[o] - ax) + Math.abs(this.atual[o + 1] - az) > 60;
       const x = salto ? this.atual[o] : ax + (this.atual[o] - ax) * t;
       const z = salto ? this.atual[o + 1] : az + (this.atual[o + 1] - az) * t;
-      const y = Math.max(this.altura(x, z), -0.6);
+      const y = this.altura(x, z);
       this.posicoes[i * 3] = x;
       this.posicoes[i * 3 + 1] = y;
       this.posicoes[i * 3 + 2] = z;

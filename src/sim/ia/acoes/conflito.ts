@@ -1,3 +1,4 @@
+import { dist, dx, leste, rumoAte } from '../../mundo/geo';
 import type { Simulacao } from '../../simulacao';
 import { Acao, Fase, Visual } from '../../pessoas/pessoas';
 import { T } from '../../pessoas/tracos';
@@ -118,7 +119,7 @@ export const ameacar: DefAcao = {
     // Território: estranhos perto do acampamento incomodam mais.
     const g = s.grupos[p.bando[i]];
     const j = c.inimigo;
-    const noTerritorio = p.bando[j] !== p.bando[i] && Math.hypot(g.x - p.x[j], g.z - p.z[j]) < 60 ? 0.25 : 0;
+    const noTerritorio = p.bando[j] !== p.bando[i] && dist(g.x, g.z, p.x[j], p.z[j]) < 60 ? 0.25 : 0;
     return (
       -c.afetoInimigo *
         (0.3 + p.traco(i, T.Agressividade) * 0.6 + p.raiva[i] * 0.5 + p.traco(i, T.Narcisismo) * 0.2) +
@@ -211,7 +212,7 @@ export const brigar: DefAcao = {
       return;
     }
     p.visual[i] = Visual.Lutando;
-    p.rumo[i] = Math.atan2(p.x[j] - p.x[i], p.z[j] - p.z[i]);
+    p.rumo[i] = rumoAte(p.x[i], p.z[i], p.x[j], p.z[j]);
     p.timer[i] -= dt;
     if (p.timer[i] > 0) return;
     p.timer[i] = 1.5;
@@ -298,7 +299,7 @@ export const matar: DefAcao = {
       return;
     }
     p.visual[i] = Visual.Lutando;
-    p.rumo[i] = Math.atan2(p.x[j] - p.x[i], p.z[j] - p.z[i]);
+    p.rumo[i] = rumoAte(p.x[i], p.z[i], p.x[j], p.z[j]);
     p.timer[i] -= dt;
     if (p.timer[i] > 0) return;
     p.timer[i] = 1.2;
@@ -331,14 +332,14 @@ export const fugir: DefAcao = {
     let ax = s.rng.entre(-1, 1);
     let az = s.rng.entre(-1, 1);
     if (j >= 0) {
-      ax = p.x[i] - p.x[j];
+      ax = dx(p.x[j], p.z[j], p.x[i], p.z[i]);
       az = p.z[i] - p.z[j];
     }
     const d = Math.hypot(ax, az) || 1;
     for (let t = 0; t < 6; t++) {
       const ang = Math.atan2(ax / d, az / d) + s.rng.entre(-0.8, 0.8);
       const dist = s.rng.entre(22, 40);
-      const x = p.x[i] + Math.sin(ang) * dist;
+      const x = p.x[i] + Math.sin(ang) * dist * leste(p.z[i]);
       const z = p.z[i] + Math.cos(ang) * dist;
       if (s.nav.passavel(x, z)) {
         irPara(s, i, x, z, 2);
@@ -370,7 +371,7 @@ export function alvoDeVinganca(s: Simulacao, i: number): number {
     const j = p.indiceDoUid(m.uid);
     if (j < 0 || j === i) continue;
     const f = m.forca * (m.tipo === 'morte' ? 1.2 : m.tipo === 'roubou' ? 0.6 : 1);
-    if (f > forca && Math.hypot(p.x[j] - p.x[i], p.z[j] - p.z[i]) < 300) {
+    if (f > forca && dist(p.x[j], p.z[j], p.x[i], p.z[i]) < 300) {
       forca = f;
       melhor = j;
     }

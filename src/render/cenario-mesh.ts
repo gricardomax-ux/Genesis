@@ -23,7 +23,7 @@ export function tronco(altura: number): THREE.BufferGeometry {
 }
 
 /** Cacho de frutas de uma árvore frutífera (desenhado à parte para sumir quando colhido). */
-function geometriaFrutas(): THREE.BufferGeometry {
+export function geometriaFrutas(): THREE.BufferGeometry {
   const frutas: THREE.BufferGeometry[] = [];
   const pontos = [
     [1.6, 4.2, 1.2],
@@ -132,6 +132,44 @@ export function geometriasArvores(): THREE.BufferGeometry[] {
   return [comum, frutifera, pinheiro];
 }
 
+export function geometriaPedra(): THREE.BufferGeometry {
+  const geo = pintar(amassar(new THREE.IcosahedronGeometry(1.05, 1), 0.3), '#a39c92');
+  geo.computeVertexNormals();
+  return geo.scale(1.2, 0.7, 1);
+}
+
+/** Morro de pedra com a boca escura virada para +z. */
+export function geometriaCaverna(): THREE.BufferGeometry {
+  const rocha = new THREE.DodecahedronGeometry(1, 0);
+  rocha.scale(7, 5, 6);
+  rocha.translate(0, 1.5, -4.5);
+  const boca = new THREE.CircleGeometry(2.6, 10, 0, Math.PI);
+  boca.translate(0, 0, 1.7);
+  return mergeGeometries([pintar(rocha, '#7d776f'), pintar(boca, '#0d0b0a')])!;
+}
+
+export interface PontoNaRocha {
+  ponto: THREE.Vector3;
+  normal: THREE.Vector3;
+}
+
+/** Primeiro ponto de rocha de caverna a partir de `origem` na direção `dir` (até 8 m). */
+export function acharRocha(
+  cavernas: THREE.InstancedMesh,
+  origem: THREE.Vector3,
+  dir: THREE.Vector3,
+): PontoNaRocha | null {
+  const raio = new THREE.Raycaster(origem, dir.clone().normalize(), 0, 8);
+  const hit = raio.intersectObject(cavernas, false)[0];
+  if (!hit || !hit.face || hit.instanceId === undefined) return null;
+  const m = new THREE.Matrix4();
+  cavernas.getMatrixAt(hit.instanceId, m);
+  const normal = hit.face.normal.clone().applyMatrix3(new THREE.Matrix3().getNormalMatrix(m)).normalize();
+  // A face tem que olhar para quem está pintando.
+  if (normal.dot(dir) > 0) normal.negate();
+  return { ponto: hit.point.clone(), normal };
+}
+
 /**
  * Todos os elementos do cenário com InstancedMesh (uma chamada de desenho por tipo).
  * As frutas das árvores e dos arbustos acompanham o quanto já foi colhido.
@@ -139,21 +177,9 @@ export function geometriasArvores(): THREE.BufferGeometry[] {
 export class CenarioMesh {
   /** Morros de pedra das cavernas (para grudar pinturas na rocha). */
   private cavernas: THREE.InstancedMesh | null = null;
-  private readonly raio = new THREE.Raycaster();
 
-  /** Primeiro ponto de rocha de caverna a partir de `origem` na direção `dir` (até 8 m). */
-  naRocha(origem: THREE.Vector3, dir: THREE.Vector3): { ponto: THREE.Vector3; normal: THREE.Vector3 } | null {
-    if (!this.cavernas) return null;
-    this.raio.set(origem, dir.clone().normalize());
-    this.raio.far = 8;
-    const hit = this.raio.intersectObject(this.cavernas, false)[0];
-    if (!hit || !hit.face || hit.instanceId === undefined) return null;
-    const m = new THREE.Matrix4();
-    this.cavernas.getMatrixAt(hit.instanceId, m);
-    const normal = hit.face.normal.clone().applyMatrix3(new THREE.Matrix3().getNormalMatrix(m)).normalize();
-    // A face tem que olhar para quem está pintando.
-    if (normal.dot(dir) > 0) normal.negate();
-    return { ponto: hit.point.clone(), normal };
+  naRocha(origem: THREE.Vector3, dir: THREE.Vector3): PontoNaRocha | null {
+    return this.cavernas && acharRocha(this.cavernas, origem, dir);
   }
 
   readonly grupo = new THREE.Group();
@@ -216,9 +242,7 @@ export class CenarioMesh {
     // Pedras.
     const nPedras = c.pedras.length / 4;
     if (nPedras > 0) {
-      const geo = pintar(amassar(new THREE.IcosahedronGeometry(1.05, 1), 0.3), '#a39c92');
-      geo.computeVertexNormals();
-      geo.scale(1.2, 0.7, 1);
+      const geo = geometriaPedra();
       const matPedra = materialNatural({ flatShading: true }, 'pedra');
       const inst = new THREE.InstancedMesh(geo, matPedra, nPedras);
       for (let i = 0; i < nPedras; i++) {
@@ -237,12 +261,7 @@ export class CenarioMesh {
     // Cavernas: um morro de pedra com a boca escura virada para a entrada.
     const nCav = c.cavernas.length / 3;
     if (nCav > 0) {
-      const rocha = new THREE.DodecahedronGeometry(1, 0);
-      rocha.scale(7, 5, 6);
-      rocha.translate(0, 1.5, -4.5);
-      const boca = new THREE.CircleGeometry(2.6, 10, 0, Math.PI);
-      boca.translate(0, 0, 1.7);
-      const geo = mergeGeometries([pintar(rocha, '#7d776f'), pintar(boca, '#0d0b0a')])!;
+      const geo = geometriaCaverna();
       const matCav = materialNatural({ flatShading: true, side: THREE.DoubleSide }, 'pedra');
       const inst = new THREE.InstancedMesh(geo, matCav, nCav);
       for (let i = 0; i < nCav; i++) {

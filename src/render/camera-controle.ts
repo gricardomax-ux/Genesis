@@ -112,11 +112,20 @@ export class CameraControle {
   }
 
   posicionar(x: number, z: number, dist = this.dist): void {
+    this.saltos++;
     this.alvo.set(x, 0, z);
     this.alvoS.copy(this.alvo);
     this.dist = this.distS = dist;
     this.giroS = this.giro;
     this.inclS = this.inclinacao();
+  }
+
+  /** Quantas vezes a câmera já foi posta num lugar de uma vez. */
+  saltos = 0;
+
+  /** Há um dedo na tela agora? */
+  get tocada(): boolean {
+    return this.ponteiros.size > 0;
   }
 
   /** Solta a tela de vez. */
@@ -133,7 +142,7 @@ export class CameraControle {
       y: e.clientY,
       x0: e.clientX,
       y0: e.clientY,
-      t0: performance.now(),
+      t0: e.timeStamp,
     });
     if (e.pointerType === 'mouse') this.botaoMouse = e.button;
     this.gesto = null;
@@ -182,7 +191,7 @@ export class CameraControle {
     this.gesto = null;
     if (!p) return;
     const moveu = Math.hypot(e.clientX - p.x0, e.clientY - p.y0);
-    const duracao = performance.now() - p.t0;
+    const duracao = e.timeStamp - p.t0;
     if (this.ponteiros.size === 0 && moveu < 10 && duracao < 350 && e.type === 'pointerup') {
       this.op.aoTocar?.(e.clientX, e.clientY);
     }
@@ -272,8 +281,11 @@ export class CameraControle {
 
     if (this.seguir) {
       const p = this.seguir();
-      if (p) this.alvo.set(p.x, 0, p.z);
-      else this.seguir = null;
+      if (p) {
+        // Num mapa que dá a volta, vai pelo lado mais curto.
+        const v = this.op.volta;
+        this.alvo.set(v ? p.x - Math.round((p.x - this.alvoS.x) / v) * v : p.x, 0, p.z);
+      } else this.seguir = null;
     }
 
     // Suavização exponencial (independente do fps).

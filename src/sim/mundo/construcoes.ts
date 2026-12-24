@@ -1,3 +1,4 @@
+import { dist2 } from './geo';
 /** Construções que surgem conforme o que as pessoas fazem. */
 export const enum TipoConstrucao {
   Fogueira = 0,
@@ -106,7 +107,7 @@ export class Construcoes {
     let d2m = raio * raio;
     for (let i = 0; i < this.usados; i++) {
       if (!this.ativo[i] || this.tipo[i] !== tipo || (filtro && !filtro(i))) continue;
-      const d2 = (this.x[i] - x) ** 2 + (this.z[i] - z) ** 2;
+      const d2 = dist2(this.x[i], this.z[i], x, z);
       if (d2 < d2m) {
         d2m = d2;
         melhor = i;
@@ -118,8 +119,7 @@ export class Construcoes {
   contar(tipo: TipoConstrucao, x: number, z: number, raio: number): number {
     let n = 0;
     for (let i = 0; i < this.usados; i++) {
-      if (this.ativo[i] && this.tipo[i] === tipo && (this.x[i] - x) ** 2 + (this.z[i] - z) ** 2 < raio * raio)
-        n++;
+      if (this.ativo[i] && this.tipo[i] === tipo && dist2(this.x[i], this.z[i], x, z) < raio * raio) n++;
     }
     return n;
   }

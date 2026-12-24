@@ -145,7 +145,7 @@ export function paraArquivo(m: ArquivoMundo): string {
   return JSON.stringify({ genesis: VERSAO_ARQUIVO, ...(codificar(m) as object) });
 }
 
-const TERRENOS = ['ilha', 'vale', 'litoral'];
+const TERRENOS = ['ilha', 'vale', 'litoral', 'terra'];
 const ehObjeto = (v: unknown): v is Record<string, unknown> =>
   v !== null && typeof v === 'object' && !Array.isArray(v);
 
@@ -172,6 +172,7 @@ export function deArquivo(texto: string): ArquivoMundo {
     typeof c.nome !== 'string' ||
     typeof c.semente !== 'string' ||
     !TERRENOS.includes(c.tipoTerreno) ||
+    (c.lugar !== undefined && !(Math.abs(c.lugar?.lat) <= 90 && Math.abs(c.lugar?.lon) <= 180)) ||
     !(c.populacao >= 1 && c.populacao <= 800) ||
     !(c.abundancia >= 0 && c.abundancia <= 1) ||
     !Number.isFinite(r.tempo) ||

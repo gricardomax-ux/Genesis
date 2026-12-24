@@ -3,11 +3,15 @@
  * caminhos são refeitos a partir da semente. Ao abrir, um mundo novo é criado com a mesma
  * configuração e a foto é aplicada por cima dele.
  */
+import { dist } from './mundo/geo';
 import type { ConfigMundo } from '../shared/tipos';
 import type { Foto } from '../shared/saves';
 import { CampoFluxo } from './mundo/campo-fluxo';
 import { GradeEstatica } from './espacial';
 import { Navegacao } from './mundo/navegacao';
+import { CampoTerra, ChaoTerra } from './mundo/terra-chao';
+import { type FotoNatureza, NaturezaTerra } from './mundo/terra-natureza';
+import type { Terra } from '../terra/dados';
 import { RAIO_CONSTRUCAO, TipoConstrucao } from './mundo/construcoes';
 import { Fase } from './pessoas/pessoas';
 import { GRUPO_NOVO, mudarAcampamento } from './social/grupos';
@@ -20,10 +24,14 @@ const FORA = new Set([
   'cenario',
   'nav',
   'aguaGrade',
+  'globo',
+  'natureza',
+  'relogio',
   'campoAgua',
   'gradePessoas',
   'gradePedras',
   'cavernas',
+  'cavernasFixas',
   'bufTemp',
   'contexto',
   'marcados',
@@ -36,7 +44,12 @@ type Obj = Record<string, unknown>;
 type Tipado = Float32Array | Uint8Array;
 
 const ehRefeito = (v: unknown) =>
-  v instanceof CampoFluxo || v instanceof GradeEstatica || v instanceof Navegacao;
+  v instanceof CampoFluxo ||
+  v instanceof GradeEstatica ||
+  v instanceof Navegacao ||
+  v instanceof CampoTerra ||
+  v instanceof ChaoTerra ||
+  v instanceof NaturezaTerra;
 
 /** Cópia sem funções nem partes refeitas (serve para o IndexedDB e para virar arquivo). */
 function copiar(v: unknown): unknown {
@@ -55,6 +68,7 @@ export function fotografar(s: Simulacao): Foto {
   const f: Foto = {};
   for (const [k, v] of Object.entries(s))
     if (!FORA.has(k) && typeof v !== 'function' && !ehRefeito(v)) f[k] = copiar(v);
+  if (s.natureza) f.natureza = s.natureza.foto();
   return f;
 }
 
@@ -110,7 +124,7 @@ function acomodar(s: Simulacao): void {
     // O acampamento muda inteiro: o que era dele em volta vai junto.
     const [dx, dz] = [l[0] - g.x, l[1] - g.z];
     for (let k = 0; k < c.usados; k++)
-      if (c.ativo[k] && c.grupo[k] === g.id && Math.hypot(c.x[k] - g.x, c.z[k] - g.z) < 45) {
+      if (c.ativo[k] && c.grupo[k] === g.id && dist(c.x[k], c.z[k], g.x, g.z) < 45) {
         c.x[k] += dx;
         c.z[k] += dz;
       }
@@ -124,7 +138,7 @@ function acomodar(s: Simulacao): void {
       let m = -1;
       let dm = Infinity;
       for (let q = 0; q < cav.length; q += 3) {
-        const d = Math.hypot(cav[q] - c.x[k], cav[q + 1] - c.z[k]);
+        const d = dist(cav[q], cav[q + 1], c.x[k], c.z[k]);
         if (d < dm) [m, dm] = [q, d];
       }
       if (m < 0) c.remover(k);
@@ -167,8 +181,12 @@ function acomodar(s: Simulacao): void {
 }
 
 /** Refaz o mundo salvo. A foto passa a pertencer à simulação (não reutilize o objeto). */
-export function restaurar(config: ConfigMundo, foto: Foto): Simulacao {
-  const s = new Simulacao(config);
+export function restaurar(config: ConfigMundo, foto: Foto, terra?: Terra): Simulacao {
+  const s = new Simulacao(config, terra);
+  if (s.natureza) {
+    s.natureza.restaurar(foto.natureza as FotoNatureza);
+    delete foto.natureza;
+  }
   const linhas = s.pessoas.cap;
   // Mundos de antes da correção da água: o terreno mudou, então plantas e pedras são as novas.
   const antigo = foto.versaoTerreno !== s.versaoTerreno;

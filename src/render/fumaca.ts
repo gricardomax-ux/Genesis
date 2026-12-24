@@ -51,6 +51,11 @@ export class Fumaca {
     this.pontos.renderOrder = 3;
   }
 
+  /** Leva a fumaça que já está no ar para a cena montada em volta de outro ponto. */
+  mover(m: THREE.Matrix4): void {
+    this.pontos.geometry.getAttribute('position').applyMatrix4(m);
+  }
+
   /** `fontes`: [x, y, z, ...] de onde sai fumaça neste quadro. */
   atualizar(dt: number, fontes: number[], alturaTela: number, luz: number): void {
     (this.pontos.material as THREE.ShaderMaterial).uniforms.uEscala.value = alturaTela * 0.9;

@@ -152,7 +152,7 @@ describe('povos vivendo da terra', () => {
     }
     expect(casas).toBeGreaterThan(5);
     expect(s.grupos.some((g) => g.ativo && g.aldeia)).toBe(true);
-    expect(s.trilhas.quadro().some((v) => v > 100)).toBe(true);
+    expect((s.trilhas as Trilhas).quadro().some((v) => v > 100)).toBe(true);
     expect([...s.trocas.values()].some((h) => h.n > 0)).toBe(true);
     // Quem troca muito não fica se odiando à toa.
     const amigos = s.grupos.flatMap((g) => parceirosDeTroca(s, g.id).map((o) => relacaoGrupos(s, g.id, o)));

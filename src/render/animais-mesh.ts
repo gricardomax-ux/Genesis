@@ -291,14 +291,15 @@ function javali(): THREE.BufferGeometry {
   return juntar(l);
 }
 
-/** Mamute já no tamanho real (~3,3 m na corcova). */
-function mamute(): THREE.BufferGeometry {
-  const pelo = '#5a3c27';
+/** Mamute já no tamanho real (~3,3 m na corcova), ou o elefante, sem pelo nem corcova e de orelhas grandes. */
+function mamute(elefante = false): THREE.BufferGeometry {
+  const cor = (doMamute: string, doElefante: string) => (elefante ? doElefante : doMamute);
+  const pelo = cor('#5a3c27', '#6f6862');
   const E: [number, number] = [2.5, 1.0];
   const barra = (g: THREE.BufferGeometry) =>
     moldar(g, (v) => {
       // Pelo comprido: mechas soltas na barriga.
-      if (v.y < 1.6) v.y -= 0.12 + 0.16 * Math.abs(Math.sin(v.z * 9 + v.x * 6));
+      if (v.y < 1.6 && !elefante) v.y -= 0.12 + 0.16 * Math.abs(Math.sin(v.z * 9 + v.x * 6));
     });
   const l = [
     peca(
@@ -317,7 +318,10 @@ function mamute(): THREE.BufferGeometry {
       ),
       pelo,
     ),
-    peca(bola([0, 2.95, 0.55], [0.5, 0.42, 0.6], 10), '#4d3220'),
+    peca(
+      bola([0, elefante ? 2.72 : 2.95, 0.4], [0.5, 0.42, elefante ? 0.9 : 0.6], 10),
+      cor('#4d3220', '#6b645e'),
+    ),
     peca(
       moldar(bola([0, 2.62, 1.42], [0.5, 0.68, 0.52], 12), (v) => {
         if (v.y > 2.9) v.x *= 0.75;
@@ -327,7 +331,13 @@ function mamute(): THREE.BufferGeometry {
       0,
       ...E,
     ),
-    peca(bola([0, 3.28, 1.32], [0.28, 0.24, 0.3], 8), '#442b1b', CABECA, 0, ...E),
+    peca(
+      bola([0, 3.28, 1.32], [0.28, elefante ? 0.08 : 0.24, 0.3], 8),
+      cor('#442b1b', '#6b645e'),
+      CABECA,
+      0,
+      ...E,
+    ),
     peca(
       tubo(
         [
@@ -340,7 +350,7 @@ function mamute(): THREE.BufferGeometry {
         ],
         9,
       ),
-      '#523624',
+      cor('#523624', '#665f59'),
       PENDURADO,
       1,
       2.4,
@@ -356,7 +366,7 @@ function mamute(): THREE.BufferGeometry {
         ],
         5,
       ),
-      '#3a2517',
+      cor('#3a2517', '#4a4540'),
       PENDURADO,
       0,
       2.1,
@@ -374,7 +384,7 @@ function mamute(): THREE.BufferGeometry {
         [x, 0.22, z, 0.25, 0.27],
         [x, 0.04, z, 0.28, 0.3],
       ],
-      '#4a301f',
+      cor('#4a301f', '#625b55'),
       '#7b6a55',
       0.285,
     ),
@@ -383,14 +393,21 @@ function mamute(): THREE.BufferGeometry {
     l.push(
       peca(
         tubo(
-          [
-            [s * 0.42, 2.85, 1.25, 0.05, 0.08],
-            [s * 0.64, 2.68, 1.15, 0.05, 0.2],
-            [s * 0.7, 2.38, 1.12, 0.03, 0.1],
-          ],
+          elefante
+            ? [
+                [s * 0.44, 2.9, 1.3, 0.05, 0.3],
+                [s * 0.78, 2.72, 1.02, 0.045, 0.52],
+                [s * 1.02, 2.5, 0.8, 0.035, 0.5],
+                [s * 1.14, 2.3, 0.7, 0.02, 0.22],
+              ]
+            : [
+                [s * 0.42, 2.85, 1.25, 0.05, 0.08],
+                [s * 0.64, 2.68, 1.15, 0.05, 0.2],
+                [s * 0.7, 2.38, 1.12, 0.03, 0.1],
+              ],
           7,
         ),
-        '#442b1b',
+        cor('#442b1b', '#5f5852'),
         CABECA,
         0,
         ...E,
@@ -398,14 +415,21 @@ function mamute(): THREE.BufferGeometry {
       // Presas longas que descem, abrem e sobem.
       peca(
         tubo(
-          [
-            [s * 0.26, 2.2, 1.8, 0.1],
-            [s * 0.42, 1.7, 2.15, 0.095],
-            [s * 0.6, 1.35, 2.6, 0.08],
-            [s * 0.62, 1.4, 3.05, 0.06],
-            [s * 0.45, 1.75, 3.35, 0.035],
-            [s * 0.25, 2.05, 3.35, 0.008],
-          ],
+          elefante
+            ? [
+                [s * 0.26, 2.2, 1.8, 0.075],
+                [s * 0.32, 1.85, 2.1, 0.07],
+                [s * 0.36, 1.68, 2.45, 0.055],
+                [s * 0.34, 1.72, 2.8, 0.01],
+              ]
+            : [
+                [s * 0.26, 2.2, 1.8, 0.1],
+                [s * 0.42, 1.7, 2.15, 0.095],
+                [s * 0.6, 1.35, 2.6, 0.08],
+                [s * 0.62, 1.4, 3.05, 0.06],
+                [s * 0.45, 1.75, 3.35, 0.035],
+                [s * 0.25, 2.05, 3.35, 0.008],
+              ],
           8,
         ),
         '#e4d7b8',
@@ -484,7 +508,7 @@ function material(): THREE.MeshLambertMaterial {
   return mat;
 }
 
-/** Cervos, javalis e mamutes (um InstancedMesh por espécie), com passos e pose de pastar. */
+/** Cervos, javalis, mamutes e elefantes (um InstancedMesh por espécie), com passos e pose de pastar. */
 export class AnimaisMesh {
   readonly grupo = new THREE.Group();
   private readonly malhas: THREE.InstancedMesh[];
@@ -495,14 +519,14 @@ export class AnimaisMesh {
   private readonly s = new THREE.Vector3();
   private readonly eixo = new THREE.Vector3(0, 1, 0);
   /** Metros por ciclo de passada de cada espécie. */
-  private readonly passada = [1.5, 1.0, 3.2];
+  private readonly passada = [1.5, 1.0, 3.2, 3.2];
   private dados: Float32Array = new Float32Array(0);
   /** Estado na tela, por espaço do animal: x, z, rumo, passada, velocidade, já visto. */
   private readonly tela = new Float32Array(MAX_ANIMAIS * 6);
 
   constructor(private readonly altura: (x: number, z: number) => number) {
     const mat = material();
-    this.malhas = [cervo(), javali(), mamute()].map((g) => {
+    this.malhas = [cervo(), javali(), mamute(), mamute(true)].map((g) => {
       const at = new THREE.InstancedBufferAttribute(new Float32Array(MAX_ANIMAIS * 4), 4);
       at.setUsage(THREE.DynamicDrawUsage);
       g.setAttribute('iAndar', at);
@@ -528,7 +552,7 @@ export class AnimaisMesh {
 
   /** Leva cada bicho suavemente até onde a simulação diz e anima os passos pela distância andada. */
   desenhar(dt: number): void {
-    const n = [0, 0, 0];
+    const n = [0, 0, 0, 0];
     const puxa = 1 - Math.exp(-dt * 7);
     const t = this.tela;
     for (let k = 0; k < this.dados.length; k += CAMPOS) {

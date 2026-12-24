@@ -1,3 +1,4 @@
+import { dist } from '../mundo/geo';
 import type { Simulacao } from '../simulacao';
 import { SEGUNDOS_POR_ANO } from '../../shared/calendario';
 import { Acao, Fase } from '../pessoas/pessoas';
@@ -155,7 +156,7 @@ export function rotinaGuerras(s: Simulacao): void {
       acabarGuerra(s, w);
       continue;
     }
-    const longe = Math.hypot(a.x - b.x, a.z - b.z) > 800;
+    const longe = dist(a.x, a.z, b.x, b.z) > 800;
     if (!longe && s.tempo - w.ultimo < SEGUNDOS_POR_ANO * 1.5) continue;
     acabarGuerra(s, w);
     s.evento('guerra', `A guerra entre ${nomeCom(a, 'o')} e ${nomeCom(b, 'o')} foi ficando para trás.`);

@@ -1,5 +1,6 @@
+import { dist, leste } from '../mundo/geo';
 import type { Simulacao } from '../simulacao';
-import { CampoFluxo } from '../mundo/campo-fluxo';
+import type { Campo } from '../mundo/campo-fluxo';
 import { C } from '../cultura/crencas';
 import { T } from '../pessoas/tracos';
 
@@ -12,7 +13,7 @@ export interface Grupo {
   x: number;
   z: number;
   /** Caminho até o acampamento a partir de qualquer ponto. */
-  campo: CampoFluxo | null;
+  campo: Campo | null;
   ativo: boolean;
   aliados: number[];
   fundado: number;
@@ -56,10 +57,10 @@ export function nomeCom(g: { nome: string }, forma: 'o' | 'O' | 'do' | 'no' | 'a
 export const OBJETIVOS = ['caçar juntos', 'se proteger', 'ninguém passar fome', 'enfrentar o frio'] as const;
 
 /** Caminho até o acampamento, calculado só quando alguém precisa (são muitas famílias). */
-export function campoDoGrupo(s: Simulacao, g: number): CampoFluxo | null {
+export function campoDoGrupo(s: Simulacao, g: number): Campo | null {
   const grupo = s.grupos[g];
   if (!grupo || !grupo.ativo) return null;
-  if (!grupo.campo) grupo.campo = new CampoFluxo(s.nav, [grupo.x], [grupo.z]);
+  if (!grupo.campo) grupo.campo = s.criarCampo(grupo.x, grupo.z);
   return grupo.campo;
 }
 
@@ -231,24 +232,29 @@ export function escolherAcampamento(
 ): [number, number] | null {
   let melhor: [number, number] | null = null;
   let melhorPont = -Infinity;
-  for (let t = 0; t < 30; t++) {
+  // Na Terra há mais espaço, e só interessa onde dá para chegar a pé.
+  const { globo } = s;
+  const campo = globo ? campoDoGrupo(s, ignorarGrupo) : null;
+  let vistos = 0;
+  for (let t = 0; t < (globo ? 120 : 30) && vistos < 10; t++) {
     const a = s.rng.entre(0, Math.PI * 2);
-    const d = s.rng.entre(raioMin, raioMax);
-    const cx = x + Math.sin(a) * d;
+    const d = s.rng.entre(raioMin, globo ? raioMax * (1 + t / 60) : raioMax);
+    const cx = x + Math.sin(a) * d * leste(z);
     const cz = z + Math.cos(a) * d;
+    if (globo && globo.aguaReta(cx, cz) === Infinity) continue;
     if (!s.nav.passavel(cx, cz) || s.nav.altura(cx, cz) < 1.5 || !s.chaoSeco(cx, cz, 7)) continue;
     const agua = s.campoAgua.distanciaEm(cx, cz);
     // Perto da água, mas não na beira (onde não dá para construir).
     if (agua > 120 || agua < 8) continue;
-    let frutas = 0;
-    for (let k = 0; k < s.recursos.quantidade; k++) {
-      const d2 = (s.recursos.x[k] - cx) ** 2 + (s.recursos.z[k] - cz) ** 2;
-      if (d2 < 140 * 140) frutas += s.recursos.frutos[k] + s.recursos.taxa[k];
+    if (globo) {
+      if (campo && campo.distanciaEm(cx, cz) > d * 2.5 + 100) continue;
+      vistos++;
     }
+    const frutas = s.recursos.emVolta(cx, cz, 140, true);
     let vizinhos = 0;
     for (const g of s.grupos) {
       if (!g.ativo || g.id === ignorarGrupo) continue;
-      const dg = Math.hypot(g.x - cx, g.z - cz);
+      const dg = dist(g.x, g.z, cx, cz);
       if (dg < 120) vizinhos += (120 - dg) / 120;
     }
     const pont = frutas - agua * 0.6 - vizinhos * 40;

@@ -9,11 +9,20 @@ export const enum Terreno {
   Ingreme = 3,
 }
 
+/** O que quem anda precisa saber do chão, no mapa antigo ou na Terra. */
+export interface Chao {
+  custoEm(x: number, z: number): Terreno;
+  passavel(x: number, z: number): boolean;
+  fatorVelocidade(x: number, z: number): number;
+  bioma(x: number, z: number): Bioma;
+  altura(x: number, z: number): number;
+}
+
 /**
  * Informações de navegação derivadas do terreno: onde dá para andar,
  * quão rápido, e onde ficam os pontos para beber água doce.
  */
-export class Navegacao {
+export class Navegacao implements Chao {
   readonly custo: Uint8Array;
   /** Pontos de margem de água doce (onde as pessoas bebem). */
   readonly aguaX: Float32Array;

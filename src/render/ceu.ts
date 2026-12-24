@@ -54,6 +54,8 @@ export class Ceu {
   nublado = 0;
   private seco = 0;
   private clarao = 0;
+  /** Na Terra as estrelas são outras: as do espaço. */
+  comEstrelas = true;
 
   constructor(
     private readonly cena: Cena,
@@ -139,7 +141,7 @@ export class Ceu {
 
     const mat = this.estrelas.material as THREE.PointsMaterial;
     mat.opacity = this.noite * 0.9 * (1 - n);
-    this.estrelas.visible = mat.opacity > 0.02;
+    this.estrelas.visible = this.comEstrelas && mat.opacity > 0.02;
     this.estrelas.position.copy(camera.position);
 
     amostrar(ESTACOES, fracaoAno, this.corEstacao);

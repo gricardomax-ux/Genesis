@@ -59,7 +59,7 @@ No Android, abra o link no Chrome e use **⋮ → Adicionar à tela inicial** (o
   - Diário do mundo: tudo o que aconteceu, em linguagem natural e com data ("Ano 3, verão: Raka matou Uvo por causa de comida."), filtrável por tipo (nascimentos, mortes, violência, líderes e grupos, alianças, casais, descobertas, ideias), por nome e só com os marcados. Toque num acontecimento para ir até a pessoa.
   - Camadas: pintar as pessoas (roupa de perto, pontinho de longe) por grupo, humor, ideologia (crença mais forte) ou força de uma crença escolhida, com legenda na tela. Linhas de relação da pessoa selecionada: família (azul), amizade (verde) e inimizade (laranja).
 - **Marco 7: criar universo, salvar e polimento.**
-  - Menu inicial: Continuar, Novo mundo, Carregar mundo e Configurações. Ao criar, você escolhe nome, semente, terreno, população (50 a 800), comida na terra, maldade e diversidade de personalidades. Só a Pré-história está ativa; as outras eras aparecem como "em breve".
+  - Menu inicial: Continuar, Novo mundo, Carregar mundo e Configurações. Ao criar, você escolhe nome, semente, população (50 a 800), comida na terra, maldade e diversidade de personalidades. Só a Pré-história está ativa; as outras eras aparecem como "em breve".
   - **Mundos salvos no aparelho (IndexedDB):** vários mundos, salvos a cada 2 minutos, ao sair e ao minimizar. Dá para exportar para um arquivo JSON e importar em outro aparelho (sempre entra como um mundo novo). Com o jogo minimizado, o mundo fica parado.
   - **Tela deitada:** ao entrar num mundo, o jogo vai para tela cheia e deita (Android). Onde o navegador não deixa travar, como no iPhone, um aviso pede para virar o celular. Dá para desligar nas configurações. Deitado, os botões ficam à direita e os painéis à esquerda, com o mapa visível ao lado.
   - Botão voltar do celular: fecha o que estiver aberto; sem nada aberto, salva e volta ao menu.
@@ -82,7 +82,10 @@ No Android, abra o link no Chrome e use **⋮ → Adicionar à tela inicial** (o
   - Falando com um grupo, a IA só interpreta a frase (um pedido só) e cada pessoa decide pelas regras do jogo.
   - Precisa de internet. O jogo fala com um servidor pequeno (`servidor/`, na Vercel), que guarda a chave da IA e nunca a mostra. São enviados a frase e a descrição da pessoa do jogo. Sem internet, as outras abas funcionam como antes.
 - **Atualização: procurar pessoas.** Em Sociedade → 🔍 Pessoas, procure por nome (aceita pedaço e uma letra errada), povo, idade, jeito ("mulher corajosa"), estado ("doente", "com fome"), o que sabe ("sabe pescar") ou no que acredita. Dá para juntar tudo na mesma busca. Toque no resultado para ir até a pessoa.
-- **Atualização: a Terra (teste).** No menu, "A Terra (teste)" abre o mapa do mundo real em miniatura (80 km por 40 km: 1 m no jogo ≈ 500 m), com litoral, relevo, rios, lagos e climas de verdade, do globo visto do espaço até o chão. Ainda sem gente: é a primeira etapa para o jogo passar a acontecer nela.
+- **Atualização: o mundo é a Terra.** O mapa do mundo real em miniatura (80 km por 40 km: 1 m no jogo ≈ 500 m), com litoral, relevo, rios, lagos e climas de verdade, do globo visto do espaço até o chão, com o Sol e a Lua no lugar certo.
+  - Ao criar um mundo, você toca no globo onde a civilização nasce. O recomendado é o vale do Omo, na Etiópia. Se não houver água doce no lugar, o povo começa na mais próxima.
+  - Cada lugar tem sua hora, sua estação (invertida no sul), seu calor e sua fartura. Elefantes nas terras quentes, mamutes nas frias.
+  - Do alto, um nome mostra onde há gente. Os mundos antigos (ilha, vale, litoral) continuam abrindo.
 
 ## Como rodar
 
@@ -129,6 +132,12 @@ src/
 - **Movimento:** para água e acampamentos, **campos de fluxo** (Dijkstra a partir dos destinos, calculado uma vez); para os outros destinos, desvio simples de obstáculos. **Grades espaciais** acham a fruta mais próxima e os vizinhos de cada pessoa rápido.
 - **Desenho das pessoas:** um único `InstancedMesh` com balanço de pernas e braços no shader; de longe, viram pontinhos; quem está fora da câmera não é desenhado.
 - O terreno é uma grade de 257 × 257 vértices cobrindo 1,6 km × 1,6 km: forma geral (ilha/vale/litoral) + ruído simplex fractal + cristas, depois o lago e o rio são escavados e cada vértice recebe um bioma.
+
+### Como a gente vive no globo
+
+- A simulação usa metros do mapa (x para leste, z para sul) e mede distâncias por `sim/mundo/geo.ts`, que corrige o estreitamento perto dos polos e a emenda do mapa. Nos mapas antigos ele não muda nada.
+- `sim/mundo/terra-*.ts` calculam chão, água, caminhos, plantas e trilhas aos pedaços, só onde alguém está.
+- A tela monta a cena em volta de um ponto do globo (`terra/ancora.ts`), que só muda quando a câmera anda uns 220 m. Pessoas, bichos e casas usam x, y e z comuns, como num mapa plano.
 
 ### Como o salvamento funciona
 

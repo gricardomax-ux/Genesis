@@ -1,3 +1,4 @@
+import { dist, dx, leste } from '../mundo/geo';
 import type { Simulacao } from '../simulacao';
 import { K } from '../cultura/conhecimentos';
 import type { AldeiaVista } from '../../shared/protocolo';
@@ -17,7 +18,11 @@ export function obrasDoGrupo(s: Simulacao, g: number): { casas: number; rocas: n
   const o = { casas: 0, rocas: 0, animais: 0 };
   for (let k = 0; k < c.usados; k++) {
     if (!c.ativo[k] || c.grupo[k] !== g) continue;
-    if (Math.abs(c.x[k] - grupo.x) > RAIO_LUGAR || Math.abs(c.z[k] - grupo.z) > RAIO_LUGAR) continue;
+    if (
+      Math.abs(dx(grupo.x, grupo.z, c.x[k], c.z[k])) > RAIO_LUGAR ||
+      Math.abs(c.z[k] - grupo.z) > RAIO_LUGAR
+    )
+      continue;
     if (c.tipo[k] === TipoConstrucao.Casa) o.casas++;
     else if (c.tipo[k] === TipoConstrucao.Roca) o.rocas++;
     else if (c.tipo[k] === TipoConstrucao.Curral) o.animais += c.valor[k];
@@ -133,7 +138,10 @@ function marPerto(s: Simulacao, x: number, z: number): boolean {
   for (let k = 0; k < 16; k++) {
     const a = (k / 16) * Math.PI * 2;
     for (const f of [0.5, 1])
-      if (s.nav.bioma(x + Math.sin(a) * PERTO_DO_MAR * f, z + Math.cos(a) * PERTO_DO_MAR * f) === Bioma.Mar)
+      if (
+        s.nav.bioma(x + Math.sin(a) * PERTO_DO_MAR * f * leste(z), z + Math.cos(a) * PERTO_DO_MAR * f) ===
+        Bioma.Mar
+      )
         return true;
   }
   return false;
@@ -179,7 +187,7 @@ export function procurarNegocios(s: Simulacao): void {
     let nota = 0;
     for (const o of s.grupos) {
       if (o === g || !bens[o.id].length) continue;
-      const d = Math.hypot(o.x - g.x, o.z - g.z);
+      const d = dist(o.x, o.z, g.x, g.z);
       const rel = relacaoGrupos(s, g.id, o.id);
       if (d > 420 || rel < -0.15 || emGuerra(s, g.id, o.id)) continue;
       const leva = bens[g.id].find((b) => !bens[o.id].includes(b));

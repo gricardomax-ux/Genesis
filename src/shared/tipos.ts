@@ -1,11 +1,17 @@
 /** Tipos compartilhados entre a simulação (worker) e a interface. */
 
-export type TipoTerreno = 'ilha' | 'vale' | 'litoral';
+/** Os três primeiros só existem em mundos criados antes da Terra. */
+export type TipoTerreno = 'ilha' | 'vale' | 'litoral' | 'terra';
+
+/** Omo Kibish, na Etiópia: os fósseis mais antigos da nossa espécie. */
+export const BERCO = { lat: 5.4, lon: 36.2 };
 
 export interface ConfigMundo {
   nome: string;
   semente: string;
   tipoTerreno: TipoTerreno;
+  /** Onde a civilização nasce (só na Terra). */
+  lugar?: { lat: number; lon: number };
   /** 0 a 1: quanto recurso o mapa tem. */
   abundancia: number;
   /** População inicial (50 a 800). */

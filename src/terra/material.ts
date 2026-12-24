@@ -101,13 +101,24 @@ export function materialTerra(
   maximo: number,
 ): {
   material: THREE.MeshLambertMaterial;
-  texturas: THREE.Texture[];
-  globo: { uNorte: { value: THREE.Vector3 }; uAlto: { value: number } };
+  globo: {
+    uNorte: { value: THREE.Vector3 };
+    uAlto: { value: number };
+    /** Trilhas em volta da câmera: a imagem, e o canto e 1/lado dela no mapa. */
+    uTrilha: { value: THREE.Texture | null };
+    uJanela: { value: THREE.Vector3 };
+  };
 } {
   const agua = texturaAgua(d, maximo);
   const tons = texturaCor(d, cor);
   const relevo = texturaRelevo(d);
-  const globo = { uNorte: { value: new THREE.Vector3(0, 1, 0) }, uAlto: { value: 0 }, uSolReal: SOL_REAL };
+  const globo = {
+    uNorte: { value: new THREE.Vector3(0, 1, 0) },
+    uAlto: { value: 0 },
+    uSolReal: SOL_REAL,
+    uTrilha: { value: null },
+    uJanela: { value: new THREE.Vector3() },
+  };
   const mat = new THREE.MeshLambertMaterial();
   mat.customProgramCacheKey = () => 'terra';
   mat.onBeforeCompile = (s) => {
@@ -140,6 +151,8 @@ export function materialTerra(
         uniform sampler2D uAgua;
         uniform sampler2D uCor;
         uniform sampler2D uRelevo;
+        uniform sampler2D uTrilha;
+        uniform vec3 uJanela;
         uniform float uTempo;
         uniform vec3 uSol;
         uniform vec3 uLuzSol;`,
@@ -192,6 +205,13 @@ export function materialTerra(
         chao = mix(chao, vec3(0.70, 0.76, 0.82) * (0.84 + 0.22 * larga + 0.12 * media), gelo * 0.85);
         float rocha = smoothstep(0.74, 0.54, nChao.y + (grao - 0.5) * 0.2) * (1.0 - gelo) * medio;
         chao = mix(chao, vec3(0.25, 0.225, 0.20) * (0.6 + media * 0.5 + grao * 0.5), rocha * 0.8);
+        // Onde muita gente pisa, o capim dá lugar a terra batida.
+        vec2 tj = (vMapa - uJanela.xy) * uJanela.z;
+        if (uJanela.z > 0.0 && min(tj.x, tj.y) > 0.0 && max(tj.x, tj.y) < 1.0) {
+          float gasto = texture2D(uTrilha, tj).r;
+          gasto = smoothstep(0.12, 0.75, gasto + (media - 0.5) * 0.35 + (grao - 0.5) * 0.25) * step(0.03, gasto);
+          chao = mix(chao, vec3(0.36, 0.25, 0.155) * (0.72 + fino * 0.4 + media * 0.2), gasto * 0.85 * (1.0 - gelo * 0.5));
+        }
         // Praia só no mar; na água doce, margem de terra úmida.
         float maritimo = smoothstep(0.02, 0.12, foto.a);
         float areia = smoothstep(5.5, 2.0, beira + (media - 0.5) * 2.0) * medio;
@@ -254,5 +274,5 @@ export function materialTerra(
         #include <opaque_fragment>`,
       );
   };
-  return { material: mat, texturas: [agua, tons, relevo], globo };
+  return { material: mat, globo };
 }

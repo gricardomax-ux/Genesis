@@ -1,8 +1,15 @@
 import { indiceMaisProximo } from '../../shared/terreno-util';
 import { Terreno, type Navegacao } from './navegacao';
 
+/** Caminhos prontos até um destino. */
+export interface Campo {
+  /** Distância (com custo) até o destino; Infinity se não dá para chegar. */
+  distanciaEm(x: number, z: number): number;
+  proximoPonto(x: number, z: number): [number, number] | null;
+}
+
 /** Custo extra de cada tipo de terreno (multiplica a distância). */
-const CUSTO: Record<number, number> = {
+export const CUSTO: Record<number, number> = {
   [Terreno.Normal]: 1,
   [Terreno.Agua]: 2.2,
   [Terreno.Ingreme]: 1.7,
@@ -17,7 +24,7 @@ const VIZ_D = [1, 1, 1, 1, Math.SQRT2, Math.SQRT2, Math.SQRT2, Math.SQRT2];
  * basta andar sempre para o vizinho com menor distância. Ótimo para destinos fixos
  * que muita gente usa (água, acampamentos).
  */
-export class CampoFluxo {
+export class CampoFluxo implements Campo {
   readonly dist: Float32Array;
   private readonly n: number;
   private readonly passo: number;
@@ -106,7 +113,7 @@ export class CampoFluxo {
 }
 
 /** Fila de prioridade mínima simples (heap binário) com arrays tipados que crescem. */
-class HeapMin {
+export class HeapMin {
   private itens: Int32Array;
   private prio: Float32Array;
   tamanho = 0;

@@ -1,4 +1,5 @@
 /** Os poderes de Deus sobre o mundo: raio, cura, fartura, praga, sinal e o tempo que faz. */
+import { dist, dist2, dx, leste } from './mundo/geo';
 import type { Simulacao } from './simulacao';
 import type { EfeitoVisto, Poder } from '../shared/poderes';
 import { SEGUNDOS_POR_DIA } from '../shared/calendario';
@@ -19,8 +20,7 @@ const DIAS_IMUNE = 60;
 function emVolta(s: Simulacao, x: number, z: number, raio: number): number[] {
   const p = s.pessoas;
   const out: number[] = [];
-  for (let i = 0; i < p.usados; i++)
-    if (p.vivo[i] && (p.x[i] - x) ** 2 + (p.z[i] - z) ** 2 <= raio * raio) out.push(i);
+  for (let i = 0; i < p.usados; i++) if (p.vivo[i] && dist2(p.x[i], p.z[i], x, z) <= raio * raio) out.push(i);
   return out;
 }
 
@@ -77,13 +77,13 @@ function reagir(s: Simulacao, quem: number[], susto: number, x?: number, z?: num
     const medo = susto * (1.3 - p.traco(i, T.Coragem) * 0.7);
     p.medo[i] = Math.min(1, p.medo[i] + medo);
     if (p.idade[i] < 5) continue;
-    const dx = p.x[i] - (x ?? p.x[i]);
-    const dz = p.z[i] - (z ?? p.z[i]);
-    const d = Math.hypot(dx, dz);
+    const ex = x === undefined || z === undefined ? 0 : dx(x, z, p.x[i], p.z[i]);
+    const ez = p.z[i] - (z ?? p.z[i]);
+    const d = Math.hypot(ex, ez);
     if (x !== undefined && d < 45 && s.rng.chance(0.4 + medo)) {
-      const a = d > 0.5 ? Math.atan2(dx, dz) : s.rng.entre(-Math.PI, Math.PI);
+      const a = d > 0.5 ? Math.atan2(ex, ez) : s.rng.entre(-Math.PI, Math.PI);
       const longe = s.rng.entre(20, 38);
-      const [tx, tz] = [p.x[i] + Math.sin(a) * longe, p.z[i] + Math.cos(a) * longe];
+      const [tx, tz] = [p.x[i] + Math.sin(a) * longe * leste(p.z[i]), p.z[i] + Math.cos(a) * longe];
       if (s.nav.passavel(tx, tz)) {
         p.acao[i] = Acao.Fugir;
         p.alvoPessoa[i] = -1;
@@ -105,7 +105,7 @@ export function cairRaio(s: Simulacao, x: number, z: number, divino: boolean): v
   let mortos = 0;
   const vitimas: string[] = [];
   for (const i of emVolta(s, x, z, 7)) {
-    const d = Math.hypot(p.x[i] - x, p.z[i] - z);
+    const d = dist(p.x[i], p.z[i], x, z);
     const o = p.sexo[i] === 0 ? 'a' : 'o';
     p.saude[i] -= d < 2.2 ? s.rng.entre(70, 160) : s.rng.entre(20, 55) * (1 - d / 9);
     if (p.saude[i] <= 0) {
@@ -118,7 +118,7 @@ export function cairRaio(s: Simulacao, x: number, z: number, divino: boolean): v
     }
   }
   for (let a = 0; a < s.animais.usados; a++)
-    if (s.animais.vivo[a] && Math.hypot(s.animais.x[a] - x, s.animais.z[a] - z) < 4) s.animais.matar(a);
+    if (s.animais.vivo[a] && dist(s.animais.x[a], s.animais.z[a], x, z) < 4) s.animais.matar(a);
   const c = s.construcoes;
   for (const t of [
     TipoConstrucao.Casa,
@@ -176,16 +176,15 @@ function curar(s: Simulacao, x: number, z: number): void {
 function fartura(s: Simulacao, x: number, z: number): void {
   mostrar(s, 'fartura', x, z);
   const r = s.recursos;
-  for (let k = 0; k < r.quantidade; k++)
-    if ((r.x[k] - x) ** 2 + (r.z[k] - z) ** 2 < 70 * 70) r.frutos[k] = r.maximo[k];
+  r.encher(x, z, 70);
   const c = s.construcoes;
   for (let k = 0; k < c.usados; k++)
-    if (c.ativo[k] && c.tipo[k] === TipoConstrucao.Roca && Math.hypot(c.x[k] - x, c.z[k] - z) < 70)
+    if (c.ativo[k] && c.tipo[k] === TipoConstrucao.Roca && dist(c.x[k], c.z[k], x, z) < 70)
       c.valor[k] = ROCA_CHEIA;
   let perto = -1;
   let d2 = 80 * 80;
   for (const g of s.grupos) {
-    const d = (g.x - x) ** 2 + (g.z - z) ** 2;
+    const d = dist2(g.x, g.z, x, z);
     if (g.ativo && d < d2) {
       d2 = d;
       perto = g.id;
@@ -261,12 +260,18 @@ export function passoClima(s: Simulacao, dt: number): void {
     const rng = s.rngClima;
     c.proximoRaio = s.tempo + rng.entre(9, 24);
     // Quase sempre cai no mato; às vezes, perto de gente.
-    const meio = s.terreno.tamanho * 0.42;
+    const meio = s.globo ? 700 : s.terreno.tamanho * 0.42;
     let x = rng.entre(-meio, meio);
     let z = rng.entre(-meio, meio);
+    const povos = s.globo ? s.grupos.filter((g) => g.ativo) : [];
+    if (povos.length) {
+      const g = povos[rng.inteiro(0, povos.length - 1)];
+      x = g.x + x * leste(g.z);
+      z += g.z;
+    }
     const i = rng.inteiro(0, Math.max(0, s.pessoas.usados - 1));
     if (rng.chance(0.35) && s.pessoas.vivo[i]) {
-      x = s.pessoas.x[i] + rng.entre(-40, 40);
+      x = s.pessoas.x[i] + rng.entre(-40, 40) * leste(s.pessoas.z[i]);
       z = s.pessoas.z[i] + rng.entre(-40, 40);
     }
     if (s.nav.passavel(x, z)) cairRaio(s, x, z, false);

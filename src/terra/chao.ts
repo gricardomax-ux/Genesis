@@ -221,10 +221,4 @@ export class ChaoTerra {
     p.mesh.geometry.setIndex(null);
     p.mesh.geometry.dispose();
   }
-
-  descartar(): void {
-    for (const p of this.pedacos.values()) this.soltar(p);
-    this.pedacos.clear();
-    this.grupo.clear();
-  }
 }

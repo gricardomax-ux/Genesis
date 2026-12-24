@@ -1,3 +1,4 @@
+import { dist, dist2, leste } from '../../mundo/geo';
 import { nomeCom } from '../../social/grupos';
 import type { Simulacao } from '../../simulacao';
 import { Acao, Visual } from '../../pessoas/pessoas';
@@ -10,10 +11,11 @@ import { fazerAqui, irPara, terminar } from '../util';
 
 /** Caverna mais próxima (índice no array de cavernas), até `raio`. */
 export function cavernaPerto(s: Simulacao, x: number, z: number, raio: number): number {
+  s.natureza?.buscarCavernas(x, z, raio);
   let melhor = -1;
   let d2m = raio * raio;
   for (let k = 0; k < s.cavernas.length; k += 3) {
-    const d2 = (s.cavernas[k] - x) ** 2 + (s.cavernas[k + 1] - z) ** 2;
+    const d2 = dist2(s.cavernas[k], s.cavernas[k + 1], x, z);
     if (d2 < d2m) {
       d2m = d2;
       melhor = k / 3;
@@ -58,12 +60,12 @@ export const ritual: DefAcao = {
     const lugar = totem >= 0 ? totem : fogo;
     const x = lugar >= 0 ? s.construcoes.x[lugar] : g.x;
     const z = lugar >= 0 ? s.construcoes.z[lugar] : g.z;
-    if (Math.hypot(x - p.x[i], z - p.z[i]) > 400) {
+    if (dist(x, z, p.x[i], p.z[i]) > 400) {
       fazerAqui(s, i, 15);
       return true;
     }
     const a = s.rng.entre(0, Math.PI * 2);
-    irPara(s, i, x + Math.sin(a) * 3, z + Math.cos(a) * 3, 1.5);
+    irPara(s, i, x + Math.sin(a) * 3 * leste(z), z + Math.cos(a) * 3, 1.5);
     return true;
   },
   chegar: (s, i) => fazerAqui(s, i, 18),
@@ -135,7 +137,10 @@ function lugarNaParede(s: Simulacao, c: number, v: number): [number, number] {
   const rot = s.cavernas[c * 3 + 2];
   const [lat, recuo] = VAGAS_PAREDE[v];
   // Frente da caverna = (sin rot, cos rot); lado = (cos rot, -sin rot).
-  return [x + Math.cos(rot) * lat - Math.sin(rot) * recuo, z - Math.sin(rot) * lat - Math.cos(rot) * recuo];
+  return [
+    x + (Math.cos(rot) * lat - Math.sin(rot) * recuo) * leste(z),
+    z - Math.sin(rot) * lat - Math.cos(rot) * recuo,
+  ];
 }
 
 export const pintarCaverna: DefAcao = {

@@ -88,6 +88,27 @@ export class Recursos {
     }
   }
 
+  /** Alguém tirou ou pôs frutas à mão (só interessa na Terra, onde o mato dorme). */
+  mexeu(i: number): void {
+    void i;
+  }
+
+  /** Carrega de frutas tudo em volta do ponto. */
+  encher(x: number, z: number, raio: number): void {
+    for (let k = 0; k < this.quantidade; k++)
+      if ((this.x[k] - x) ** 2 + (this.z[k] - z) ** 2 < raio * raio) this.frutos[k] = this.maximo[k];
+  }
+
+  /** Frutas em volta do ponto, somando ou não o que ainda brota por dia. */
+  emVolta(x: number, z: number, raio: number, comTaxa: boolean): number {
+    let s = 0;
+    for (let k = 0; k < this.quantidade; k++) {
+      if ((this.x[k] - x) ** 2 + (this.z[k] - z) ** 2 >= raio * raio) continue;
+      s += comTaxa ? this.frutos[k] + this.taxa[k] : this.frutos[k];
+    }
+    return s;
+  }
+
   /** Fonte mais próxima com pelo menos 1 fruto, ou -1. */
   maisProximaComFruta(x: number, z: number, raio: number): number {
     return this.grade.maisProximo(x, z, raio, (i) => this.frutos[i] >= 1);

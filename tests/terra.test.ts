@@ -7,6 +7,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import {
   ALTURA,
   ARQUIVOS,
+  compactar,
   LARGURA,
   montar,
   NOMES_CLIMA,
@@ -22,7 +23,7 @@ describe('a Terra', () => {
   beforeAll(() => {
     const b = {} as Record<Arquivo, Uint8Array>;
     for (const a of ARQUIVOS) b[a] = new Uint8Array(gunzipSync(readFileSync(`public/terra/${a}.bin`)));
-    t = new Terra(montar(b));
+    t = new Terra(compactar(montar(b)));
   });
 
   it('vai e volta entre o mapa e o globo', () => {

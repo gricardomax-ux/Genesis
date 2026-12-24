@@ -1,4 +1,4 @@
-import { dataDoTempo, formatarData } from '../shared/calendario';
+import { formatarData, type DataMundo } from '../shared/calendario';
 import { aoMudarPreferencias, montarConfiguracoes } from './config';
 import type { TipoClima } from '../shared/poderes';
 import { ICONES } from './icones';
@@ -167,8 +167,8 @@ export class Hud {
     barra.style.width = `${fracao * 100}%`;
   }
 
-  atualizarTempo(segundos: number, clima: TipoClima): void {
-    this.data.textContent = formatarData(dataDoTempo(segundos)) + NOME_CLIMA[clima];
+  atualizarTempo(data: DataMundo, clima: TipoClima): void {
+    this.data.textContent = formatarData(data) + NOME_CLIMA[clima];
   }
 
   atualizarFps(fps: number, pixelRatio: number): void {

@@ -1,3 +1,4 @@
+import { dist, rumoAte } from '../../mundo/geo';
 import type { Simulacao } from '../../simulacao';
 import { Acao, Fase, Visual } from '../../pessoas/pessoas';
 import { T } from '../../pessoas/tracos';
@@ -125,7 +126,7 @@ export const trocar: DefAcao = {
     const g = p.bando[i];
     const negocio = s.negocios[g];
     const grupo = s.grupos[g];
-    if (!negocio || Math.hypot(p.x[i] - grupo.x, p.z[i] - grupo.z) > 80) return false;
+    if (!negocio || dist(p.x[i], p.z[i], grupo.x, grupo.z) > 80) return false;
     if (!irParaOutroGrupo(s, i, negocio.com, 7)) return false;
     // A comida sai mesmo do celeiro.
     if (negocio.leva === 'comida') {
@@ -218,7 +219,7 @@ function alvoDeGuerra(s: Simulacao, i: number): { g: number; vontade: number; mo
     if (!o.ativo || o === meu || saoAliados(s, meu.id, o.id) || s.membros[o.id].length < 8) continue;
     // Quem acabou de ser saqueado não tem mais o que levar.
     if (s.tempo - o.ataqueSofrido < 8 * SEGUNDOS_POR_DIA) continue;
-    const d = Math.hypot(o.x - meu.x, o.z - meu.z);
+    const d = dist(o.x, o.z, meu.x, meu.z);
     if (d > 480) continue;
     const rel = relacaoGrupos(s, meu.id, o.id);
     const jaEmGuerra = !!guerraEntre(s, meu.id, o.id);
@@ -294,7 +295,7 @@ function partirParaAtaque(s: Simulacao, i: number, contra: number): void {
   const vao: number[] = [i];
   for (const j of s.membros[g.id]) {
     if (j === i || vao.length >= 14 || !podeLutar(s, j) || p.agua[j] < 35 || p.comida[j] < 30) continue;
-    if (Math.hypot(p.x[j] - g.x, p.z[j] - g.z) > 160) continue;
+    if (dist(p.x[j], p.z[j], g.x, g.z) > 160) continue;
     const r = p.relacao(j, p.uid[i]);
     const vontade =
       p.traco(j, T.Coragem) * 0.35 +
@@ -361,7 +362,7 @@ function alarme(s: Simulacao, at: Ataque, primeiro: number): void {
   const alvo = s.grupos[at.contra];
   alvo.ataqueSofrido = s.tempo;
   for (const j of [...s.membros[at.contra]]) {
-    if (!p.vivo[j] || Math.hypot(p.x[j] - alvo.x, p.z[j] - alvo.z) > 90) continue;
+    if (!p.vivo[j] || dist(p.x[j], p.z[j], alvo.x, alvo.z) > 90) continue;
     p.medo[j] = Math.min(1, p.medo[j] + 0.3);
     p.seguranca[j] = Math.max(0, p.seguranca[j] - 30);
     const coragem =
@@ -385,7 +386,7 @@ function alarme(s: Simulacao, at: Ataque, primeiro: number): void {
   }
   for (const a of alvo.aliados) {
     const g = s.grupos[a];
-    if (!g?.ativo || Math.hypot(g.x - alvo.x, g.z - alvo.z) > 260) continue;
+    if (!g?.ativo || dist(g.x, g.z, alvo.x, alvo.z) > 260) continue;
     let n = 0;
     for (const j of s.membros[a]) {
       if (n >= 5) break;
@@ -495,7 +496,7 @@ export const atacar: DefAcao = {
     }
     if (distancia(s, i, j) > 2.6) return irAPessoa(s, i, j, 1.6);
     p.visual[i] = Visual.Lutando;
-    p.rumo[i] = Math.atan2(p.x[j] - p.x[i], p.z[j] - p.z[i]);
+    p.rumo[i] = rumoAte(p.x[i], p.z[i], p.x[j], p.z[j]);
     p.timer[i] -= dt;
     if (p.timer[i] > 0) return;
     p.timer[i] = 1.5;
