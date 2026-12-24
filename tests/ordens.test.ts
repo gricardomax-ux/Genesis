@@ -80,7 +80,6 @@ describe('ordens de Deus', () => {
     andar(s, 0.1);
     const i = chefe(s);
     const g = s.grupos[s.pessoas.bando[i]];
-    const [x, z] = [g.x, g.z];
     const vizinho = () => {
       usarGeometria(RAIO_TERRA);
       return Math.min(
@@ -94,15 +93,6 @@ describe('ordens de Deus', () => {
     andar(s, 8);
     const vivos = uids.map((u) => s.pessoas.indiceDoUid(u)).filter((m) => m >= 0);
     const la = vivos.filter((m) => dist(s.pessoas.x[m], s.pessoas.z[m], g.x, g.z) < 200);
-      'longe',
-      antes,
-      vizinho(),
-      dist(x, z, g.x, g.z),
-      vivos.length,
-      la.length,
-      uids.length,
-      s.tempo / 600,
-    );
     expect(vizinho()).toBeGreaterThan(Math.max(700, antes * 2));
     expect(la.length).toBeGreaterThanOrEqual(vivos.length * 0.7);
     expect(vivos.length).toBeGreaterThanOrEqual(uids.length * 0.8);
