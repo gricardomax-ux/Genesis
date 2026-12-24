@@ -1,3 +1,4 @@
+import type { OrdemPedida } from '../shared/ordens';
 import { INTENSIDADES, INTENSIDADE_PADRAO, MODIFICADORES } from './partes';
 import { VERBOS, type TipoRelacao, type Verbo } from './verbos';
 import { ALVOS, alvoGrupo, alvoPessoa, type Alvo } from './alvos';
@@ -45,6 +46,10 @@ export interface IdeiaResolvida {
   /** Alvo e verbo (para a frase de pensamento ao aceitar/rejeitar). */
   verboTexto: string;
   alvoTexto: string;
+  /** O que quem aceitar vai fazer (só nas frases livres; nas prontas, sai do efeito). */
+  ordem?: OrdemPedida;
+  /** Quem aceitar passa a obedecer à voz em tudo. */
+  juramento?: boolean;
 }
 
 /** Remove acentos e pontuação, deixa minúsculo. */

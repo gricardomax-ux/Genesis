@@ -201,10 +201,13 @@ export class NaturezaTerra {
   }
 
   /** `estacao` é a do hemisfério norte; cada quadrado cresce conforme a estação de lá. */
-  crescer(dias: number, estacao: string, tempo = 1): void {
+  crescer(dias: number, estacao: string, tempo: (x: number, z: number) => number = () => 1): void {
     for (const q of this.quadros.values()) {
       if (q.cheio) continue;
-      const m = (CRESCIMENTO_ESTACAO[estacaoNoLugar(estacao, q.clima, q.z)] ?? 1) * tempo * dias;
+      const m =
+        (CRESCIMENTO_ESTACAO[estacaoNoLugar(estacao, q.clima, q.z)] ?? 1) *
+        tempo(this.x[q.a], this.z[q.a]) *
+        dias;
       let cheio = true;
       for (let i = q.a; i < q.b; i++) {
         const f = this.frutos[i] + this.taxa[i] * m;

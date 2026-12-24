@@ -51,14 +51,11 @@ export class Clima {
   get chovendo(): boolean {
     return this.tipo === 'chuva' || this.tipo === 'tempestade';
   }
-
-  /** Quanto as plantas crescem com este tempo. */
-  get crescimento(): number {
-    return this.tipo === 'seca' ? 0.12 : this.chovendo ? 1.8 : 1;
-  }
-
-  /** Quanto esfria quem está ao relento. */
-  get frio(): number {
-    return this.tipo === 'tempestade' ? 22 : this.tipo === 'chuva' ? 10 : 0;
-  }
 }
+
+/** Quanto as plantas crescem com este tempo. */
+export const crescimento = (t: TipoClima): number =>
+  t === 'seca' ? 0.12 : t === 'chuva' || t === 'tempestade' ? 1.8 : 1;
+
+/** Quanto esfria quem está ao relento. */
+export const frioDoTempo = (t: TipoClima): number => (t === 'tempestade' ? 22 : t === 'chuva' ? 10 : 0);

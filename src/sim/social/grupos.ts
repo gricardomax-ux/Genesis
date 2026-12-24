@@ -229,6 +229,8 @@ export function escolherAcampamento(
   raioMin: number,
   raioMax: number,
   ignorarGrupo = -1,
+  /** Quanto o ponto agrada por outro motivo (ex.: o rumo de uma viagem); -Infinity = não serve. */
+  nota?: (x: number, z: number) => number,
 ): [number, number] | null {
   let melhor: [number, number] | null = null;
   let melhorPont = -Infinity;
@@ -236,11 +238,13 @@ export function escolherAcampamento(
   const { globo } = s;
   const campo = globo ? campoDoGrupo(s, ignorarGrupo) : null;
   let vistos = 0;
-  for (let t = 0; t < (globo ? 120 : 30) && vistos < 10; t++) {
+  for (let t = 0; t < (globo ? 120 : 30) * (nota ? 3 : 1) && vistos < (nota ? 16 : 10); t++) {
     const a = s.rng.entre(0, Math.PI * 2);
-    const d = s.rng.entre(raioMin, globo ? raioMax * (1 + t / 60) : raioMax);
+    const d = s.rng.entre(raioMin, globo ? raioMax * (1 + t / (nota ? 180 : 60)) : raioMax);
     const cx = x + Math.sin(a) * d * leste(z);
     const cz = z + Math.cos(a) * d;
+    const extra = nota ? nota(cx, cz) : 0;
+    if (extra === -Infinity) continue;
     if (globo && globo.aguaReta(cx, cz) === Infinity) continue;
     if (!s.nav.passavel(cx, cz) || s.nav.altura(cx, cz) < 1.5 || !s.chaoSeco(cx, cz, 7)) continue;
     const agua = s.campoAgua.distanciaEm(cx, cz);
@@ -257,7 +261,7 @@ export function escolherAcampamento(
       const dg = dist(g.x, g.z, cx, cz);
       if (dg < 120) vizinhos += (120 - dg) / 120;
     }
-    const pont = frutas - agua * 0.6 - vizinhos * 40;
+    const pont = frutas - agua * 0.6 - vizinhos * 40 + extra;
     if (pont > melhorPont) {
       melhorPont = pont;
       melhor = [cx, cz];

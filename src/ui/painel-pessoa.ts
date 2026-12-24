@@ -270,11 +270,13 @@ export class PainelPessoa {
         if (d.ferramenta !== 'Nenhuma') info.push(d.ferramenta);
         if (!d.lider && d.liderNome) info.push(`Líder: ${escapar(d.liderNome)}`);
         if (d.lider) info.push('Líder do bando');
+        if (d.devoto) info.push('Jurou obedecer a você');
         if (d.objetivoBando) info.push(`Bando unido para ${escapar(d.objetivoBando)}`);
         else if (!d.liderNome && !d.lider) info.push('Família sem líder');
         return `
           <div class="acao-atual">${escapar(d.acao)}</div>
           <div class="pensamento">“${escapar(d.pensamento)}”</div>
+          ${d.ordem ? `<div class="ordem"><b>Sua ordem:</b> “${escapar(d.ordem.texto)}”<span>${escapar(d.ordem.situacao)}</span></div>` : ''}
           <div class="barras">${nec}</div>
           ${info.length ? `<div class="etiquetas">${info.map((x) => `<span>${x}</span>`).join('')}</div>` : ''}`;
       }

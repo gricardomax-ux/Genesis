@@ -45,7 +45,7 @@ export class PainelPoderes {
       (['Milagres', 'Castigos', 'Tempo'] as const)
         .map(
           (g) =>
-            `<section class="${g === 'Tempo' ? 'tempo-mundo' : ''}"><h3>${g}${g === 'Tempo' ? ' (no mundo todo)' : ''}</h3><div class="grade-poderes">${PODERES.filter(
+            `<section class="${g === 'Tempo' ? 'tempo-mundo' : ''}"><h3>${g}${g === 'Tempo' ? ' <span data-onde></span>' : ''}</h3><div class="grade-poderes">${PODERES.filter(
               (p) => p.grupo === g,
             )
               .map(
@@ -71,7 +71,11 @@ export class PainelPoderes {
     };
   }
 
-  abrir(): void {
+  /** `regiao`: o tempo muda só onde a câmera está (na Terra). */
+  abrir(regiao: boolean): void {
+    this.el.querySelector('[data-onde]')!.textContent = regiao
+      ? '(na região que você vê)'
+      : '(no mundo todo)';
     this.guardar();
     this.el.classList.add('aberto');
   }

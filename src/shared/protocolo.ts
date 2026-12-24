@@ -1,3 +1,4 @@
+import type { OrdemVista } from './ordens';
 import type { TerraCompacta } from '../terra/dados';
 import type { ConfigMundo, DadosCenario, DadosTerreno } from './tipos';
 import type { IdeiaEscolhida, IdeiaResolvida } from '../ideias/gramatica';
@@ -49,6 +50,12 @@ export interface DetalhesPessoa {
   objetivoBando: string;
   acao: string;
   pensamento: string;
+  /** Ordem de Deus que a pessoa está cumprindo. */
+  ordem?: OrdemVista;
+  /** Jurou obedecer à voz em tudo. */
+  devoto: boolean;
+  /** Latitude e longitude (vazio nos mapas antigos). */
+  onde: string;
   /** Necessidades (0 a 100) na ordem de NOMES_NECESSIDADES. */
   necessidades: number[];
   emocoes: { felicidade: number; medo: number; raiva: number; tristeza: number };
@@ -239,7 +246,12 @@ export type MsgDaSim =
       eventos?: EventoVisto[];
       /** Alguém teve uma ideia: balão sobre a cabeça. */
       baloes?: { uid: number; texto: string }[];
+      /** O tempo que faz onde a câmera está. */
       clima: TipoClima;
+      /** Ali a chuva cai como neve. */
+      neve: boolean;
+      /** Chuvas do planeta: [x, z, raio, força, tempestade], de tempos em tempos. */
+      nuvens?: Float32Array;
       /** Raios, curas... que aconteceram agora. */
       efeitos?: EfeitoVisto[];
       /** O que o povo concluiu de algo que Deus fez. */

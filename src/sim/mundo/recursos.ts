@@ -80,7 +80,8 @@ export class Recursos {
   }
 
   /** Renova as frutas. `dias` = fração de dia de jogo passada. */
-  crescer(dias: number, estacao: string, clima = 1): void {
+  crescer(dias: number, estacao: string, noLugar: (x: number, z: number) => number = () => 1): void {
+    const clima = noLugar(0, 0);
     const m = (CRESCIMENTO_ESTACAO[estacao] ?? 1) * clima;
     for (let i = 0; i < this.frutos.length; i++) {
       const f = this.frutos[i] + this.taxa[i] * m * dias;

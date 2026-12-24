@@ -1,5 +1,5 @@
 import { astros } from '../shared/astros';
-import { ALTURA, paraMapa, type Terra } from '../terra/dados';
+import { ALTURA, coordenadas, paraMapa, type Terra } from '../terra/dados';
 import { dist, dist2, dx, leste, rumoAte, usarGeometria } from './mundo/geo';
 import { acharBerco, CampoTerra, ChaoTerra, RAIO_TERRA } from './mundo/terra-chao';
 import {
@@ -58,11 +58,13 @@ import {
   recontarMembros,
   saoAliados,
 } from './social/grupos';
-import { Clima } from './mundo/clima';
+import { Clima, crescimento, frioDoTempo } from './mundo/clima';
+import { ClimaTerra, neva } from './mundo/clima-terra';
 import { abrigado, cairRaio, passoClima, sofrerPraga } from './deus';
-import type { EfeitoVisto, LeituraDoPovo } from '../shared/poderes';
+import type { EfeitoVisto, LeituraDoPovo, TipoClima } from '../shared/poderes';
 import { Contexto } from './ia/contexto';
 import { ACOES } from './ia/acoes';
+import { marcarFeita, type Ordem, ordemVista, passoOrdens, seguirOrdem } from './ia/ordens';
 import { Modo, alvoValido, fazerAqui, irAPessoa, terminar } from './ia/util';
 import {
   FALAS_IDEIA,
@@ -199,6 +201,10 @@ export class Simulacao {
   private readonly ultimaEdicao = new Map<number, number>();
   /** Balões de ideia ainda não enviados à tela. */
   private baloes: { uid: number; texto: string }[] = [];
+  /** Ordens de Deus em andamento, por uid; povos em mudança (povo → uid de quem conduz); e quem jurou obedecer. */
+  readonly ordens = new Map<number, Ordem>();
+  readonly marchas = new Map<number, number>();
+  readonly devotos = new Set<number>();
   /** Onde cada pessoa dorme: casa * 8 + vaga, ou -1 (só vale enquanto a ação é Dormir). */
   readonly cama = new Int32Array(MAX_PESSOAS).fill(-1);
   /** Relação entre grupos (-1 a 1), chave "a:b" com a < b. */
@@ -225,6 +231,8 @@ export class Simulacao {
   readonly pensamentosDeus = new Map<number, { texto: string; ate: number }>();
   /** O tempo que faz, com sorteio próprio. */
   readonly clima = new Clima();
+  /** Na Terra, o tempo de cada região (null nos mapas antigos, em que ele é um só). */
+  readonly ceus: ClimaTerra | null = null;
   readonly rngClima: Rng;
   /** Quantas vezes o povo viu cada fenômeno há pouco (o que se repete impressiona menos). */
   readonly costume = new Map<string, { n: number; tempo: number }>();
@@ -324,6 +332,7 @@ export class Simulacao {
       const { lat, lon } = config.lugar ?? BERCO;
       const p = paraMapa(lat, lon);
       this.casa = acharBerco(globo, p.x, p.z);
+      this.ceus = new ClimaTerra((x, z) => terra.clima(x, z), 0, dataDoTempo(0).estacao, this.rngClima);
       this.criarPopulacaoInicial(config.populacao);
       this.animais.povoar();
       this.primeiroDia();
@@ -382,6 +391,19 @@ export class Simulacao {
     this.fertilidade = fertilidade(c);
     this.calorDoLugar = calorDoClima(c);
   }
+
+  /** O tempo que faz num ponto. */
+  climaEm(x: number, z: number): TipoClima {
+    return this.ceus ? this.ceus.em(x, z, this.tempo) : this.clima.tipo;
+  }
+
+  nevaEm(x: number, z: number): boolean {
+    if (!this.globo) return false;
+    const c = this.globo.terra.clima(x, z);
+    return neva(c, estacaoNoLugar(this.relogio.estacao, c, z));
+  }
+
+  readonly crescimentoEm = (x: number, z: number): number => crescimento(this.climaEm(x, z));
 
   situarEmCasa(): void {
     this.situar(...this.casa);
@@ -694,7 +716,7 @@ export class Simulacao {
       this.recursos.crescer(
         (this.tempo - this.ultimoCrescimento) / SEGUNDOS_POR_DIA,
         this.globo ? this.relogio.estacao : this.estacao,
-        this.clima.crescimento,
+        this.crescimentoEm,
       );
       this.ultimoCrescimento = this.tempo;
       this.construcoes.atualizar(this.dtConstrucoes, SEGUNDOS_POR_DIA);
@@ -702,6 +724,7 @@ export class Simulacao {
       this.dtConstrucoes = 0;
       this.listarFogos();
       passoAtaques(this);
+      passoOrdens(this);
     }
     if (Math.floor(this.tempo / SEGUNDOS_POR_DIA) !== Math.floor(antes / SEGUNDOS_POR_DIA))
       this.rotinaDiaria();
@@ -750,7 +773,8 @@ export class Simulacao {
       // Dormir colado nos outros aquece; sozinho, não.
       alvo += Math.min(4, this.vizinhosPerto[i]) * 3;
     }
-    if (this.clima.frio && !abrigado(this, i)) alvo -= this.clima.frio;
+    const frio = frioDoTempo(this.climaEm(p.x[i], p.z[i]));
+    if (frio && !abrigado(this, i)) alvo -= frio;
     const fogoPerto = this.fogoAcesoPerto(p.x[i], p.z[i], 7) >= 0;
     if (fogoPerto) alvo = Math.max(alvo, 95);
     this.calorAlvo[i] = Math.min(100, alvo);
@@ -886,7 +910,10 @@ export class Simulacao {
       }
     }
     if (p.fase[i] === Fase.Indo) this.mover(i, dt);
-    else if (p.fase[i] === Fase.Fazendo) ACOES[p.acao[i]].fazer(this, i, dt);
+    else if (p.fase[i] === Fase.Fazendo) {
+      if (this.ordens.size) marcarFeita(this, i);
+      ACOES[p.acao[i]].fazer(this, i, dt);
+    }
   }
 
   /** Anda em direção ao alvo da ação atual. */
@@ -964,6 +991,7 @@ export class Simulacao {
     const c = this.contexto;
     c.calcular(this, i);
     observarVizinhos(this, i);
+    if (this.ordens.size && seguirOrdem(this, i, c)) return;
     const pts = this.pontos;
     const idade = p.idade[i];
     const conformismo = p.traco(i, T.Conformismo);
@@ -1023,7 +1051,7 @@ export class Simulacao {
   }
 
   /** Tenta começar uma ação (o contexto já deve estar calculado para i). */
-  private comecar(i: number, a: number): boolean {
+  comecar(i: number, a: number): boolean {
     const p = this.pessoas;
     p.acao[i] = a;
     p.alvoPessoa[i] = -1;
@@ -1846,7 +1874,8 @@ export class Simulacao {
     const rng = this.rng;
     this.versaoAparencia++;
     this.animais.diario(this.estacao, SEGUNDOS_POR_DIA);
-    this.clima.diario(this.tempo, this.estacao, this.rngClima);
+    if (this.ceus) this.ceus.diario(this.tempo, this.relogio.estacao, this.rngClima);
+    else this.clima.diario(this.tempo, this.estacao, this.rngClima);
     for (let i = 0; i < p.usados; i++) {
       if (!p.vivo[i]) continue;
       this.situar(p.x[i], p.z[i]);
@@ -1996,7 +2025,8 @@ export class Simulacao {
         }
         c.valor[k] = Math.min(
           ROCA_CHEIA,
-          c.valor[k] + (semCuidado < 2 ? 40 : 10) * (fator[this.estacao] ?? 1) * this.clima.crescimento,
+          c.valor[k] +
+            (semCuidado < 2 ? 40 : 10) * (fator[this.estacao] ?? 1) * this.crescimentoEm(c.x[k], c.z[k]),
         );
         // Deu certo! Quem plantou de tentativa vê a comida brotar e entende de verdade.
         if (c.valor[k] >= 40) {
@@ -2312,7 +2342,15 @@ export class Simulacao {
       lider: !!g && g.lider === uid,
       liderNome: liderIdx >= 0 ? p.nomes[liderIdx] : '',
       objetivoBando: g && g.objetivo >= 0 ? OBJETIVOS[g.objetivo] : '',
-      acao: p.fase[i] === Fase.Livre ? 'Pensando no que fazer' : def.nome[indo ? 0 : 1],
+      acao:
+        p.fase[i] === Fase.Livre
+          ? 'Pensando no que fazer'
+          : p.acao[i] === Acao.Migrar && this.marchas.has(p.bando[i])
+            ? 'Mudando de lugar com o povo'
+            : def.nome[indo ? 0 : 1],
+      ordem: ordemVista(this, i),
+      devoto: this.devotos.has(uid),
+      onde: this.globo ? coordenadas(p.x[i], p.z[i]) : '',
       pensamento: this.pensamento(i, indo, j >= 0 ? p.nomes[j] : ''),
       necessidades: NECESSIDADES.map((n) => p[n][i]),
       emocoes: { felicidade: p.felicidade[i], medo: p.medo[i], raiva: p.raiva[i], tristeza: p.tristeza[i] },

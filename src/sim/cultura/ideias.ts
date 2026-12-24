@@ -6,6 +6,7 @@ import { C } from './crencas';
 import { CONHECIMENTOS, N_CONHECIMENTOS } from './conhecimentos';
 import { ajustarRelacaoGrupos, nomeCom, trocarDeGrupo } from '../social/grupos';
 import type { AlvoIdeia, FalasIdeia, ReacaoIdeia, VereditoImposto } from '../../shared/protocolo';
+import { darOrdens } from '../ia/ordens';
 import { ehAfirmacao } from '../../ideias/fala';
 import { maiuscula, resolver, type IdeiaEscolhida, type IdeiaResolvida } from '../../ideias/gramatica';
 
@@ -105,7 +106,13 @@ export function plantarResolvida(
 ): { texto: string; resultados: ResultadoPlantio[] } {
   const def = registrar(s, r);
   const imposto = alvo.tipo === 'pessoa' ? veredito : undefined;
-  const resultados = pessoasDoAlvo(s, alvo).map((i) => plantarEm(s, i, r, def, imposto, falas));
+  const ouvintes = pessoasDoAlvo(s, alvo);
+  const resultados = ouvintes.map((i) => plantarEm(s, i, r, def, imposto, falas));
+  const aceitaram = ouvintes.filter((_, k) => resultados[k].resultado === 2);
+  if (r.juramento) for (const i of aceitaram) s.devotos.add(s.pessoas.uid[i]);
+  // Quem aceitou age já: a vontade muda na hora, e a ordem passa na frente do resto.
+  for (const i of ouvintes) pesarAcoes(s, i);
+  darOrdens(s, r, aceitaram);
   return { texto: r.texto, resultados };
 }
 
@@ -130,6 +137,7 @@ export function aceitacao(s: Simulacao, i: number, r: IdeiaResolvida, def: DefId
     p.traco(i, T.Tradicao) * 0.1 +
     compat * 0.35 +
     jaTem * 0.3 +
+    (s.devotos.has(p.uid[i]) ? 0.4 : 0) +
     desespero +
     Math.max(-0.3, p.crenca(i, C.Deus)) * 0.25 -
     // Ideias extremas são mais difíceis de engolir.
@@ -371,6 +379,26 @@ function motivoPratico(def: DefIdeia): string {
   return txt;
 }
 
+/** Soma na vontade de cada ação o que as ideias da pessoa pedem. */
+function pesarAcoes(s: Simulacao, i: number): void {
+  const p = s.pessoas;
+  const oa = i * N_ACOES;
+  p.pesoAcao.fill(0, oa, oa + N_ACOES);
+  const oc = i * MAX_CRENCAS;
+  for (let k = 0; k < MAX_CRENCAS; k++) {
+    const def = s.ideias.get(p.crencaId[oc + k]);
+    if (!def) continue;
+    const f = p.crencaForca[oc + k];
+    if (Math.abs(f) < 0.05) continue;
+    // Quem é contra a ideia tende ao contrário, mas com metade da força.
+    const peso = f > 0 ? f : f * 0.5;
+    for (let a = 0; a < N_ACOES; a++) if (def.acoes[a] !== 0) p.pesoAcao[oa + a] += def.acoes[a] * peso;
+    // Quem acredita forte quer falar disso.
+    if (f > 0.5) p.pesoAcao[oa + Acao.Conversar] += 0.08 * f;
+  }
+  for (const a of VITAIS) if (p.pesoAcao[oa + a] < PISO_VITAL) p.pesoAcao[oa + a] = PISO_VITAL;
+}
+
 /**
  * Uma vez por dia: recalcula o peso das ações de quem acredita em ideias, reforça as crenças
  * básicas ligadas a elas, ajuda a entender os conhecimentos que elas ensinam e avisa quando
@@ -381,19 +409,13 @@ export function efeitosDiarios(s: Simulacao): void {
   const p = s.pessoas;
   for (let i = 0; i < p.usados; i++) {
     if (!p.vivo[i]) continue;
-    const oa = i * N_ACOES;
-    p.pesoAcao.fill(0, oa, oa + N_ACOES);
+    pesarAcoes(s, i);
     const oc = i * MAX_CRENCAS;
     for (let k = 0; k < MAX_CRENCAS; k++) {
       const def = s.ideias.get(p.crencaId[oc + k]);
       if (!def) continue;
       const f = p.crencaForca[oc + k];
       if (Math.abs(f) < 0.05) continue;
-      // Quem é contra a ideia tende ao contrário, mas com metade da força.
-      const peso = f > 0 ? f : f * 0.5;
-      for (let a = 0; a < N_ACOES; a++) if (def.acoes[a] !== 0) p.pesoAcao[oa + a] += def.acoes[a] * peso;
-      // Quem acredita forte quer falar disso.
-      if (f > 0.5) p.pesoAcao[oa + Acao.Conversar] += 0.08 * f;
       if (f > 0.3) {
         for (const [c, v] of def.base) p.definirCrenca(i, c, p.crenca(i, c) + v * f * 0.01);
         for (const kk of def.conhecimentos) {
@@ -409,7 +431,6 @@ export function efeitosDiarios(s: Simulacao): void {
         s.eventoPessoal(i, 'ideia', `${p.nomes[i]} passou a acreditar: “${maiuscula(def.texto)}”.`);
       } else if (f < 0.2) def.crentes.delete(uid);
     }
-    for (const a of VITAIS) if (p.pesoAcao[oa + a] < PISO_VITAL) p.pesoAcao[oa + a] = PISO_VITAL;
   }
   // Limpa quem morreu da contagem.
   for (const def of s.ideias.values())

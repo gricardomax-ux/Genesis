@@ -204,6 +204,12 @@ export function paraGlobo(x: number, z: number): { lat: number; lon: number } {
   return { lat: (-z / ALTURA) * 180, lon: ((lon + 360) % 360) - 180 };
 }
 
+/** "5°N 36°L". */
+export function coordenadas(x: number, z: number): string {
+  const { lat, lon } = paraGlobo(x, z);
+  return `${Math.abs(Math.round(lat))}°${lat < 0 ? 'S' : 'N'} ${Math.abs(Math.round(lon))}°${lon < 0 ? 'O' : 'L'}`;
+}
+
 const suave = (a: number, b: number, v: number) => {
   const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
   return t * t * (3 - 2 * t);

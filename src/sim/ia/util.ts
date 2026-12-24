@@ -61,10 +61,10 @@ export function irParaAgua(s: Simulacao, i: number): void {
 }
 
 /** Segue o campo de fluxo até o acampamento do grupo. */
-export function irParaAcampamento(s: Simulacao, i: number, raio: number): boolean {
+export function irParaAcampamento(s: Simulacao, i: number, raio: number, ate = 900): boolean {
   const p = s.pessoas;
   const campo = campoDoGrupo(s, p.bando[i]);
-  if (!campo || campo.distanciaEm(p.x[i], p.z[i]) > 900) return false;
+  if (!campo || !(campo.distanciaEm(p.x[i], p.z[i]) <= ate)) return false;
   p.modo[i] = Modo.CampoGrupo;
   p.raio[i] = raio;
   p.fase[i] = Fase.Indo;
@@ -72,10 +72,10 @@ export function irParaAcampamento(s: Simulacao, i: number, raio: number): boolea
 }
 
 /** Segue o caminho até o acampamento do grupo `g` (que fica em alvoRecurso). */
-export function irParaOutroGrupo(s: Simulacao, i: number, g: number, raio: number): boolean {
+export function irParaOutroGrupo(s: Simulacao, i: number, g: number, raio: number, ate = 900): boolean {
   const p = s.pessoas;
   const campo = campoDoGrupo(s, g);
-  if (!campo || campo.distanciaEm(p.x[i], p.z[i]) > 900) return false;
+  if (!campo || !(campo.distanciaEm(p.x[i], p.z[i]) <= ate)) return false;
   p.modo[i] = Modo.OutroGrupo;
   p.alvoRecurso[i] = g;
   p.raio[i] = raio;

@@ -80,7 +80,14 @@ export class EfeitosPoderes {
     else this.aura(e.tipo, e.x, e.z, agora);
   }
 
-  atualizar(agora: number, dt: number, camera: THREE.Camera, clima: TipoClima, luz: number): void {
+  atualizar(
+    agora: number,
+    dt: number,
+    camera: THREE.Camera,
+    clima: TipoClima,
+    luz: number,
+    neve = false,
+  ): void {
     this.clarao = Math.max(0, this.clarao - dt * 3.2);
     this.fumaca.length = 0;
     this.vivos = this.vivos.filter((v) => {
@@ -98,6 +105,9 @@ export class EfeitosPoderes {
     if (this.chuva.visible) {
       const u = (this.chuva.material as THREE.ShaderMaterial).uniforms;
       (u.uCam.value as THREE.Vector3).copy(camera.position);
+      const quer = neve ? 1 : 0;
+      // Troca sem emendar: a chuva some, e volta como neve.
+      if (u.uNeve.value !== quer) u.uNeve.value = quer;
       u.uForca.value = this.forcaChuva * (0.35 + luz * 0.65);
       this.chuva.geometry.setDrawRange(0, Math.round(1600 * this.forcaChuva) * 2);
     }
@@ -435,26 +445,29 @@ export class EfeitosPoderes {
           uTempo: AMBIENTE.uTempo,
           uCam: { value: new THREE.Vector3() },
           uForca: { value: 0 },
+          uNeve: { value: 0 },
         },
         vertexShader: `
           attribute float ponta;
-          uniform float uTempo, uForca;
+          uniform float uTempo, uForca, uNeve;
           uniform vec3 uCam;
           varying float vA;
           void main() {
             vec3 caixa = vec3(50.0, 36.0, 50.0);
             vec3 p = position;
-            float cai = mod(uTempo, 360.0) * 30.0;
+            float cai = mod(uTempo, 360.0) * mix(30.0, 2.4, uNeve);
             p.y -= cai;
-            p.x += cai * 0.12;
+            p.x += cai * 0.12 + uNeve * sin(uTempo * 0.9 + position.z * 3.0) * 0.7;
+            p.z += uNeve * cos(uTempo * 0.7 + position.x * 3.0) * 0.7;
             p = mod(p - uCam, caixa) - caixa * 0.5;
             vA = smoothstep(2.0, 7.0, length(p)) * smoothstep(25.0, 14.0, length(p.xz)) * uForca;
-            p += uCam + vec3(-0.12, 1.0, 0.0) * ponta * 1.1;
+            p += uCam + mix(vec3(-0.12, 1.0, 0.0) * 1.1, vec3(0.05, 0.07, 0.0), uNeve) * ponta;
             gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
           }`,
         fragmentShader: `
           varying float vA;
-          void main() { gl_FragColor = vec4(0.8, 0.87, 0.95, vA * 0.5); }`,
+          uniform float uNeve;
+          void main() { gl_FragColor = vec4(mix(vec3(0.8, 0.87, 0.95), vec3(1.0), uNeve), vA * mix(0.5, 1.0, uNeve)); }`,
       }),
     );
     l.frustumCulled = false;

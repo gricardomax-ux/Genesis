@@ -167,8 +167,11 @@ export class Hud {
     barra.style.width = `${fracao * 100}%`;
   }
 
-  atualizarTempo(data: DataMundo, clima: TipoClima): void {
-    this.data.textContent = formatarData(data) + NOME_CLIMA[clima];
+  atualizarTempo(data: DataMundo, clima: TipoClima, neve = false): void {
+    const nome = !neve
+      ? NOME_CLIMA[clima]
+      : { ...NOME_CLIMA, chuva: ' · Neve', tempestade: ' · Nevasca' }[clima];
+    this.data.textContent = formatarData(data) + nome;
   }
 
   atualizarFps(fps: number, pixelRatio: number): void {

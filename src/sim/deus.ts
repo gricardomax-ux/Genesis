@@ -9,6 +9,7 @@ import { NOMES_CONSTRUCAO, ROCA_CHEIA, TipoConstrucao } from './mundo/construcoe
 import { fazerAqui, irPara } from './ia/util';
 import { interpretar } from './cultura/leituras';
 import { nomeCom } from './social/grupos';
+import { type ClimaTerra, REGIAO } from './mundo/clima-terra';
 
 /** Até onde se vê cada coisa (m). */
 const VISTA = { raio: 260, cura: 60, fartura: 110, praga: 45, sinal: 1e9 };
@@ -47,27 +48,34 @@ export function usarPoder(s: Simulacao, poder: Poder, x = 0, z = 0): void {
       s.leituras.push(interpretar(s, 'sinal', emVolta(s, x, z, VISTA.sinal), 0.9));
       return;
     case 'limpar':
-      s.clima.mudar('limpo', s.tempo, true, s.rng);
+      if (s.ceus) s.ceus.mandar('limpo', x, z, s.tempo, s.rng);
+      else s.clima.mudar('limpo', s.tempo, true, s.rng);
       return;
     case 'chuva': {
-      const alivio = s.clima.tipo === 'seca';
-      s.clima.mudar('chuva', s.tempo, true, s.rng);
+      const alivio = s.ceus ? s.ceus.mandar('chuva', x, z, s.tempo, s.rng) : s.clima.tipo === 'seca';
+      if (!s.ceus) s.clima.mudar('chuva', s.tempo, true, s.rng);
       if (!alivio) return;
       s.evento('deus', 'A chuva voltou e acabou com a seca.');
-      s.leituras.push(interpretar(s, 'chuva', emVolta(s, 0, 0, 1e9), 0.9));
+      s.leituras.push(interpretar(s, 'chuva', naRegiao(s, x, z), 0.9));
       return;
     }
     case 'tempestade':
-      s.clima.mudar('tempestade', s.tempo, true, s.rng);
-      s.evento('deus', 'Uma tempestade terrível cobriu o mundo.');
-      s.leituras.push(interpretar(s, 'tempestade', emVolta(s, 0, 0, 1e9), 0.7));
+      if (s.ceus) s.ceus.mandar('tempestade', x, z, s.tempo, s.rng);
+      else s.clima.mudar('tempestade', s.tempo, true, s.rng);
+      s.evento('deus', `Uma tempestade terrível cobriu ${s.ceus ? 'a região' : 'o mundo'}.`);
+      s.leituras.push(interpretar(s, 'tempestade', naRegiao(s, x, z), 0.7));
       return;
     case 'seca':
       // O povo só percebe a seca quando ela dura (ver passoClima).
-      s.clima.mudar('seca', s.tempo, true, s.rng);
+      if (s.ceus) s.ceus.mandar('seca', x, z, s.tempo, s.rng);
+      else s.clima.mudar('seca', s.tempo, true, s.rng);
       s.evento('deus', 'O céu fechou: começou uma seca.');
   }
 }
+
+/** Quem vive o tempo que Deus mudou ali: a região, na Terra, ou o mundo todo, nos mapas antigos. */
+const naRegiao = (s: Simulacao, x: number, z: number) =>
+  s.ceus ? emVolta(s, x, z, REGIAO) : emVolta(s, 0, 0, 1e9);
 
 /** Quem está perto se assusta e corre, ou cai de joelhos. */
 function reagir(s: Simulacao, quem: number[], susto: number, x?: number, z?: number): void {
@@ -240,8 +248,72 @@ export function sofrerPraga(s: Simulacao, i: number, porDia: number): void {
   if (j !== i && p.vivo[j] && !p.doente[j] && p.imuneAte[j] < s.tempo) adoecer(s, j);
 }
 
+/** A chuva gasta mais depressa o fogo a céu aberto. */
+function molharFogos(s: Simulacao, dt: number): void {
+  const o = s.construcoes;
+  for (let k = 0; k < o.usados; k++) {
+    if (!o.ativo[k] || o.tipo[k] !== TipoConstrucao.Fogueira) continue;
+    const t = s.climaEm(o.x[k], o.z[k]);
+    const gasto = dt * (t === 'tempestade' ? 1.2 : t === 'chuva' ? 0.4 : 0);
+    if (gasto && o.valor[k] > gasto + 1) o.valor[k] -= gasto;
+  }
+}
+
+/** Raio da natureza: quase sempre cai no mato; às vezes, perto de alguém de `gente`. */
+function raioNatural(s: Simulacao, x: number, z: number, gente: number): void {
+  const rng = s.rngClima;
+  if (rng.chance(0.35) && gente >= 0 && s.pessoas.vivo[gente]) {
+    x = s.pessoas.x[gente] + rng.entre(-40, 40) * leste(s.pessoas.z[gente]);
+    z = s.pessoas.z[gente] + rng.entre(-40, 40);
+  }
+  if (s.nav.passavel(x, z)) cairRaio(s, x, z, false);
+  else mostrar(s, 'raio', x, z);
+}
+
+/** Na Terra, cada chuva e cada seca é de uma região. */
+function passoClimaTerra(s: Simulacao, ceus: ClimaTerra): void {
+  const rng = s.rngClima;
+  for (const f of ceus.frentes) {
+    if (f.de > s.tempo) continue;
+    const gente = () => {
+      const p = s.pessoas;
+      const dentro: number[] = [];
+      for (let i = 0; i < p.usados; i++)
+        if (p.vivo[i] && ceus.dentro(f, p.x[i], p.z[i], s.tempo)) dentro.push(i);
+      return dentro;
+    };
+    if (f.tipo === 'tempestade' && s.tempo >= f.proximoRaio) {
+      f.proximoRaio = s.tempo + rng.entre(9, 24);
+      const quem = gente();
+      // Longe de todos ninguém vê o raio cair.
+      if (!quem.length) continue;
+      const i = quem[rng.inteiro(0, quem.length - 1)];
+      const [x, z] = [s.pessoas.x[i], s.pessoas.z[i]];
+      raioNatural(s, x + rng.entre(-700, 700) * leste(z), z + rng.entre(-700, 700), i);
+    }
+    if (f.notarEm && s.tempo >= f.notarEm) {
+      f.notarEm = 0;
+      const quem = gente();
+      if (!quem.length) continue;
+      const l = interpretar(s, 'seca', quem, f.divina ? 0.8 : 0.5);
+      if (f.divina) s.leituras.push(l);
+      else s.evento('outro', `Uma seca castiga ${quem.length} pessoas: quase nada cresce.`);
+      // Só avisa que acabou uma seca que alguém viveu.
+      f.sentida = true;
+    }
+    if (f.sentida && s.tempo >= f.ate - 1) {
+      f.sentida = false;
+      s.evento('outro', 'A seca acabou.');
+    }
+  }
+}
+
 /** Uma vez por segundo de jogo: o tempo muda, raios caem e o povo repara na seca. */
 export function passoClima(s: Simulacao, dt: number): void {
+  if (s.ceus) {
+    molharFogos(s, dt);
+    return passoClimaTerra(s, s.ceus);
+  }
   const c = s.clima;
   if (c.tipo === 'limpo') return;
   if (s.tempo >= c.ate) {
@@ -249,33 +321,14 @@ export function passoClima(s: Simulacao, dt: number): void {
     c.mudar('limpo', s.tempo, false, s.rngClima);
     return;
   }
-  if (c.chovendo) {
-    // A chuva gasta mais depressa o fogo a céu aberto.
-    const o = s.construcoes;
-    const gasto = dt * (c.tipo === 'tempestade' ? 1.2 : 0.4);
-    for (let k = 0; k < o.usados; k++)
-      if (o.ativo[k] && o.tipo[k] === TipoConstrucao.Fogueira && o.valor[k] > gasto + 1) o.valor[k] -= gasto;
-  }
+  if (c.chovendo) molharFogos(s, dt);
   if (c.tipo === 'tempestade' && s.tempo >= c.proximoRaio) {
     const rng = s.rngClima;
     c.proximoRaio = s.tempo + rng.entre(9, 24);
-    // Quase sempre cai no mato; às vezes, perto de gente.
-    const meio = s.globo ? 700 : s.terreno.tamanho * 0.42;
-    let x = rng.entre(-meio, meio);
-    let z = rng.entre(-meio, meio);
-    const povos = s.globo ? s.grupos.filter((g) => g.ativo) : [];
-    if (povos.length) {
-      const g = povos[rng.inteiro(0, povos.length - 1)];
-      x = g.x + x * leste(g.z);
-      z += g.z;
-    }
-    const i = rng.inteiro(0, Math.max(0, s.pessoas.usados - 1));
-    if (rng.chance(0.35) && s.pessoas.vivo[i]) {
-      x = s.pessoas.x[i] + rng.entre(-40, 40) * leste(s.pessoas.z[i]);
-      z = s.pessoas.z[i] + rng.entre(-40, 40);
-    }
-    if (s.nav.passavel(x, z)) cairRaio(s, x, z, false);
-    else mostrar(s, 'raio', x, z);
+    const meio = s.terreno.tamanho * 0.42;
+    const x = rng.entre(-meio, meio);
+    const z = rng.entre(-meio, meio);
+    raioNatural(s, x, z, rng.inteiro(0, Math.max(0, s.pessoas.usados - 1)));
   }
   if (c.notarEm && s.tempo >= c.notarEm) {
     c.notarEm = 0;

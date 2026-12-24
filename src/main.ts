@@ -227,6 +227,7 @@ const efeitosPoderes = new EfeitosPoderes(altura, (x, z) =>
 );
 cena.cena.add(efeitosPoderes.grupo);
 let clima: TipoClima = 'limpo';
+let neve = false;
 let velocidadeAtual = 1;
 const som = new Som();
 let ultimoDetalhe: DetalhesPessoa | null = null;
@@ -327,7 +328,8 @@ const AVISO_CLIMA: Record<string, string> = {
 const painelPoderes = new PainelPoderes((p) => {
   vibrar([30, 40, 60]);
   hud.mostrarAviso(AVISO_CLIMA[p.id] ?? p.nome);
-  enviar({ tipo: 'poder', poder: p.id, x: 0, z: 0 });
+  const c = camera.centro();
+  enviar({ tipo: 'poder', poder: p.id, x: c.x, z: c.z });
 });
 const cartaoLeitura = new CartaoLeitura((uid) => selecionarUid(uid, true));
 const feed = new FeedEventos((uid) => selecionarUid(uid, true));
@@ -368,7 +370,7 @@ const hud = new Hud({
   abrirIdeias: () => lupa.abrir(),
   abrirPoderes: () => {
     desselecionar();
-    painelPoderes.abrir();
+    painelPoderes.abrir(naTerra);
   },
   abrirEstatisticas: () => painelStats.abrir(),
   abrirDiario: () => painelDiario.abrir(),
@@ -799,7 +801,9 @@ worker.onmessage = (ev: MessageEvent<MsgDaSim>) => {
       if (!naTerra) pessoas.receberQuadro(msg.posicoes, performance.now());
       else if (gente.visible) pessoas.receberQuadro(gentePerto(msg.posicoes), performance.now());
       clima = msg.clima;
-      hud.atualizarTempo(naTerra ? planeta!.dataLocal(msg.tempo) : dataDoTempo(msg.tempo), clima);
+      neve = msg.neve;
+      hud.atualizarTempo(naTerra ? planeta!.dataLocal(msg.tempo) : dataDoTempo(msg.tempo), clima, neve);
+      if (msg.nuvens && naTerra) planeta!.nuvens.receber(msg.nuvens);
       for (const e of msg.efeitos ?? []) {
         const onde = paraCena(e.x, e.z);
         const c = cena.camera.position;
@@ -946,7 +950,8 @@ function arredores(): Arredores {
     fogo: Math.max(0, 1 - construcoes.fogoMaisPerto(meio.x, meio.z) / 25),
     pessoas: vozes,
     bichos,
-    chuva: clima === 'tempestade' ? 1 : clima === 'chuva' ? 0.6 : 0,
+    // A neve cai em silêncio.
+    chuva: neve ? 0 : clima === 'tempestade' ? 1 : clima === 'chuva' ? 0.6 : 0,
     correndo: velocidadeAtual > 0,
   };
 }
@@ -1007,7 +1012,7 @@ function quadro(agora: number): void {
     atualizarEstrelas();
     reacoes.atualizar(agora, pessoas.uids, (i) => pessoas.posicaoDe(i));
   }
-  efeitosPoderes.atualizar(agora, dt, cena.camera, gente.visible ? clima : 'limpo', ceu.luzDia);
+  efeitosPoderes.atualizar(agora, dt, cena.camera, gente.visible ? clima : 'limpo', ceu.luzDia, neve);
   rotulos.atualizar(cena.camera, window.innerWidth, window.innerHeight);
   const pos = pessoas.posicaoDe(selecionado);
   anel.visible = !!pos && uidSelecionado !== 0;

@@ -2,6 +2,8 @@ import type { DetalhesPessoa, FalasIdeia, VereditoImposto } from '../shared/prot
 import type { TipoRelacao } from '../ideias/verbos';
 import { maiuscula, normalizar, type IdeiaResolvida } from '../ideias/gramatica';
 import { ACAO, CONHEC, CRENCA, TRACO, efeitoVazio } from '../ideias/nomes';
+import { acertarOrdem, NUNCA } from '../ideias/ordem';
+import type { Direcao, OrdemPedida } from '../shared/ordens';
 import { CRENCAS_BASICAS } from '../sim/cultura/crencas';
 import { T, TRACOS } from '../sim/pessoas/tracos';
 
@@ -23,6 +25,24 @@ export const SENTIMENTOS: Record<string, { rel?: TipoRelacao; val: number; verbo
   desprezar: { rel: 'desprezo', val: -1, verbo: 'desprezar' },
 };
 export const VEREDITOS: Record<string, 0 | 1 | 2> = { rejeitou: 0, duvida: 1, aceitou: 2 };
+
+/** O que a frase manda fazer, nas palavras que a IA usa. */
+export const ORDENS = ['nenhuma', 'fazer', 'mudar_de_lugar', 'ir_ate_alguem'] as const;
+export const DIRECOES: Record<string, Direcao> = {
+  tanto_faz: 'qualquer',
+  longe_dos_outros_povos: 'longe',
+  norte: 'norte',
+  sul: 'sul',
+  leste: 'leste',
+  oeste: 'oeste',
+  para_perto_do_alvo: 'alvo',
+};
+export const DISTANCIAS = ['perto', 'longe', 'muito_longe'] as const;
+export const PRIORIDADES = ['quando_der', 'importante', 'acima_de_tudo'] as const;
+export const DURACOES = ['uma_vez', 'alguns_dias', 'sempre'] as const;
+export const COMPANHIAS = ['sozinho', 'com_o_povo', 'com_quem_quiser'] as const;
+/** Ações que podem ser mandadas. */
+export const ACOES_MANDADAS = Object.keys(ACAO).filter((n) => !NUNCA.includes(ACAO[n]));
 
 /** Peso de cada degrau de mudança, na mesma escala das ideias prontas. */
 const PESOS = { crenca: [0.25, 0.5], acao: [0.15, 0.35], traco: [0.04, 0.1] } as const;
@@ -69,6 +89,9 @@ export function descreverPessoa(d: DetalhesPessoa): string {
       `Vive em: ${d.bando}${d.lider ? ' (é quem lidera)' : d.liderNome ? ` (quem lidera é ${d.liderNome})` : ''}.`,
     );
   linhas.push(`Dá ouvidos a vozes e ideias novas: ${daOuvidos(d.tracos)}.`);
+  if (d.devoto) linhas.push('Jurou obedecer a esta voz em tudo.');
+  if (d.ordem) linhas.push(`Já está cumprindo uma ordem da voz: "${d.ordem.texto}".`);
+  if (d.onde) linhas.push(`Lugar do planeta: ${d.onde}.`);
   por(
     'Personalidade (5/10 é gente comum)',
     d.tracos
@@ -177,6 +200,33 @@ function lerMudancas(
   return [...saida];
 }
 
+const escolha = (lista: readonly string[], v: unknown, padrao: number) => {
+  const k = lista.indexOf(v as string);
+  return k < 0 ? padrao : k;
+};
+
+/** A ordem que a frase dá, se der alguma que se possa cumprir. */
+function lerOrdem(v: unknown, alvo: AlvoCitado): OrdemPedida | undefined {
+  if (!ehObjeto(v)) return undefined;
+  const tipo = escolha(ORDENS, v.tipo, 0);
+  if (!tipo) return undefined;
+  const acao = doMapa(ACAO, v.acao);
+  if (tipo === 1 && acao === undefined) return undefined;
+  const quem = escolha(COMPANHIAS, v.quem, 0);
+  return acertarOrdem({
+    tipo: (['fazer', 'mudar', 'ir'] as const)[tipo - 1],
+    acao: tipo === 1 ? acao! : ACAO.Migrar,
+    comPovo: quem > 0,
+    separar: quem === 2,
+    direcao:
+      typeof v.direcao === 'string' && Object.hasOwn(DIRECOES, v.direcao) ? DIRECOES[v.direcao] : 'qualquer',
+    distancia: escolha(DISTANCIAS, v.distancia, 1) as 0 | 1 | 2,
+    prioridade: escolha(PRIORIDADES, v.prioridade, 1) as 0 | 1 | 2,
+    dura: DURACOES[escolha(DURACOES, v.duracao, 0)],
+    ...alvo,
+  });
+}
+
 /** Confere a resposta da IA e a transforma numa ideia do jogo. Lança erro se não der para usar. */
 export function interpretar(
   bruto: unknown,
@@ -208,7 +258,8 @@ export function interpretar(
       ? SENTIMENTOS[bruto.alvo_sentimento]
       : null;
   const nome = frase(bruto.alvo_nome, 60);
-  const alvo = s && nome ? acharAlvo(nome) : null;
+  const citado = nome ? acharAlvo(nome) : null;
+  const alvo = s ? citado : null;
   const forca =
     typeof bruto.forca === 'string' && Object.hasOwn(FORCAS, bruto.forca)
       ? FORCAS[bruto.forca as keyof typeof FORCAS]
@@ -226,6 +277,8 @@ export function interpretar(
     verboTexto: alvo && s ? s.verbo : '',
     alvoTexto: chave.toLowerCase(),
     ...alvo,
+    ordem: lerOrdem(bruto.ordem, citado),
+    juramento: bruto.jura_obedecer === true,
   };
   if (bruto.veredito !== undefined) {
     const resultado =

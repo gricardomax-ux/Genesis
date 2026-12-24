@@ -117,8 +117,10 @@ function enviarQuadro(agora: number): void {
     ultimoTrilhas = agora;
   }
   let aldeias: AldeiaVista[] | undefined;
+  let nuvens: Float32Array | undefined;
   if (agora - ultimoAldeias > INTERVALO_ALDEIAS_MS) {
     aldeias = aldeiasNoMapa(sim);
+    nuvens = sim.ceus?.nuvens(sim.tempo);
     ultimoAldeias = agora;
   }
   const eventos = sim.eventosNovos();
@@ -139,7 +141,9 @@ function enviarQuadro(agora: number): void {
       construcoes,
       eventos: eventos.length ? eventos.slice(-30) : undefined,
       baloes: baloes.length ? baloes : undefined,
-      clima: sim.clima.tipo,
+      clima: sim.ceus && olhar.dist > 2500 ? 'limpo' : sim.climaEm(olhar.x, olhar.z),
+      neve: sim.nevaEm(olhar.x, olhar.z),
+      nuvens,
       efeitos: efeitos.length ? efeitos : undefined,
       leituras: leituras.length ? leituras : undefined,
       grupos: sim.gruposAtivos(),

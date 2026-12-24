@@ -532,6 +532,19 @@ select {
   font-size: 13px;
   font-weight: 600;
 }
+.ordem {
+  margin: 8px 0;
+  padding: 7px 10px;
+  border-left: 3px solid #e8b04a;
+  border-radius: 6px;
+  background: rgba(232, 176, 74, 0.12);
+  font-size: 13px;
+}
+.ordem span {
+  display: block;
+  margin-top: 2px;
+  opacity: 0.75;
+}
 .pensamento {
   margin: 10px 0 14px;
   padding: 10px 12px;

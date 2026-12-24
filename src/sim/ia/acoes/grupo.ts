@@ -280,7 +280,7 @@ export const migrar: DefAcao = {
     const p = s.pessoas;
     if (!souLider(s, i) || s.ehNoite || s.tick % 13 !== i % 13) return IMPOSSIVEL;
     const g = s.grupos[p.bando[i]];
-    if (s.tempo - g.fundado < 5 * DIA) return IMPOSSIVEL;
+    if (s.tempo - g.fundado < 5 * DIA || s.marchas.has(g.id)) return IMPOSSIVEL;
     const esc = escassezNoAcampamento(s, g.id);
     // Ninguém larga casas e roças sem estar passando fome de verdade.
     if (esc < (g.aldeia ? 0.95 : 0.55)) return IMPOSSIVEL;
@@ -305,7 +305,11 @@ export const migrar: DefAcao = {
   },
   chegar: (s, i) => terminar(s, i),
   fazer: (s, i) => terminar(s, i),
-  pensar: (_s, _i, indo) => (indo ? 'Aqui não tem mais comida. Vamos embora!' : 'Este lugar parece bom.'),
+  pensar: (s, i, indo, alvo) => {
+    if (!s.marchas.has(s.pessoas.bando[i]))
+      return indo ? 'Aqui não tem mais comida. Vamos embora!' : 'Este lugar parece bom.';
+    return alvo ? `Vamos todos com ${alvo}. Espero que valha a pena.` : 'A voz mandou partir, e eu vou.';
+  },
 };
 
 export const expulsar: DefAcao = {

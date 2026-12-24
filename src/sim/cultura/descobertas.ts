@@ -137,7 +137,13 @@ export function experienciasDiarias(s: Simulacao): void {
     if (perto && g && s.rocasDoGrupo(g.id).length) {
       // Quem planta fica: morar anos no mesmo abrigo que molha faz pensar numa casa de verdade.
       const parado = s.tempo - g.fundado > SEGUNDOS_POR_ANO / 2;
-      if (parado) experiencia(s, i, K.Casa, s.clima.chovendo ? 0.03 : 0.005);
+      if (parado)
+        experiencia(
+          s,
+          i,
+          K.Casa,
+          /chuva|tempestade/.test(s.climaEm(s.pessoas.x[i], s.pessoas.z[i])) ? 0.03 : 0.005,
+        );
       // Comida da roça apodrecendo no chão faz pensar num jeito de guardar.
       if (comidaNoChao[g.id]) experiencia(s, i, K.Celeiro, 0.012);
     }
