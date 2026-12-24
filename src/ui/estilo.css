@@ -2127,3 +2127,244 @@ input:focus-visible {
 .escolha .principal:disabled {
   opacity: 0.4;
 }
+
+/* ---------- Num corpo ---------- */
+.folha-acoes {
+  display: flex;
+  flex-shrink: 0;
+  gap: 6px;
+  margin-top: 8px;
+}
+.folha-acoes button {
+  flex: 1;
+  font-size: 14px;
+}
+.folha-acoes [data-encarnar] {
+  border-color: var(--divino-brilho);
+  background: rgba(255, 215, 122, 0.14);
+  color: var(--divino);
+  font-weight: 600;
+}
+/* Sem poderes: tudo o que é de Deus sai da tela. */
+.num-corpo > .barra-topo,
+.num-corpo > .barra-base,
+.num-corpo > .chip-camada,
+.num-corpo > .folha,
+.num-corpo > .leitura {
+  display: none;
+}
+.corpo {
+  position: absolute;
+  inset: 0;
+  display: none;
+}
+#ui > .corpo {
+  pointer-events: none;
+}
+.corpo.aberta {
+  display: block;
+}
+.corpo > * {
+  pointer-events: auto;
+}
+.corpo-topo {
+  position: absolute;
+  top: calc(var(--seg-topo) + 8px);
+  left: calc(var(--seg-esq) + 8px);
+  right: calc(var(--seg-dir) + 8px);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 5px 6px 5px 14px;
+  background: var(--fundo);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  backdrop-filter: blur(6px);
+}
+.corpo-quem {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.2;
+}
+.corpo-quem b {
+  display: block;
+  color: var(--divino);
+  font-size: 15px;
+}
+.corpo-quem span {
+  font-size: 12px;
+  color: var(--texto-fraco);
+  white-space: nowrap;
+}
+.corpo-barras {
+  display: flex;
+  gap: 10px;
+}
+.corpo-barras span {
+  display: block;
+  font-size: 11px;
+  color: var(--texto-fraco);
+}
+.corpo-barras i {
+  display: block;
+  width: 58px;
+  height: 7px;
+  margin-top: 3px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.12);
+}
+.corpo-barras em {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  transition: width 0.3s;
+}
+.corpo-barras .pouco span {
+  color: #ff9a7a;
+  font-weight: 700;
+}
+.corpo-barras .pouco i {
+  box-shadow: 0 0 0 1.5px #ff9a7a;
+}
+.corpo-topo [data-voltar] {
+  color: var(--divino);
+  border-color: var(--divino-brilho);
+  font-size: 14px;
+  white-space: nowrap;
+}
+.direcional {
+  position: absolute;
+  left: calc(var(--seg-esq) + 26px);
+  bottom: calc(var(--seg-base) + 24px);
+  width: 128px;
+  height: 128px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 2px solid rgba(243, 230, 207, 0.4);
+  background: rgba(34, 24, 17, 0.35);
+}
+.direcional span {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: rgba(243, 230, 207, 0.7);
+  pointer-events: none;
+}
+.direcional.correndo {
+  border-color: var(--divino);
+}
+.direcional.correndo span {
+  background: var(--divino);
+}
+.corpo-acoes {
+  position: absolute;
+  right: calc(var(--seg-dir) + 18px);
+  bottom: calc(var(--seg-base) + 20px);
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 136px;
+}
+#ui .corpo-acoes {
+  pointer-events: none;
+}
+.corpo-acoes button {
+  pointer-events: auto;
+  background: var(--fundo);
+  font-size: 15px;
+}
+.corpo-acoes button:first-child {
+  min-height: 56px;
+  border-color: var(--divino-brilho);
+  color: var(--divino);
+  font-size: 17px;
+  font-weight: 700;
+}
+.corpo-acoes .fazendo {
+  order: 1;
+  text-align: center;
+  font-size: 14px;
+  padding: 5px 12px;
+  border-radius: 12px;
+  background: var(--fundo);
+}
+.corpo-morte {
+  position: absolute;
+  inset: 0;
+  display: none;
+  place-items: center;
+  overflow-y: auto;
+  background: rgba(12, 7, 4, 0.6);
+}
+.corpo.morto .corpo-morte {
+  display: grid;
+}
+.corpo.morto .corpo-topo,
+.corpo.morto .direcional,
+.corpo.morto .corpo-acoes {
+  display: none;
+}
+.corpo-morte > div {
+  display: grid;
+  gap: 8px;
+  width: min(380px, calc(100% - 32px));
+  margin: 12px 0;
+  padding: 18px;
+  background: var(--fundo-forte);
+  border: 1px solid var(--borda);
+  border-radius: 18px;
+}
+.corpo-morte h2 {
+  margin: 0;
+  font-size: 19px;
+  color: var(--divino);
+}
+.corpo-morte p {
+  margin: 0 0 4px;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--texto-fraco);
+}
+.corpo-morte button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: 600;
+}
+.corpo-morte button span {
+  font-weight: 400;
+  font-size: 13px;
+  color: var(--texto-fraco);
+}
+.corpo-morte .ceu {
+  justify-content: center;
+  color: var(--divino);
+  border-color: var(--divino-brilho);
+}
+@media (orientation: landscape) and (max-height: 560px) {
+  .folha-acoes {
+    margin-top: 4px;
+  }
+  .folha-acoes button {
+    min-height: 36px;
+  }
+  .num-corpo .evento:nth-last-child(n + 3) {
+    display: none;
+  }
+}
+@media (orientation: portrait) {
+  .corpo-barras {
+    order: 3;
+    width: 100%;
+  }
+  .corpo-barras > div {
+    flex: 1;
+  }
+  .corpo-barras i {
+    width: 100%;
+  }
+}

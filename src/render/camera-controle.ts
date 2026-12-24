@@ -30,6 +30,8 @@ const DIST_MAX = 1100;
 const INCL_MIN = 0.16; // rad acima do horizonte
 const INCL_MAX = 1.45;
 const OLHAR_MAX = 1.9;
+/** Atrás de uma pessoa: distâncias possíveis e a de costume. */
+const DE_PERTO = { min: 2.5, max: 14, normal: 5.5 };
 
 interface Ponteiro {
   x: number;
@@ -88,6 +90,60 @@ export class CameraControle {
     );
     window.addEventListener('keyup', (e) => this.teclas.delete(e.key.toLowerCase()), { signal });
     window.addEventListener('blur', () => this.teclas.clear(), { signal });
+  }
+
+  /** Altura dos olhos da pessoa que a câmera acompanha de perto, ou 0 no Modo Deus. */
+  private olhos = 0;
+  private olhosS = 0;
+
+  /** Troncos em volta da pessoa: metros a leste e ao sul do alvo, dois a dois. */
+  troncos: number[] = [];
+  private livreS = 1;
+
+  /** Quanto da distância até a câmera está livre: com um tronco no meio, ela fica na frente dele. */
+  private livre(horiz: number): number {
+    if (!this.olhos) return 1;
+    const [sen, cos] = [Math.sin(this.giroS), Math.cos(this.giroS)];
+    let ate = horiz;
+    for (let k = 0; k < this.troncos.length; k += 2) {
+      const [x, z] = [this.troncos[k], this.troncos[k + 1]];
+      const d = x * sen + z * cos;
+      if (d > 0.9 && d < ate + 0.9 && Math.abs(x * cos - z * sen) < 0.7) ate = Math.max(1.4, d - 0.9);
+    }
+    return ate / horiz;
+  }
+
+  /** Desce para trás de uma pessoa: um dedo gira o olhar, e só ela muda de lugar. */
+  acompanhar(altura: number, rumo?: number): void {
+    if (!this.olhos) {
+      this.dist = DE_PERTO.normal;
+      this.incl = 0.28;
+      this.ceu = 0;
+    }
+    this.olhos = altura;
+    if (rumo === undefined) return;
+    // Pelo lado mais curto até ficar nas costas dela.
+    const d = rumo + Math.PI - this.giro;
+    this.giro += Math.atan2(Math.sin(d), Math.cos(d));
+  }
+
+  /** Volta para o alto. */
+  largarPessoa(): void {
+    if (!this.olhos) return;
+    this.olhos = 0;
+    this.seguir = null;
+    this.dist = 45;
+    this.incl = 0.75;
+    this.ceu = 0;
+  }
+
+  /** De que lado do alvo a câmera está (rad). */
+  get lado(): number {
+    return this.giro;
+  }
+
+  virar(d: number): void {
+    this.giro += d;
   }
 
   /** Posiciona a câmera de uma vez (sem suavizar). */
@@ -157,7 +213,7 @@ export class CameraControle {
     p.y = e.clientY;
 
     if (this.ponteiros.size === 1) {
-      if (e.pointerType === 'mouse' && this.botaoMouse === 2) {
+      if (this.olhos || (e.pointerType === 'mouse' && this.botaoMouse === 2)) {
         this.girar(dx * 0.006, dy * 0.005);
       } else {
         this.arrastar(dx, dy);
@@ -249,7 +305,9 @@ export class CameraControle {
   }
 
   private limitar(): void {
-    this.dist = Math.min(this.op.distMax ?? DIST_MAX, Math.max(DIST_MIN, this.dist));
+    this.dist = this.olhos
+      ? Math.min(DE_PERTO.max, Math.max(DE_PERTO.min, this.dist))
+      : Math.min(this.op.distMax ?? DIST_MAX, Math.max(DIST_MIN, this.dist));
     this.incl = Math.min(INCL_MAX, Math.max(INCL_MIN, this.incl));
     const l = this.op.limite;
     const v = this.op.volta;
@@ -267,10 +325,12 @@ export class CameraControle {
     // Velocidade em "pixels de arrasto" por segundo: anda proporcional ao zoom.
     const vel = 700 * dt;
     const k = this.teclas;
-    if (k.has('w') || k.has('arrowup')) this.arrastar(0, vel);
-    if (k.has('s') || k.has('arrowdown')) this.arrastar(0, -vel);
-    if (k.has('a') || k.has('arrowleft')) this.arrastar(vel, 0);
-    if (k.has('d') || k.has('arrowright')) this.arrastar(-vel, 0);
+    if (!this.olhos) {
+      if (k.has('w') || k.has('arrowup')) this.arrastar(0, vel);
+      if (k.has('s') || k.has('arrowdown')) this.arrastar(0, -vel);
+      if (k.has('a') || k.has('arrowleft')) this.arrastar(vel, 0);
+      if (k.has('d') || k.has('arrowright')) this.arrastar(-vel, 0);
+    }
     if (k.has('q')) this.girar(-1.5 * dt, 0);
     if (k.has('e')) this.girar(1.5 * dt, 0);
     if (k.has('r')) this.girar(0, 0.8 * dt);
@@ -297,15 +357,21 @@ export class CameraControle {
     const hAlvo = Math.max(0, this.op.altura(this.alvoS.x, this.alvoS.z));
     this.alturaAlvo += (hAlvo - this.alturaAlvo) * f;
 
-    const horiz = this.distS * Math.cos(this.inclS);
+    const livre = this.livre(this.distS * Math.cos(this.inclS));
+    this.livreS += (livre - this.livreS) * f;
+    const dist = this.distS * this.livreS;
+    const horiz = dist * Math.cos(this.inclS);
     const cx = this.alvoS.x + Math.sin(this.giroS) * horiz;
     const cz = this.alvoS.z + Math.cos(this.giroS) * horiz;
-    let cy = this.alturaAlvo + this.distS * Math.sin(this.inclS);
+    this.olhosS += (this.olhos - this.olhosS) * f;
+    const mira = this.alturaAlvo + this.olhosS;
+    let cy = mira + dist * Math.sin(this.inclS);
     // Nunca atravessa o chão (nem a água).
-    const chao = Math.max(0, this.op.altura(cx, cz)) + Math.min(4, 1.2 + this.dist * 0.08);
+    const chao =
+      Math.max(0, this.op.altura(cx, cz)) + (this.olhos ? 0.5 : Math.min(4, 1.2 + this.dist * 0.08));
     if (cy < chao) cy = chao;
     this.camera.position.set(cx, cy, cz);
-    this.camera.lookAt(this.alvoS.x, this.alturaAlvo, this.alvoS.z);
+    this.camera.lookAt(this.alvoS.x, mira, this.alvoS.z);
     this.ceuS += (Math.min(this.ceu, OLHAR_MAX) - this.ceuS) * f;
     if (this.ceuS > 1e-4) this.camera.rotateX(this.ceuS);
   }

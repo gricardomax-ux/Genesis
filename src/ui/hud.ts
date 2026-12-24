@@ -129,7 +129,8 @@ export class Hud {
       <div data-config></div>
       <h3>Controles</h3>
       <p class="nota">Um dedo move o mapa. Pinça dá zoom. Dois dedos girando giram, e subindo ou descendo inclinam.
-      Toque numa pessoa para ver o que ela pensa.<br/>
+      Toque numa pessoa para ver o que ela pensa, e em Encarnar para viver no corpo dela: ali um círculo
+      anda (até a borda, corre) e arrastar a tela vira o olhar.<br/>
       No computador: arraste para mover, botão direito gira, roda dá zoom, WASD, Q/E e R/F.</p>`;
     montarConfiguracoes(this.painelMenu.querySelector('[data-config]')!);
     this.painelMenu.querySelector<HTMLButtonElement>('[data-salvar]')!.onclick = () => this.acoes.salvar();

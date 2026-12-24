@@ -436,7 +436,7 @@ export const acasalar: DefAcao = {
     p.timer[i] -= dt;
     if (p.timer[i] > 0) return;
     const j = alvoValido(s, i);
-    if (j >= 0) {
+    if (j >= 0 && s.encarnado?.uid !== p.uid[j]) {
       p.reproducao[i] = p.reproducao[j] = 100;
       p.ajustarRelacao(i, p.uid[j], 0.05);
       p.ajustarRelacao(j, p.uid[i], 0.05);

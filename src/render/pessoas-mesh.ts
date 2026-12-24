@@ -446,6 +446,11 @@ export class PessoasMesh {
     return melhor;
   }
 
+  /** Tamanho em relação a um adulto. */
+  tamanhoDe(i: number): number {
+    return this.aparencia[i * CAMPOS_APARENCIA + 9] || 1;
+  }
+
   /** Posição atual (interpolada) de um espaço, ou null. */
   posicaoDe(i: number): THREE.Vector3 | null {
     if (i < 0 || i * 3 >= this.posicoes.length || Number.isNaN(this.posicoes[i * 3])) return null;

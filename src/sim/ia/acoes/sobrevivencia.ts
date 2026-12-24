@@ -88,6 +88,20 @@ export function sentarNaRoda(s: Simulacao, i: number, f: number): void {
   s.pessoas.alvoRecurso[i] = f;
 }
 
+/** Senta ali mesmo, do lado do fogo em que a pessoa está, até se levantar. */
+export function sentarNoFogo(s: Simulacao, i: number, f: number): void {
+  const p = s.pessoas;
+  const c = s.construcoes;
+  const d = dist(p.x[i], p.z[i], c.x[f], c.z[f]);
+  p.alvoRecurso[i] = f;
+  if (d >= 1.6 && d <= 3.5) {
+    olharPara(s, i, c.x[f], c.z[f]);
+    return fazerAqui(s, i, 1e6);
+  }
+  const a = rumoAte(c.x[f], c.z[f], p.x[i], p.z[i]);
+  irPara(s, i, c.x[f] + Math.sin(a) * 2.4 * leste(c.z[f]), c.z[f] + Math.cos(a) * 2.4, 0.5);
+}
+
 /** Já sentado: vira o rosto para o fogo. */
 function olharPara(s: Simulacao, i: number, x: number, z: number): void {
   const p = s.pessoas;
@@ -369,7 +383,7 @@ export const beber: DefAcao = {
 };
 
 /** A que distância do meio fica a porta de cada moradia. */
-function distPorta(tipo: number): number {
+export function distPorta(tipo: number): number {
   return tipo === TipoConstrucao.Casa ? 3.6 : tipo === TipoConstrucao.Cabana ? 3 : 2.4;
 }
 
@@ -440,6 +454,21 @@ function escolherCama(s: Simulacao, i: number): number {
     melhor = k * 8 + v;
   });
   return melhor;
+}
+
+/** Vaga livre num abrigo do próprio grupo até `raio` metros da pessoa, ou -1. */
+export function camaPerto(s: Simulacao, i: number, raio: number): number {
+  const p = s.pessoas;
+  let cama = -1;
+  let melhor = Infinity;
+  s.construcoes.perto(p.x[i], p.z[i], raio, (k, d2) => {
+    if (d2 >= melhor || s.construcoes.grupo[k] !== p.bando[i]) return;
+    const v = vagaLivre(s, i, k);
+    if (v < 0) return;
+    melhor = d2;
+    cama = k * 8 + v;
+  });
+  return cama;
 }
 
 /** Lugar da vaga dentro da casa (em volta do centro, deitados lado a lado). */

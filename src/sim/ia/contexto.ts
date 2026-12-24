@@ -103,9 +103,12 @@ export class Contexto {
         medoMax = p.relMedo[r];
         this.ameaca = j;
       }
-      if (uj === p.parceiro[i]) this.parceiroPerto = j;
+      // Namorar quem está com um deus no corpo, não: quem escolhe ali é o jogador.
+      const possuido = s.encarnado?.uid === uj;
+      if (uj === p.parceiro[i] && !possuido) this.parceiroPerto = j;
       if (
         adulto &&
+        !possuido &&
         this.pretendente < 0 &&
         p.sexo[j] !== p.sexo[i] &&
         p.idade[j] >= 16 &&

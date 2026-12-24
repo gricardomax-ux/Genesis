@@ -40,6 +40,7 @@ const FORA = new Set([
   'baloes',
   'efeitos',
   'leituras',
+  'morteNoCorpo',
 ]);
 
 type Obj = Record<string, unknown>;

@@ -61,6 +61,8 @@ export interface AcoesPainel {
   /** Marca/desmarca a pessoa com estrela; devolve se ficou marcada. */
   marcar: (uid: number, nome: string) => boolean;
   estaMarcado: (uid: number) => boolean;
+  /** Entra no corpo da pessoa. */
+  encarnar: (uid: number) => void;
   /** Abre a lupa para plantar uma ideia nesta pessoa. */
   plantarIdeia: () => void;
   /** Deus muda a mente: traços (0 a 1) e crenças (-1 a 1). */
@@ -98,9 +100,9 @@ export class PainelPessoa {
         <div class="folha-titulo"><div class="nome" data-nome></div><div class="sub" data-sub></div></div>
         <button data-ideia aria-label="Plantar ideia" title="Plantar ideia">💡</button>
         <button data-marcar aria-label="Marcar com estrela">☆</button>
-        <button data-seguir>Seguir</button>
         <button data-fechar aria-label="Fechar">✕</button>
       </div>
+      <div class="folha-acoes"><button data-seguir>Seguir</button><button data-encarnar>Encarnar</button></div>
       <div class="abas">${ABAS.map(([id, nome]) => `<button data-aba="${id}">${nome}</button>`).join('')}</div>
       <div class="folha-conteudo" data-conteudo></div>`;
     this.el.querySelector<HTMLButtonElement>('.folha-alca')!.onclick = () =>
@@ -113,6 +115,8 @@ export class PainelPessoa {
       this.mostrarMarca();
     };
     this.el.querySelector<HTMLButtonElement>('[data-ideia]')!.onclick = () => this.acoes.plantarIdeia();
+    this.el.querySelector<HTMLButtonElement>('[data-encarnar]')!.onclick = () =>
+      this.uid && this.acoes.encarnar(this.uid);
     const botaoSeguir = this.el.querySelector<HTMLButtonElement>('[data-seguir]')!;
     botaoSeguir.onclick = () => {
       this.definirSeguindo(!this.seguindo);

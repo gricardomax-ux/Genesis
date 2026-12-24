@@ -86,6 +86,10 @@ No Android, abra o link no Chrome e use **⋮ → Adicionar à tela inicial** (o
   - Ao criar um mundo, você toca no globo onde a civilização nasce. O recomendado é o vale do Omo, na Etiópia. Se não houver água doce no lugar, o povo começa na mais próxima.
   - Cada lugar tem sua hora, sua estação (invertida no sul), seu calor e sua fartura. Elefantes nas terras quentes, mamutes nas frias.
   - Do alto, um nome mostra onde há gente. Os mundos antigos (ilha, vale, litoral) continuam abrindo.
+- **Atualização: encarnar (etapa 1).** No painel da pessoa, Encarnar põe o jogador no corpo dela, visto por trás.
+  - O círculo anda (até a borda, corre) e arrastar a tela vira o olhar. Botões aparecem conforme o que há por perto: beber, comer, colher, guardar, sentar no fogo, cavar raízes, dormir.
+  - A fome, a sede, o cansaço e o frio são os da pessoa, e ela pode morrer: aí se escolhe entre um filho e o céu. No corpo não há poderes, e dormindo o tempo passa mais depressa.
+  - Ao voltar ao céu, a pessoa segue a vida achando que um deus a possuiu, e a história se espalha. As regras ficam em `sim/encarnar.ts`.
 
 ## Como rodar
 

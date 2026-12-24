@@ -79,6 +79,8 @@ import { abrigado, cairRaio, passoClima, sofrerPraga } from './deus';
 import type { EfeitoVisto, LeituraDoPovo, TipoClima } from '../shared/poderes';
 import { Contexto } from './ia/contexto';
 import { ACOES } from './ia/acoes';
+import { conduzir, type Encarnado, morrerEncarnado } from './encarnar';
+import type { MorteNoCorpo } from '../shared/encarnar';
 import { marcarFeita, type Ordem, ordemVista, passoOrdens, seguirOrdem } from './ia/ordens';
 import { Modo, alvoValido, fazerAqui, irAPessoa, terminar } from './ia/util';
 import {
@@ -258,6 +260,10 @@ export class Simulacao {
   /** Versão do terreno em que este mundo vive (ver `restaurar`). */
   versaoTerreno = 2;
   leituras: LeituraDoPovo[] = [];
+  /** A pessoa em cujo corpo o jogador está. */
+  encarnado: Encarnado | null = null;
+  /** Ela acabou de morrer (ainda não enviado à tela). */
+  morteNoCorpo: MorteNoCorpo | null = null;
   readonly gradePessoas: Vizinhos;
   readonly gradePedras: Pick<GradeEstatica, 'maisProximo'>;
   /** Entradas de cavernas alcançáveis: [x, z, rotação] por caverna. */
@@ -689,7 +695,7 @@ export class Simulacao {
     }
   }
 
-  private velocidadeBase(i: number): number {
+  velocidadeBase(i: number): number {
     const p = this.pessoas;
     const idade = p.idade[i];
     const v = idade < 6 ? 1.3 : idade < 14 ? 1.8 : idade > 55 ? 1.5 : 2.1;
@@ -805,6 +811,7 @@ export class Simulacao {
     if (k === 1) return 1;
     const { x, z, raio } = this.olhar!;
     const p = this.pessoas;
+    if (this.encarnado?.uid === p.uid[i]) return 1;
     return Math.abs(p.z[i] - z) < raio && Math.abs(dx(p.x[i], p.z[i], x, z)) < raio ? 1 : k;
   }
 
@@ -959,6 +966,7 @@ export class Simulacao {
   /** Executa a ação atual de uma pessoa e decide uma nova quando for a hora. */
   private executar(i: number, dt: number): void {
     const p = this.pessoas;
+    if (this.encarnado?.uid === p.uid[i]) return conduzir(this, i, dt);
     // Interrupção por urgência: sede, fome ou frio críticos no meio de outra coisa.
     const k = this.ritmo(i);
     if (
@@ -992,7 +1000,7 @@ export class Simulacao {
   }
 
   /** Anda em direção ao alvo da ação atual. */
-  private mover(i: number, dt: number): void {
+  mover(i: number, dt: number): void {
     const p = this.pessoas;
     const correndo = CORRENDO.has(p.acao[i]);
     const [x, z] = [p.x[i], p.z[i]];
@@ -1605,18 +1613,19 @@ export class Simulacao {
   /** Um raio caiu aqui: se acertou uma árvore, ela fica em chamas por um tempo. */
   queimarArvore(x: number, z: number): boolean {
     this.queimando = this.queimando.filter((f) => f.ate > this.tempo);
-    if (this.natureza) {
-      const l = this.natureza.arvorePerto(x, z, 5);
-      if (l) this.queimando.push({ x: l[0], z: l[1], ate: this.tempo + 420 });
-      return !!l;
-    }
+    const l = this.arvorePerto(x, z, 5);
+    if (l) this.queimando.push({ x: l[0], z: l[1], ate: this.tempo + 420 });
+    return !!l;
+  }
+
+  /** Uma árvore até `raio` metros do ponto. */
+  arvorePerto(x: number, z: number, raio: number): [number, number] | null {
+    if (this.natureza) return this.natureza.arvorePerto(x, z, raio);
     const a = this.cenario.arvores;
     for (let k = 0; k < a.length; k += 4) {
-      if (dist(a[k], a[k + 1], x, z) > 5) continue;
-      this.queimando.push({ x: a[k], z: a[k + 1], ate: this.tempo + 420 });
-      return true;
+      if (Math.abs(a[k] - x) < raio && dist(a[k], a[k + 1], x, z) <= raio) return [a[k], a[k + 1]];
     }
-    return false;
+    return null;
   }
 
   /** Há uma árvore em chamas por perto? */
@@ -1796,6 +1805,7 @@ export class Simulacao {
     const uid = p.uid[i];
     const nome = p.nomes[i];
     const idade = Math.floor(p.idade[i]);
+    if (this.encarnado?.uid === uid) morrerEncarnado(this, i, causa);
     p.matar(i, causa);
     this.nomesMortos.set(uid, nome);
     this.mortes++;

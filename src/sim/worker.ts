@@ -18,6 +18,7 @@ import { Recursos } from './mundo/recursos';
 import { Trilhas } from './mundo/trilhas';
 import type { TrilhasTerra } from './mundo/terra-trilhas';
 import { usarPoder } from './deus';
+import { agir, corpoVisto, dormindoEncarnado, encarnar, soltar } from './encarnar';
 import { buscarPessoas } from './busca-pessoas';
 import { plantarIdeia, plantarResolvida, resumoIdeias } from './cultura/ideias';
 
@@ -28,6 +29,11 @@ const ORCAMENTO_MS = 12;
 /** Distância da câmera a partir da qual as pessoas somem da tela, com folga. */
 const VE_GENTE = 1800;
 const INTERVALO_QUADRO_MS = 33;
+/** Sem tick novo não há o que mostrar; ainda assim, a tela não fica mais que isto sem notícia. */
+const SEM_NOVIDADE_MS = 150;
+const INTERVALO_CORPO_MS = 150;
+/** Dormindo num corpo, a noite passa nesta velocidade. */
+const VELOCIDADE_SONO = 20;
 const INTERVALO_FRUTOS_MS = 700;
 const INTERVALO_CONSTRUCOES_MS = 1500;
 /** No "pular anos", cada tick vale 10 ticks normais. */
@@ -62,6 +68,7 @@ const INTERVALO_TRILHAS_MS = 5000;
 const INTERVALO_ALDEIAS_MS = 1500;
 let ultimoTrilhas = -1e9;
 let ultimoAldeias = -1e9;
+let ultimoCorpo = 0;
 
 /** Cores da camada de visualização ativa (e a legenda), de tempos em tempos. */
 function enviarCamada(): void {
@@ -76,6 +83,15 @@ const vista = () => ({ x: olhar.x, z: olhar.z, raio: olhar.dist < VE_GENTE ? 900
 
 function enviar(msg: MsgDaSim, transferir: Transferable[] = []): void {
   self.postMessage(msg, transferir);
+}
+
+/** Como está o corpo em que o jogador entrou, ou a notícia de que ele morreu. */
+function enviarCorpo(): void {
+  if (!sim) return;
+  ultimoCorpo = performance.now();
+  const morte = sim.morteNoCorpo ?? undefined;
+  sim.morteNoCorpo = null;
+  enviar({ tipo: 'corpo', corpo: corpoVisto(sim), morte });
 }
 
 function enviarQuadro(agora: number): void {
@@ -200,8 +216,11 @@ function laco(): void {
   }
 
   // Acima de 20x, cada tick vale mais tempo (no máximo 200 ticks por segundo real).
-  const escala = Math.max(1, velocidade / 20);
-  const ticksPorSegundo = (velocidade * TICKS_POR_SEGUNDO) / escala;
+  // Num corpo, os passos são mais curtos: ele responde mais rápido ao dedo.
+  const sono = dormindoEncarnado(sim);
+  const vel = sono && velocidade > 0 ? VELOCIDADE_SONO : velocidade;
+  const escala = sim.encarnado && !sono ? 0.5 : Math.max(1, vel / 20);
+  const ticksPorSegundo = (vel * TICKS_POR_SEGUNDO) / escala;
   acumulado += decorrido * ticksPorSegundo;
   // Se ficou para trás demais, descarta (melhor desacelerar do que travar).
   const maxPorVolta = Math.max(4, ticksPorSegundo * 0.25);
@@ -210,12 +229,19 @@ function laco(): void {
   while (acumulado >= 1) {
     sim.passo(escala);
     acumulado--;
+    if (sono !== dormindoEncarnado(sim)) {
+      // Adormeceu ou acordou: a velocidade é outra.
+      acumulado = 0;
+      break;
+    }
     if (++k % 5 === 0 && performance.now() > fim) {
       acumulado = 0;
       break;
     }
   }
-  if (agora - ultimoQuadro >= INTERVALO_QUADRO_MS) enviarQuadro(agora);
+  if (sim.morteNoCorpo || (sim.encarnado && agora - ultimoCorpo > INTERVALO_CORPO_MS)) enviarCorpo();
+  // A tela anda de um quadro ao outro: repetir o mesmo faria as pessoas andarem aos trancos.
+  if (agora - ultimoQuadro >= (k > 0 ? INTERVALO_QUADRO_MS : SEM_NOVIDADE_MS)) enviarQuadro(agora);
 }
 
 setInterval(laco, 8);
@@ -251,6 +277,8 @@ function mandarMapa(s: Simulacao, config: ConfigMundo): void {
 function comecar(nova: Simulacao, id: string, config: ConfigMundo, criadoEm: number): void {
   sim = nova;
   mundo = { id, config, criadoEm };
+  // O jogo fechou com o jogador num corpo: a pessoa segue a vida, com a lembrança.
+  soltar(sim);
   for (const u of marcados) sim.marcados.add(u);
   const mais = sim.membros.reduce((m, l, g) => (l.length > sim!.membros[m].length ? g : m), 0);
   const g = sim.grupos[mais];
@@ -295,9 +323,19 @@ async function salvar(): Promise<void> {
   }
 }
 
+const DE_DEUS = new Set<MsgParaSim['tipo']>([
+  'poder',
+  'plantarIdeia',
+  'plantarFrase',
+  'editarMente',
+  'pularAnos',
+]);
+
 self.onmessage = (ev: MessageEvent<MsgParaSim>) => {
   const msg = ev.data;
   try {
+    // Num corpo, Deus não tem poderes.
+    if (sim?.encarnado && DE_DEUS.has(msg.tipo)) return;
     switch (msg.tipo) {
       case 'criarMundo':
         comecar(new Simulacao(msg.config, terra ?? undefined), msg.id, msg.config, Date.now());
@@ -391,6 +429,25 @@ self.onmessage = (ev: MessageEvent<MsgParaSim>) => {
           usarPoder(sim, msg.poder, msg.x, msg.z);
           enviarQuadro(performance.now());
         }
+        break;
+      case 'encarnar':
+        if (sim && ticksPulo === 0) {
+          encarnar(sim, msg.uid);
+          enviarCorpo();
+        }
+        break;
+      case 'andar':
+        if (sim?.encarnado) Object.assign(sim.encarnado, { x: msg.x, z: msg.z, correr: msg.correr });
+        break;
+      case 'agir':
+        if (sim?.encarnado) {
+          agir(sim, msg.acao);
+          enviarCorpo();
+        }
+        break;
+      case 'desencarnar':
+        if (sim) soltar(sim);
+        enviarCorpo();
         break;
       case 'listaNomes':
         if (sim) {

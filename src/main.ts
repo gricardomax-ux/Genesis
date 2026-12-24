@@ -34,6 +34,7 @@ import {
   type ResumoMundo,
 } from './shared/saves';
 import { PainelPessoa } from './ui/painel-pessoa';
+import { TelaCorpo } from './ui/corpo';
 import { FeedEventos } from './ui/eventos';
 import { manterTelaAcesa } from './ui/tela-acesa';
 import { RotulosAldeias } from './ui/rotulos';
@@ -311,6 +312,7 @@ const painel = new PainelPessoa({
     return ligado;
   },
   estaMarcado: (uid) => marcados.tem(uid),
+  encarnar: (uid) => entrarNoCorpo(uid),
   plantarIdeia: () => {
     hud.fecharPaineis();
     lupa.abrir(true);
@@ -351,6 +353,100 @@ document
     painelPoderes.mira,
     cartaoLeitura.el,
   );
+
+// ---------- Num corpo ----------
+
+/** Pessoa em cujo corpo o jogador está (ou acabou de morrer), ou 0. */
+let noCorpo = 0;
+let indiceCorpo = -1;
+/** Último empurrão mandado à simulação. */
+let empurrao = { x: 0, z: 0, correr: false, quando: 0 };
+const telaCorpo = new TelaCorpo({
+  agir: (acao) => {
+    vibrar(8);
+    enviar({ tipo: 'agir', acao });
+  },
+  voltar: () => voltarAoCeu(),
+  continuar: (uid) => entrarNoCorpo(uid),
+});
+document.getElementById('ui')!.append(telaCorpo.el);
+
+function entrarNoCorpo(uid: number): void {
+  const i = Array.prototype.indexOf.call(pessoas.uids, uid) as number;
+  const onde = ondeNoMapa(i);
+  if (!onde) return hud.mostrarAviso('Essa pessoa já morreu.');
+  painelPoderes.guardar();
+  hud.fecharPaineis();
+  cartaoLeitura.fechar();
+  desselecionar();
+  velocidadeAtual = 1;
+  hud.marcarVelocidade(1);
+  enviar({ tipo: 'velocidade', valor: 1 });
+  enviar({ tipo: 'encarnar', uid });
+  noCorpo = uid;
+  indiceCorpo = i;
+  empurrao = { x: 0, z: 0, correr: false, quando: 0 };
+  // De muito longe, a câmera já começa perto: a descida é só o fim do caminho.
+  const c = camera.centro();
+  camera.posicionar(onde.x, onde.z, Math.min(40, c.dist));
+  camera.acompanhar(1.5 * pessoas.tamanhoDe(i), ultimasPosicoes[i * CAMPOS_QUADRO + 2]);
+  camera.seguir = () => {
+    const p = pessoas.posicaoDe(indiceCorpo);
+    return p ? paraMapa(p) : (ondeNoMapa(indiceCorpo) as THREE.Vector3 | null);
+  };
+  telaCorpo.abrir();
+  raizUi.classList.add('num-corpo');
+  vibrar([20, 40, 60]);
+}
+
+/** Tira o jogador do corpo, na tela. */
+function sairDoCorpo(): void {
+  noCorpo = 0;
+  camera.largarPessoa();
+  telaCorpo.fechar();
+  raizUi.classList.remove('num-corpo');
+}
+
+function voltarAoCeu(): void {
+  const uid = noCorpo;
+  enviar({ tipo: 'desencarnar' });
+  sairDoCorpo();
+  // Continua olhando para a pessoa, para ver o que ela achou daquilo.
+  if ((Array.prototype.indexOf.call(pessoas.uids, uid) as number) >= 0) selecionarUid(uid, false);
+}
+
+let olhouTroncos = 0;
+/** Árvores que podem ficar entre a câmera e a pessoa, em metros a partir dela. */
+function troncosEmVolta(): number[] {
+  const { x, z } = camera.centro();
+  const out: number[] = [];
+  const arvores = naTerra ? planeta!.arvoresPerto(x, z, 15) : efeitosPoderes.arvores;
+  const encolhe = naTerra ? Math.cos(z / RAIO) : 1;
+  for (let k = 0; k < arvores.length; k += 4) {
+    const [ex, ez] = [(arvores[k] - x) * encolhe, arvores[k + 1] - z];
+    if (Math.abs(ex) < 15 && Math.abs(ez) < 15) out.push(ex, ez);
+  }
+  return out;
+}
+
+/** Leva o empurrão do jogador até a pessoa, a partir de como a câmera está virada. */
+function mandarNoCorpo(agora: number, dt: number): void {
+  const e = telaCorpo.empurrao();
+  if (agora - olhouTroncos > 120) {
+    olhouTroncos = agora;
+    camera.troncos = troncosEmVolta();
+  }
+  // Andando para o lado, a câmera vai virando junto.
+  if (e.x) camera.virar(-e.x * 0.9 * dt);
+  const [sen, cos] = [Math.sin(camera.lado), Math.cos(camera.lado)];
+  const x = e.x * cos - e.y * sen;
+  const z = -e.x * sen - e.y * cos;
+  const mudou = Math.hypot(x - empurrao.x, z - empurrao.z);
+  const parou = !x && !z && mudou > 0;
+  if (!parou && e.correr === empurrao.correr && (mudou < 0.03 || agora - empurrao.quando < 50)) return;
+  empurrao = { x, z, correr: e.correr, quando: agora };
+  enviar({ tipo: 'andar', x, z, correr: e.correr });
+}
 
 const cameraPlana = new CameraControle(cena.camera, canvas, {
   limite: 800,
@@ -404,6 +500,7 @@ function pontoNoChao(x: number, y: number): THREE.Vector3 | null {
 
 /** Toque rápido no mapa: seleciona a pessoa mais próxima ou fecha o painel. */
 function tocar(x: number, y: number): void {
+  if (noCorpo) return;
   if (hud.fecharPaineis() && painelPoderes.naMao) return;
   if (painelPoderes.naMao) {
     // Com um poder na mão, o toque é o lugar onde ele cai.
@@ -658,6 +755,7 @@ function irAoMenu(): void {
   enviar({ tipo: 'fecharMundo' });
   hud.fecharPaineis();
   desselecionar();
+  sairDoCorpo();
   feed.limpar();
   painelPoderes.guardar();
   cartaoLeitura.fechar();
@@ -689,6 +787,10 @@ window.addEventListener('popstate', () => {
     return void menu.abrir('criar');
   }
   if (!noMundo) return;
+  if (noCorpo) {
+    history.pushState({ mundo: true }, '');
+    return voltarAoCeu();
+  }
   const fechou = painelPoderes.guardar() || hud.fecharPaineis() || uidSelecionado !== 0;
   history.pushState({ mundo: true }, '');
   if (fechou) desselecionar();
@@ -755,6 +857,12 @@ function entrarNaTerra([x, z]: [number, number], config: ConfigMundo, escolhendo
   }
 }
 
+function mostrarHora(tempo: number): void {
+  const data = naTerra ? planeta!.dataLocal(tempo) : dataDoTempo(tempo);
+  hud.atualizarTempo(data, clima, neve);
+  telaCorpo.hora = `${data.hora}:${String(data.minuto).padStart(2, '0')}`;
+}
+
 worker.onmessage = (ev: MessageEvent<MsgDaSim>) => {
   const msg = ev.data;
   switch (msg.tipo) {
@@ -804,7 +912,7 @@ worker.onmessage = (ev: MessageEvent<MsgDaSim>) => {
       else if (gente.visible) pessoas.receberQuadro(gentePerto(msg.posicoes), performance.now());
       clima = msg.clima;
       neve = msg.neve;
-      hud.atualizarTempo(naTerra ? planeta!.dataLocal(msg.tempo) : dataDoTempo(msg.tempo), clima, neve);
+      mostrarHora(msg.tempo);
       if (msg.nuvens && naTerra) planeta!.nuvens.receber(msg.nuvens);
       for (const e of msg.efeitos ?? []) {
         const onde = paraCena(e.x, e.z);
@@ -900,6 +1008,16 @@ worker.onmessage = (ev: MessageEvent<MsgDaSim>) => {
       if (n[2] > 0) vibrar(80);
       break;
     }
+    case 'corpo':
+      if (!noCorpo) break;
+      if (msg.morte) {
+        telaCorpo.mostrarMorte(msg.morte);
+        vibrar([80, 60, 160]);
+      } else if (msg.corpo?.uid === noCorpo) {
+        indiceCorpo = msg.corpo.indice;
+        telaCorpo.receber(msg.corpo);
+      }
+      break;
     case 'progresso':
       hud.mostrarProgresso(msg.fracao >= 1 ? null : msg);
       manterTelaAcesa(msg.fracao < 1);
@@ -994,6 +1112,7 @@ function quadro(agora: number): void {
   else if (deitado.matches) cena.definirDeslocamento(0, painel.el.offsetWidth / window.innerWidth / 2);
   else cena.definirDeslocamento(0.2, 0);
   cena.animar(dt);
+  if (noCorpo) mandarNoCorpo(agora, dt);
   if (naTerra) {
     const estavaPerto = gente.visible;
     planeta!.quadro(agora, dt, tempoMundo, clima, efeitosPoderes.clarao);
@@ -1153,6 +1272,8 @@ if (debug) {
         return r.texto;
       },
       uidSelecionado: () => uidSelecionado,
+      encarnar: (i: number) => entrarNoCorpo(pessoas.uids[i]),
+      camera: () => camera,
     },
   });
 }
