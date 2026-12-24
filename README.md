@@ -144,3 +144,4 @@ Os arquivos de `public/terra` são feitos por `scripts/terra/assar.py` a partir 
 - Relevo: [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) (Mapzen/Tilezen), com dados de SRTM, GMTED2010 e ETOPO1, entre outros.
 - Clima: Beck et al. (2018), _Present and future Köppen-Geiger climate classification maps at 1-km resolution_, Scientific Data (CC BY 4.0), reduzido e recortado.
 - Cor do chão: Blue Marble, NASA (domínio público), sem a neve de inverno.
+- Lua: foto de `examples/textures/planets` do [three.js](https://github.com/mrdoob/three.js) (repositório MIT).

@@ -19,6 +19,8 @@ export interface OpcoesCamera {
   volta?: number;
   /** Num globo: quanto um metro de leste a oeste do mapa mede de verdade, conforme o z. */
   encolhe?: (z: number) => number;
+  /** Deixa olhar para o céu: inclinando além do limite, a câmera para e só o olhar sobe. */
+  olharCeu?: boolean;
   /** Menor inclinação permitida a cada distância. */
   inclMin?: (dist: number) => number;
 }
@@ -27,6 +29,7 @@ const DIST_MIN = 5;
 const DIST_MAX = 1100;
 const INCL_MIN = 0.16; // rad acima do horizonte
 const INCL_MAX = 1.45;
+const OLHAR_MAX = 1.9;
 
 interface Ponteiro {
   x: number;
@@ -47,6 +50,9 @@ export class CameraControle {
   private giroS = 0.7;
   private inclS = 0.85;
   private alturaAlvo = 0;
+  /** Quanto o olhar está levantado acima do alvo, em radianos. */
+  private ceu = 0;
+  private ceuS = 0;
 
   private ponteiros = new Map<number, Ponteiro>();
   private gesto: { dist: number; angulo: number; meioY: number } | null = null;
@@ -98,6 +104,11 @@ export class CameraControle {
 
   inclinar(v: number): void {
     this.incl = this.inclS = v;
+    this.ceu = this.ceuS = 0;
+  }
+
+  levantar(v: number): void {
+    this.ceu = this.ceuS = v;
   }
 
   posicionar(x: number, z: number, dist = this.dist): void {
@@ -158,7 +169,7 @@ export class CameraControle {
         if (da < -Math.PI) da += Math.PI * 2;
         this.giro += da; // dedos no sentido horário giram a câmera no mesmo sentido
         // Dois dedos para cima/baixo: inclinação.
-        this.incl = this.inclinacao() + (meioY - this.gesto.meioY) * 0.004;
+        this.tombar((meioY - this.gesto.meioY) * 0.004);
         this.limitar();
       }
       this.gesto = { dist, angulo, meioY };
@@ -202,13 +213,30 @@ export class CameraControle {
 
   private girar(dGiro: number, dIncl: number): void {
     this.giro -= dGiro;
-    this.incl = this.inclinacao() + dIncl;
+    this.tombar(dIncl);
     this.limitar();
   }
 
   /** Inclinação em uso: longe do chão pode ser maior que a pedida, e volta a ela ao aproximar. */
   private inclinacao(): number {
     return Math.max(this.op.inclMin?.(this.dist) ?? INCL_MIN, this.incl);
+  }
+
+  /** Inclina a câmera; no limite de baixo (com `olharCeu`), o resto do gesto levanta o olhar. */
+  private tombar(d: number): void {
+    if (this.ceu > 0) {
+      this.ceu = Math.min(OLHAR_MAX, this.ceu - d);
+      if (this.ceu >= 0) return;
+      d = -this.ceu;
+      this.ceu = 0;
+    }
+    const v = this.inclinacao() + d;
+    const minimo = this.op.inclMin?.(this.dist) ?? INCL_MIN;
+    this.incl = v;
+    if (v < minimo && this.op.olharCeu) {
+      this.ceu = Math.min(OLHAR_MAX, minimo - v);
+      this.incl = minimo;
+    }
   }
 
   private limitar(): void {
@@ -266,5 +294,7 @@ export class CameraControle {
     if (cy < chao) cy = chao;
     this.camera.position.set(cx, cy, cz);
     this.camera.lookAt(this.alvoS.x, this.alturaAlvo, this.alvoS.z);
+    this.ceuS += (Math.min(this.ceu, OLHAR_MAX) - this.ceuS) * f;
+    if (this.ceuS > 1e-4) this.camera.rotateX(this.ceuS);
   }
 }

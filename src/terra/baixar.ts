@@ -4,6 +4,9 @@ import { ARQUIVOS, montar, type Arquivo, type DadosTerra } from './dados';
 const VERSAO = '2';
 const TOTAL = 8_100_000;
 
+/** Endereço da foto da Lua. */
+export const IMAGEM_LUA = `${import.meta.env.BASE_URL}terra/lua.webp?v=${VERSAO}`;
+
 /** Baixa e monta o planeta. `aoAndar` recebe a fração já baixada. */
 export async function baixarTerra(
   aoAndar: (fracao: number) => void,

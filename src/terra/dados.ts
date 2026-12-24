@@ -12,6 +12,8 @@ export const LARGURA = 80000;
 export const ALTURA = LARGURA / 2;
 /** Longitude da emenda. */
 const LON0 = -30;
+/** Longitude do meio do mapa (x = 0), em radianos. */
+export const LON_CENTRO = ((LON0 + 180) * Math.PI) / 180;
 /** Metros no jogo por passo dos mapas de contorno e rios (foram gravados para 40 km de largura). */
 export const PASSO_BEIRA = LARGURA / 40000 / 4;
 /** Quanto a margem dos rios encolhe, em passos, para não crescerem junto com o mapa. */

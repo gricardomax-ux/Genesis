@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { AMBIENTE, RUIDO } from '../render/texturas';
 import { RAIO } from './esfera';
+import { SOL_REAL } from './espaco';
 import { AFINA_RIO, ALTURA, LARGURA, NC, NR, PASSO_BEIRA, subir, type DadosTerra } from './dados';
 
 function textura(
@@ -86,6 +87,13 @@ function texturaRelevo(d: DadosTerra): THREE.DataTexture {
 /** Tamanho de uma textura que cabe `n` vezes na volta da Terra: não aparece emenda. */
 const volta = (n: number) => (LARGURA / n).toFixed(4);
 
+/** Coordenada de textura de `metros` por repetição, girada, que também fecha a volta da Terra. */
+function girada(metros: number, angulo: number): string {
+  const inteiro = (v: number) => ((Math.round((v * LARGURA) / metros / 8) * 8) / LARGURA).toFixed(9);
+  const [c, s] = [inteiro(Math.cos(angulo)), inteiro(Math.sin(angulo))];
+  return `vec2(dot(pm, vec2(${c}, ${s})), dot(pm, vec2(-${s}, ${c})))`;
+}
+
 /** Chão e água do planeta num material só: a beira é recortada ponto a ponto, nítida em qualquer zoom. */
 export function materialTerra(
   d: DadosTerra,
@@ -99,7 +107,7 @@ export function materialTerra(
   const agua = texturaAgua(d, maximo);
   const tons = texturaCor(d, cor);
   const relevo = texturaRelevo(d);
-  const globo = { uNorte: { value: new THREE.Vector3(0, 1, 0) }, uAlto: { value: 0 } };
+  const globo = { uNorte: { value: new THREE.Vector3(0, 1, 0) }, uAlto: { value: 0 }, uSolReal: SOL_REAL };
   const mat = new THREE.MeshLambertMaterial();
   mat.customProgramCacheKey = () => 'terra';
   mat.onBeforeCompile = (s) => {
@@ -127,6 +135,7 @@ export function materialTerra(
         varying vec2 vMapa;
         uniform vec3 uNorte;
         uniform float uAlto;
+        uniform vec3 uSolReal;
         uniform sampler2D uRuido;
         uniform sampler2D uAgua;
         uniform sampler2D uCor;
@@ -205,9 +214,9 @@ export function materialTerra(
         float hx = texture2D(uRuido, (pm + vec2(e, 0.0)) / ${volta(8888)}).g - grao;
         float hz = texture2D(uRuido, (pm + vec2(0.0, e)) / ${volta(8888)}).g - grao;
         nChao = normalize(nChao - vec3(hx, 0.0, hz) * (0.8 + 2.4 * rocha) * perto);
-        float o1 = texture2D(uRuido, pm / ${volta(2352)} + uTempo * vec2(0.011, 0.007)).r;
-        float o2 = texture2D(uRuido, pm.yx / ${volta(6152)} - uTempo * vec2(0.013, 0.019)).r;
-        float o3 = texture2D(uRuido, pm / ${volta(424)} + uTempo * 0.002).r;
+        float o1 = texture2D(uRuido, ${girada(34, 0.5)} + uTempo * vec2(0.011, 0.007)).r;
+        float o2 = texture2D(uRuido, ${girada(13, 1.9)} - uTempo * vec2(0.013, 0.019)).r;
+        float o3 = texture2D(uRuido, ${girada(190, 1.1)} + uTempo * 0.002).r;
         vec2 on = vec2(o1 - o2, o2 - o3) * mix(0.32, 0.0, smoothstep(80.0, 1600.0, longe));
         vec3 nAgua = normalize(vec3(on.x, 1.0, on.y));
         vec3 nLugar = mix(nChao, nAgua, agua);
@@ -220,6 +229,7 @@ export function materialTerra(
         if (agua > 0.0) {
           vec3 paraCamera = vec3(dot(olhar, leste), dot(olhar, cima), dot(olhar, sul));
           vec3 sol = vec3(dot(uSol, leste), dot(uSol, cima), dot(uSol, sul));
+          vec3 solReal = vec3(dot(uSolReal, leste), dot(uSolReal, cima), dot(uSolReal, sul));
           float fres = pow(1.0 - max(dot(nAgua, paraCamera), 0.0), 4.0) * (1.0 - espuma) * agua;
           #ifdef USE_FOG
             outgoingLight = mix(outgoingLight, fogColor * vec3(0.72, 0.86, 0.98), clamp(0.015 + fres * mix(0.75, 0.35, smoothstep(600.0, 4000.0, longe)), 0.0, 0.6) * agua * (1.0 - uAlto));
@@ -228,13 +238,19 @@ export function materialTerra(
           float brilho = pow(max(dot(reflect(-sol, nAgua), paraCamera), 0.0), 180.0);
           outgoingLight += uLuzSol * brilho * 0.8 * (1.0 - espuma) * agua * medio;
           // Do espaço, o sol aparece no mar como uma mancha larga.
-          float largo = pow(max(dot(reflect(-sol, vec3(0.0, 1.0, 0.0)), paraCamera), 0.0), 70.0);
-          outgoingLight += uLuzSol * largo * 0.07 * agua * uAlto;
+          float largo = pow(max(dot(reflect(-solReal, vec3(0.0, 1.0, 0.0)), paraCamera), 0.0), 70.0);
+          outgoingLight += uLuzSol * largo * 0.10 * agua * uAlto;
         }
         // A atmosfera azula a beira do globo, do lado em que é dia.
         float beirada = pow(1.0 - max(dot(cima, olhar), 0.0), 4.2);
-        float dia = smoothstep(-0.2, 0.4, dot(cima, uSol));
-        outgoingLight = mix(outgoingLight, vec3(0.20, 0.46, 0.95) * dia, clamp(0.02 + beirada * 0.7, 0.0, 0.75) * uAlto);
+        float alturaSol = dot(cima, uSolReal);
+        float dia = smoothstep(-0.12, 0.35, alturaSol);
+        // Do espaço, a luz some e avermelha na linha entre o dia e a noite.
+        vec3 poente = mix(vec3(1.25, 0.62, 0.34), vec3(1.0), smoothstep(0.02, 0.3, alturaSol)) * smoothstep(-0.06, 0.1, alturaSol);
+        outgoingLight *= mix(vec3(1.0), poente, uAlto);
+        // O lado da noite não é preto: sobra um azul de luar que deixa ver os continentes.
+        outgoingLight += (diffuseColor.rgb * 0.8 + 0.012) * vec3(0.045, 0.065, 0.125) * (1.0 - dia) * uAlto;
+        outgoingLight = mix(outgoingLight, vec3(0.30, 0.52, 0.88) * dia, clamp(0.02 + beirada * 0.7, 0.0, 0.75) * uAlto);
         #include <opaque_fragment>`,
       );
   };

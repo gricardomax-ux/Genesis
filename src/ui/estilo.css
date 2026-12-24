@@ -2068,3 +2068,14 @@ input:focus-visible {
   color: #bfe6a0;
   text-align: right;
 }
+.tela-planeta .tempo-planeta {
+  position: absolute;
+  bottom: calc(var(--seg-base) + 10px);
+  left: calc(var(--seg-esq) + 8px);
+  background: var(--fundo);
+  font-size: 13px;
+}
+.tela-planeta .tempo-planeta b {
+  margin-left: 10px;
+  color: var(--divino);
+}
