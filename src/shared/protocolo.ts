@@ -212,7 +212,9 @@ export type MsgParaSim =
   /** Pede os nomes de pessoas vivas e bandos (para a busca de ideias) e o resumo das ideias. */
   | { tipo: 'listaNomes' }
   /** Só para testes automatizados (?debug): ensina um conhecimento a todos. */
-  | { tipo: 'debugEnsinar'; k: number };
+  | { tipo: 'debugEnsinar'; k: number }
+  /** Só para testes (?debug): vai para a véspera de um ano. */
+  | { tipo: 'debugAno'; ano: number };
 
 /** Mensagens do worker para a interface. */
 export type MsgDaSim =

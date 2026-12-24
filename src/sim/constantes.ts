@@ -5,7 +5,9 @@ export const TICK_DT = 0.1;
 /** Ticks por segundo real em velocidade 1x. */
 export const TICKS_POR_SEGUNDO = 1 / TICK_DT;
 /** Máximo de pessoas vivas ao mesmo tempo (tamanho dos arrays). */
-export const MAX_PESSOAS = 1024;
+export const MAX_PESSOAS = 4096;
+/** A partir de quantas pessoas vale a pena simplificar quem está longe da câmera. */
+export const MUITA_GENTE = 400;
 /** Cada pessoa repensa o que fazer no máximo a cada N ticks (espalhadas por id). */
 export const TICKS_ENTRE_DECISOES = 20;
 /**

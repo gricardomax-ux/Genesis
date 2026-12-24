@@ -200,7 +200,7 @@ export class MenuInicial {
     f.innerHTML = `
       <label class="campo"><span>Nome do mundo</span><input name="nome" maxlength="32" autocomplete="off" placeholder="Deixe vazio e eu dou um nome" /></label>
       <label class="campo"><span>Semente</span><span class="com-botao"><input name="semente" maxlength="24" autocomplete="off" /><button type="button" data-sortear aria-label="Sortear semente">🎲</button></span></label>
-      <label class="campo"><span>População <b data-v="populacao"></b></span><input name="populacao" type="range" min="50" max="800" step="10" value="300" /></label>
+      <label class="campo"><span>População <b data-v="populacao"></b></span><input name="populacao" type="range" min="50" max="2000" step="10" value="300" /></label>
       ${AJUSTES.map(
         (a) =>
           `<label class="campo"><span>${a.nome} <b data-v="${a.id}"></b></span><input name="${a.id}" type="range" min="0" max="100" value="50" /></label>`,

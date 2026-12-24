@@ -21,7 +21,14 @@ import { dataDoTempo, SEGUNDOS_POR_ANO, SEGUNDOS_POR_DIA } from '../shared/calen
 import type { ConfigMundo, DadosCenario, DadosTerreno } from '../shared/tipos';
 import type { DescobertaVista, DetalhesPessoa, EventoVisto, RelacaoVista } from '../shared/protocolo';
 import { Anim } from '../shared/anim';
-import { CAMPOS_APARENCIA, CAMPOS_QUADRO, MAX_PESSOAS, TICK_DT, TICKS_ENTRE_DECISOES } from './constantes';
+import {
+  CAMPOS_APARENCIA,
+  CAMPOS_QUADRO,
+  MAX_PESSOAS,
+  MUITA_GENTE,
+  TICK_DT,
+  TICKS_ENTRE_DECISOES,
+} from './constantes';
 import { GradeEstatica } from './espacial';
 import { GradeDinamica, GradeTerra, type Vizinhos } from './espacial-dinamico';
 import { gerarCenario, gerarTerreno } from './mundo/terreno';
@@ -29,7 +36,14 @@ import { type Chao, Navegacao } from './mundo/navegacao';
 import { type Campo, CampoFluxo } from './mundo/campo-fluxo';
 import { Recursos } from './mundo/recursos';
 import { Animais } from './mundo/animais';
-import { Construcoes, RAIO_CERCA, RAIO_CONSTRUCAO, ROCA_CHEIA, TipoConstrucao } from './mundo/construcoes';
+import {
+  Construcoes,
+  RAIO_CERCA,
+  MAIOR_RAIO,
+  RAIO_CONSTRUCAO,
+  ROCA_CHEIA,
+  TipoConstrucao,
+} from './mundo/construcoes';
 import {
   Acao,
   Fase,
@@ -48,6 +62,7 @@ import { efeitosDiarios, type DefIdeia } from './cultura/ideias';
 import { CHANCE_INICIAL, CONHECIMENTOS, K, N_CONHECIMENTOS } from './cultura/conhecimentos';
 import { Diario, type TipoEvento } from './social/diario';
 import { Estatisticas } from './social/estatisticas';
+import { surgirPovos } from './social/povos';
 import {
   ajustarRelacaoGrupos,
   criarGrupo,
@@ -101,7 +116,7 @@ const DIAS_GRAVIDEZ = 24;
 const INTERVALO_PARTOS = 14;
 
 /** Acontecimentos que mudam a sociedade inteira: aparecem na tela mesmo sem ninguém marcado. */
-const GRANDES = new Set<TipoEvento>(['lider', 'aldeia', 'guerra']);
+const GRANDES = new Set<TipoEvento>(['lider', 'aldeia', 'povo', 'guerra']);
 
 /** Ações em que a pessoa corre. */
 const CORRENDO = new Set<number>([
@@ -270,6 +285,8 @@ export class Simulacao {
   /** Séries diárias para a tela de estatísticas. */
   readonly stats = new Estatisticas();
   nascimentos = 0;
+  /** Os povos das terras vazias já apareceram (ano 100)? */
+  povosSurgidos = false;
   /** Versão da aparência: muda quando alguém nasce, morre ou cresce. */
   versaoAparencia = 0;
 
@@ -277,6 +294,9 @@ export class Simulacao {
   /** Ticks entre decisões no passo atual (menos ticks quando cada tick vale mais tempo). */
   private intervaloDecisao = TICKS_ENTRE_DECISOES;
   decisoes = 0;
+  /** Onde a câmera está e até onde ela vê gente (null = ninguém está olhando). Não faz parte do mundo salvo. */
+  olhar: { x: number; z: number; raio: number } | null = null;
+  private ritmoDeLonge = 1;
   private dtAnimais = 0;
   private dtConstrucoes = 0;
   private readonly calorAlvo = new Float32Array(this.pessoas.cap).fill(70);
@@ -298,8 +318,6 @@ export class Simulacao {
   private readonly jaExistiu = new Set<number>();
   /** Pessoas marcadas pelo jogador (uids): só elas geram notificações. */
   readonly marcados = new Set<number>();
-  /** Fogueiras acesas (índices), recalculado a cada segundo de jogo. */
-  private readonly fogos: number[] = [];
 
   constructor(
     readonly config: ConfigMundo,
@@ -333,7 +351,7 @@ export class Simulacao {
       const p = paraMapa(lat, lon);
       this.casa = acharBerco(globo, p.x, p.z);
       this.ceus = new ClimaTerra((x, z) => terra.clima(x, z), 0, dataDoTempo(0).estacao, this.rngClima);
-      this.criarPopulacaoInicial(config.populacao);
+      this.semearGente(config.populacao, this.casa);
       this.animais.povoar();
       this.primeiroDia();
       return;
@@ -361,7 +379,7 @@ export class Simulacao {
       40,
     );
     this.cavernasFixas = this.ajustarCavernas(this.cenario.cavernas);
-    this.criarPopulacaoInicial(config.populacao);
+    this.semearGente(config.populacao, this.casa);
     this.primeiroDia();
   }
 
@@ -430,10 +448,15 @@ export class Simulacao {
   // População inicial
   // ---------------------------------------------------------------------------
 
-  /** Espalha a população em bandos com famílias, cultura, conhecimentos e relações. */
-  private criarPopulacaoInicial(total: number): void {
+  /**
+   * Espalha gente em volta de um lugar, em bandos com famílias, cultura, conhecimentos e relações.
+   * `depois`: o mundo já existia, e este é um povo que surgiu numa terra vazia. Devolve quem nasceu assim.
+   */
+  semearGente(total: number, centro: [number, number], depois = false): number[] {
     const rng = this.rng;
     const p = this.pessoas;
+    const primeiro = this.grupos.length;
+    const gente: number[] = [];
     // No começo só existem famílias (pequenos grupos de parentes), sem líder e sem tribo organizada.
     const nGrupos = Math.max(2, Math.round(total / 9));
     const meio = this.terreno.tamanho / 2;
@@ -447,8 +470,8 @@ export class Simulacao {
           // Na Terra, os acampamentos se espalham em volta do berço, sempre perto de água doce.
           const a = rng.entre(0, Math.PI * 2);
           const d = b ? Math.sqrt(rng.real()) * (110 + nGrupos * 14 + t * 0.6) : 0;
-          x = this.casa[0] + Math.sin(a) * d * leste(this.casa[1]);
-          z = this.casa[1] + Math.cos(a) * d;
+          x = centro[0] + Math.sin(a) * d * leste(centro[1]);
+          z = centro[1] + Math.cos(a) * d;
           if (globo.aguaReta(x, z) === Infinity || !globo.passavel(x, z)) continue;
         } else {
           x = rng.entre(-meio * 0.85, meio * 0.85);
@@ -466,7 +489,7 @@ export class Simulacao {
         break;
       }
     }
-    if (acampamentos.length === 0) acampamentos.push(this.casa);
+    if (acampamentos.length === 0) acampamentos.push(centro);
 
     const tamanhos = acampamentos.map(() => 0);
     for (let k = 0; k < total; k++) tamanhos[k % acampamentos.length]++;
@@ -483,7 +506,7 @@ export class Simulacao {
 
     for (let g = 0; g < acampamentos.length; g++) {
       const [gx, gz] = acampamentos[g];
-      criarGrupo(this, '', gx, gz);
+      const bando = criarGrupo(this, '', gx, gz);
       let povo = povos[0];
       for (const pv of povos) if (dist(pv.x, pv.z, gx, gz) < dist(povo.x, povo.z, gx, gz)) povo = pv;
       const tom = povo.tom + rng.entre(-0.4, 0.4);
@@ -507,7 +530,7 @@ export class Simulacao {
           nome: this.nomes.gerar(sexo === 0),
           sexo,
           idade,
-          bando: g,
+          bando,
           x,
           z,
           aparencia: gerarAparencia(rng, tom),
@@ -520,6 +543,9 @@ export class Simulacao {
           if (Math.abs(v) > 0.12) p.definirCrenca(i, c.id, v);
         }
         novos.push(i);
+        gente.push(i);
+        this.ultimoParto[i] = -1e9;
+        if (depois) p.proximaDecisao[i] = this.tick + (i % 20);
         return i;
       };
 
@@ -587,17 +613,19 @@ export class Simulacao {
 
     recontarMembros(this);
     // Relações iniciais entre famílias: vizinhas se conhecem um pouco.
-    for (let a = 0; a < this.grupos.length; a++)
+    for (let a = primeiro; a < this.grupos.length; a++)
       for (let b = a + 1; b < this.grupos.length; b++) {
         const d = dist(this.grupos[a].x, this.grupos[a].z, this.grupos[b].x, this.grupos[b].z);
-        ajustarRelacaoGrupos(this, a, b, rng.normal() * 0.15 + (d < 200 ? 0.1 : 0));
+        const r = rng.normal() * 0.15;
+        // Quem vive longe demais nem sabe que o outro existe.
+        if (d < 1500) ajustarRelacaoGrupos(this, a, b, r + (d < 200 ? 0.1 : 0));
       }
-    for (let i = 0; i < p.usados; i++) {
-      if (!p.vivo[i] || p.idade[i] < 12) continue;
+    for (const i of gente) {
+      if (p.idade[i] < 12) continue;
       const g = this.grupos[p.bando[i]];
       for (let t = 0; t < 3; t++) {
-        const j = rng.inteiro(0, p.usados - 1);
-        if (!p.vivo[j] || p.bando[j] === p.bando[i] || p.idade[j] < 12) continue;
+        const j = gente[rng.inteiro(0, gente.length - 1)];
+        if (p.bando[j] === p.bando[i] || p.idade[j] < 12) continue;
         const outro = this.grupos[p.bando[j]];
         if (dist(outro.x, outro.z, g.x, g.z) > 260) continue;
         const afeto = rng.normal() * 0.2 + 0.08;
@@ -606,22 +634,37 @@ export class Simulacao {
       }
     }
     // Cada família leva o nome do mais velho.
-    for (const g of this.grupos) {
+    for (const g of this.grupos.slice(primeiro)) {
       let ref = -1;
       for (const i of this.membros[g.id]) if (ref < 0 || p.idade[i] > p.idade[ref]) ref = i;
       g.nome = ref >= 0 ? `Família de ${p.nomes[ref]}` : `Família ${g.id + 1}`;
     }
-    this.diario.eventos.length = 0;
-    for (const k of Object.keys(this.diario.contagem)) this.diario.contagem[k as TipoEvento] = 0;
-    for (let i = 0; i < p.usados; i++)
-      if (p.vivo[i]) p.registrar(i, `Ano 1: vive com a ${this.grupos[p.bando[i]].nome}.`);
+    if (!depois) {
+      this.diario.eventos.length = 0;
+      for (const k of Object.keys(this.diario.contagem)) this.diario.contagem[k as TipoEvento] = 0;
+    }
+    const quando = depois ? this.dataCurta() : 'Ano 1';
+    for (const i of gente) p.registrar(i, `${quando}: vive com a ${this.grupos[p.bando[i]].nome}.`);
     for (let k = 0; k < N_CONHECIMENTOS; k++)
-      for (let i = 0; i < p.usados; i++)
-        if (p.sabe(i, k) && !this.descobertos.has(k)) {
-          this.descobertos.add(k);
-          this.jaExistiu.add(k);
-          this.linhaDoTempo.push({ k, tempo: 0, uid: 0, nome: '', grupo: '', tipo: 'inicio' });
-        }
+      if (!this.descobertos.has(k)) {
+        const i = gente.find((q) => p.sabe(q, k));
+        if (i === undefined) continue;
+        this.descobertos.add(k);
+        this.linhaDoTempo.push(
+          depois
+            ? {
+                k,
+                tempo: this.tempo,
+                uid: p.uid[i],
+                nome: p.nomes[i],
+                grupo: this.grupos[p.bando[i]].nome,
+                tipo: this.jaExistiu.has(k) ? 'redescoberta' : 'descoberta',
+              }
+            : { k, tempo: 0, uid: 0, nome: '', grupo: '', tipo: 'inicio' },
+        );
+        this.jaExistiu.add(k);
+      }
+    return gente;
   }
 
   /** Liga mãe, pai e filho (uids, listas de filhos e afeto). */
@@ -722,7 +765,7 @@ export class Simulacao {
       this.construcoes.atualizar(this.dtConstrucoes, SEGUNDOS_POR_DIA);
       passoClima(this, this.dtConstrucoes);
       this.dtConstrucoes = 0;
-      this.listarFogos();
+      this.listarRocas();
       passoAtaques(this);
       passoOrdens(this);
     }
@@ -730,17 +773,45 @@ export class Simulacao {
       this.rotinaDiaria();
 
     const porDia = dt / SEGUNDOS_POR_DIA;
+    this.ritmoDeLonge = this.ritmoPara(escala);
     for (let i = 0; i < p.usados; i++) {
       if (!p.vivo[i]) continue;
+      // Quem está longe da câmera vive o mesmo tempo em passos maiores.
+      const k = this.ritmo(i);
+      if (k > 1 && (this.tick + i) % k !== 0) continue;
       this.situar(p.x[i], p.z[i]);
-      this.necessidadesRapidas(i, porDia, dt);
+      this.necessidadesRapidas(i, porDia * k, dt * k);
       if ((this.tick + i) % 10 === 0) {
         this.necessidadesLentas(i, porDia * 10);
         if (!p.vivo[i]) continue;
       }
-      this.executar(i, dt);
+      this.executar(i, dt * k);
     }
     this.situarEmCasa();
+  }
+
+  /**
+   * De quantos em quantos ticks se cuida de quem está longe da câmera (sempre um divisor de 10).
+   * Com pouca gente, ou sem câmera, todos são cuidados em todos os ticks.
+   */
+  private ritmoPara(escala: number): number {
+    if (!this.olhar || !this.globo || this.pessoas.vivos < MUITA_GENTE) return 1;
+    return escala <= 4 ? 5 : 2;
+  }
+
+  /** De quantos em quantos ticks a pessoa i é cuidada agora. */
+  private ritmo(i: number): number {
+    const k = this.ritmoDeLonge;
+    if (k === 1) return 1;
+    const { x, z, raio } = this.olhar!;
+    const p = this.pessoas;
+    return Math.abs(p.z[i] - z) < raio && Math.abs(dx(p.x[i], p.z[i], x, z)) < raio ? 1 : k;
+  }
+
+  /** Para o que se avalia só de vez em quando: verdadeiro em 1 de cada `n` vezes da pessoa i. */
+  deVezEmQuando(i: number, n: number): boolean {
+    const k = this.ritmo(i);
+    return (k === 1 ? this.tick : Math.floor((this.tick + i) / k)) % n === i % n;
   }
 
   /** Necessidades rápidas: a cada tick. */
@@ -889,7 +960,11 @@ export class Simulacao {
   private executar(i: number, dt: number): void {
     const p = this.pessoas;
     // Interrupção por urgência: sede, fome ou frio críticos no meio de outra coisa.
-    if ((this.tick + i) % this.intervaloDecisao === 0 && p.fase[i] !== Fase.Livre) {
+    const k = this.ritmo(i);
+    if (
+      Math.floor((this.tick + i) / k) % Math.ceil(this.intervaloDecisao / k) === 0 &&
+      p.fase[i] !== Fase.Livre
+    ) {
       const acao = p.acao[i];
       const luta = acao === Acao.Brigar || acao === Acao.Matar || acao === Acao.Fugir || acao === Acao.Atacar;
       const urgenteAgua = p.agua[i] < 15 && acao !== Acao.Beber;
@@ -1128,28 +1203,16 @@ export class Simulacao {
 
   fogoAcesoPerto(x: number, z: number, raio: number): number {
     const c = this.construcoes;
-    let melhor = -1;
-    let d2m = raio * raio;
-    for (const k of this.fogos) {
-      if (!c.ativo[k] || c.valor[k] <= 0) continue;
-      const d2 = dist2(c.x[k], c.z[k], x, z);
-      if (d2 < d2m) {
-        d2m = d2;
-        melhor = k;
-      }
-    }
-    return melhor;
+    return c.maisProxima(TipoConstrucao.Fogueira, x, z, raio, (k) => c.valor[k] > 0);
   }
 
-  /** Recalcula a lista de fogueiras acesas (uma vez por segundo de jogo). */
-  private listarFogos(): void {
+  /** Recalcula a lista de roças de cada grupo (uma vez por segundo de jogo). */
+  private listarRocas(): void {
     const c = this.construcoes;
-    this.fogos.length = 0;
     for (const l of this.rocas) l.length = 0;
     for (let k = 0; k < c.usados; k++) {
       if (!c.ativo[k]) continue;
-      if (c.tipo[k] === TipoConstrucao.Fogueira && c.valor[k] > 0) this.fogos.push(k);
-      else if (c.tipo[k] === TipoConstrucao.Roca && c.grupo[k] >= 0) {
+      if (c.tipo[k] === TipoConstrucao.Roca && c.grupo[k] >= 0) {
         while (this.rocas.length <= c.grupo[k]) this.rocas.push([]);
         this.rocas[c.grupo[k]].push(k);
       }
@@ -1203,12 +1266,13 @@ export class Simulacao {
     const c = this.construcoes;
     const raio = RAIO_CONSTRUCAO[tipo];
     if (grupo && Math.abs(dist(x, z, grupo.x, grupo.z) - RAIO_CERCA) < raio + 0.5) return false;
-    for (let k = 0; k < c.usados; k++) {
+    let livre = true;
+    c.perto(x, z, raio + MAIOR_RAIO, (k, d2) => {
       const t = c.tipo[k];
-      if (!c.ativo[k] || t === TipoConstrucao.Corpo || t === TipoConstrucao.Cerca) continue;
-      if (dist(c.x[k], c.z[k], x, z) < (raio + RAIO_CONSTRUCAO[t]) * 0.95) return false;
-    }
-    return true;
+      if (t === TipoConstrucao.Corpo || t === TipoConstrucao.Cerca) return;
+      if (Math.sqrt(d2) < (raio + RAIO_CONSTRUCAO[t]) * 0.95) livre = false;
+    });
+    return livre;
   }
 
   /** Terminou de erguer algo: a casa nova aproveita os galhos dos abrigos velhos, o celeiro recebe a pilha. */
@@ -1943,6 +2007,7 @@ export class Simulacao {
         }
       }
     }
+    surgirPovos(this);
     this.situarEmCasa();
     this.adotarOrfaos();
     experienciasDiarias(this);
@@ -2227,7 +2292,7 @@ export class Simulacao {
     return (
       this.diario
         .novos()
-        // Só o que acontece com os marcados, mais os grandes momentos da sociedade (nasce um líder ou uma aldeia, povos em guerra).
+        // Só o que acontece com os marcados, mais os grandes momentos da sociedade (nasce um líder ou uma aldeia, surge um povo, povos em guerra).
         .filter((e) => GRANDES.has(e.tipo) || e.uids.some((u) => this.marcados.has(u)))
         .map((e) => ({ tempo: e.tempo, tipo: e.tipo, texto: e.texto, uids: e.uids }))
     );

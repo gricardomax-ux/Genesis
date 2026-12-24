@@ -535,7 +535,7 @@ function porRotulos(): void {
   rotulos.receber(
     lista.map((a) => {
       const p = paraCena(a.x, a.z);
-      return { ...a, x: p.x, z: p.z };
+      return { ...a, x: p.x, y: p.y, z: p.z };
     }),
   );
 }
@@ -1094,6 +1094,7 @@ if (debug) {
       ondeEsta: (i: number) => ondeNoMapa(i),
       velocidade: (v: number) => enviar({ tipo: 'velocidade', valor: v }),
       ensinar: (k: number) => enviar({ tipo: 'debugEnsinar', k }),
+      ano: (ano: number) => enviar({ tipo: 'debugAno', ano }),
       /** Aproxima a câmera da n-ésima construção do tipo dado. */
       verConstrucao(tipo: number, n = 0, dist = 30, incl?: number) {
         let k = 0;

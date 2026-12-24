@@ -76,21 +76,24 @@ interface Manada {
   extinta: number; // tempo (s) desde que ficou vazia
 }
 
-const CAP = 500;
+/** Máximo de animais ao mesmo tempo. */
+export const MAX_ANIMAIS = 1500;
+/** Com o mundo cheio de povos, este é o máximo de manadas ao mesmo tempo. */
+const MAX_MANADAS = 170;
 
 /**
  * Manadas simples: cada manada tem um centro que passeia devagar pelo mapa;
  * os animais ficam em volta do centro e fogem de pessoas que chegam perto.
  */
 export class Animais {
-  readonly vivo = new Uint8Array(CAP);
-  readonly tipo = new Uint8Array(CAP);
-  readonly x = new Float32Array(CAP);
-  readonly z = new Float32Array(CAP);
-  readonly rumo = new Float32Array(CAP);
-  readonly manada = new Int16Array(CAP);
-  private offX = new Float32Array(CAP);
-  private offZ = new Float32Array(CAP);
+  readonly vivo = new Uint8Array(MAX_ANIMAIS);
+  readonly tipo = new Uint8Array(MAX_ANIMAIS);
+  readonly x = new Float32Array(MAX_ANIMAIS);
+  readonly z = new Float32Array(MAX_ANIMAIS);
+  readonly rumo = new Float32Array(MAX_ANIMAIS);
+  readonly manada = new Int16Array(MAX_ANIMAIS);
+  private offX = new Float32Array(MAX_ANIMAIS);
+  private offZ = new Float32Array(MAX_ANIMAIS);
   readonly manadas: Manada[] = [];
   usados = 0;
   private buscaVizinhos = new Int32Array(64);
@@ -153,7 +156,7 @@ export class Animais {
       for (let i = 0; i < this.usados; i++) if (this.manada[i] === id) this.vivo[i] = 0;
       m.extinta = Infinity;
     });
-    const alvo = Math.min(56, Math.round(9 + povos.length * (0.5 + this.abundancia * 0.4)));
+    const alvo = Math.min(MAX_MANADAS, Math.round(9 + povos.length * (0.5 + this.abundancia * 0.4)));
     for (let n = this.manadas.length; n < alvo; n++)
       this.criarManada(n % 9 === 4 ? TipoAnimal.Mamute : n % 3 === 1 ? TipoAnimal.Javali : TipoAnimal.Cervo);
   }
@@ -191,7 +194,7 @@ export class Animais {
         break;
       }
     if (i < 0) {
-      if (this.usados >= CAP) return;
+      if (this.usados >= MAX_ANIMAIS) return;
       i = this.usados++;
     }
     const m = this.manadas[manada];

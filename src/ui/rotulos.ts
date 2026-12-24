@@ -29,7 +29,8 @@ export class RotulosAldeias {
     this.el.className = 'rotulos';
   }
 
-  receber(aldeias: AldeiaVista[]): void {
+  /** `y`: a altura na cena, para quem já sabe (num globo, o chão do outro lado fica lá embaixo). */
+  receber(aldeias: (AldeiaVista & { y?: number })[]): void {
     const vivos = new Set(aldeias.map((a) => a.id));
     for (const [id, r] of this.rotulos)
       if (!vivos.has(id)) {
@@ -46,7 +47,7 @@ export class RotulosAldeias {
           this.el.append(r.el);
           this.rotulos.set(a.id, r);
         }
-        r.pos.set(a.x, this.altura(a.x, a.z) + ALTO, a.z);
+        r.pos.set(a.x, (a.y ?? this.altura(a.x, a.z)) + ALTO, a.z);
         const chave = `${a.nome}|${a.gente}|${a.emGuerra}`;
         if (chave !== r.chave) {
           r.chave = chave;

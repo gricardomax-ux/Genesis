@@ -1,8 +1,10 @@
 import * as THREE from 'three';
+import { MAX_ANIMAIS } from '../sim/mundo/animais';
 import { bola, constante, corDe, juntar, moldar, tubo, type Anel } from './formas';
 import { AMBIENTE, RUIDO } from './texturas';
 
-const MAX_ANIMAIS = 500;
+/** Quantos de cada tipo cabem na tela. */
+const NA_TELA = 500;
 /** Campos por animal no quadro (igual a Animais.quadro): x, z, rumo, tipo, espaço. */
 const CAMPOS = 5;
 
@@ -527,11 +529,11 @@ export class AnimaisMesh {
   constructor(private readonly altura: (x: number, z: number) => number) {
     const mat = material();
     this.malhas = [cervo(), javali(), mamute(), mamute(true)].map((g) => {
-      const at = new THREE.InstancedBufferAttribute(new Float32Array(MAX_ANIMAIS * 4), 4);
+      const at = new THREE.InstancedBufferAttribute(new Float32Array(NA_TELA * 4), 4);
       at.setUsage(THREE.DynamicDrawUsage);
       g.setAttribute('iAndar', at);
       this.andar.push(at);
-      const inst = new THREE.InstancedMesh(g, mat, MAX_ANIMAIS);
+      const inst = new THREE.InstancedMesh(g, mat, NA_TELA);
       inst.count = 0;
       inst.frustumCulled = false;
       this.grupo.add(inst);
@@ -559,7 +561,7 @@ export class AnimaisMesh {
       const tipo = this.dados[k + 3];
       const inst = this.malhas[tipo];
       const o = this.dados[k + 4] * 6;
-      if (!inst) continue;
+      if (!inst || n[tipo] >= NA_TELA) continue;
       const dx = this.dados[k] - t[o];
       const dz = this.dados[k + 1] - t[o + 1];
       if (!t[o + 5] || Math.abs(dx) + Math.abs(dz) > 30) {

@@ -33,6 +33,8 @@ const FORA = new Set([
   'cavernas',
   'cavernasFixas',
   'bufTemp',
+  'olhar',
+  'ritmoDeLonge',
   'contexto',
   'marcados',
   'baloes',
@@ -64,39 +66,57 @@ function copiar(v: unknown): unknown {
   return o;
 }
 
+/** Arrays com um lugar por pessoa que moram fora de `pessoas`. */
+const POR_PESSOA = ['calorAlvo', 'vizinhosPerto', 'ultimoParto', 'cama'];
+
+/** Só vão para a foto os lugares de gente já usados: o mundo salvo cresce com o povo, não com o limite. */
+function cortar(o: Obj, chaves: string[], cap: number, usados: number): void {
+  for (const k of chaves) {
+    const v = o[k];
+    if (ArrayBuffer.isView(v)) {
+      const t = v as Tipado;
+      o[k] = t.slice(0, (t.length / cap) * usados);
+    }
+  }
+}
+
 export function fotografar(s: Simulacao): Foto {
   const f: Foto = {};
   for (const [k, v] of Object.entries(s))
-    if (!FORA.has(k) && typeof v !== 'function' && !ehRefeito(v)) f[k] = copiar(v);
+    if (!FORA.has(k) && k !== 'pessoas' && typeof v !== 'function' && !ehRefeito(v)) f[k] = copiar(v);
+  const { cap, usados } = s.pessoas;
+  cortar(f, POR_PESSOA, cap, usados);
+  const gente: Obj = { ...s.pessoas };
+  cortar(gente, Object.keys(gente), cap, usados);
+  delete gente.cap;
+  f.pessoas = Object.fromEntries(
+    Object.entries(gente).map(([k, v]) => [k, ArrayBuffer.isView(v) ? v : copiar(v)]),
+  );
   if (s.natureza) f.natureza = s.natureza.foto();
   return f;
 }
 
 /**
- * Copia um array tipado salvo. Se uma versão nova do jogo acrescentou colunas por pessoa
- * (uma ação ou conhecimento novo), copia linha por linha e deixa o resto com o valor padrão.
+ * Copia um array por pessoa salvo com `linhas` lugares. O limite de gente pode ter crescido, e uma
+ * versão nova do jogo pode ter acrescentado colunas por pessoa (uma ação ou conhecimento novo):
+ * copia linha por linha e deixa o resto com o valor padrão.
  */
-function aplicarTipado(alvo: Tipado, salvo: Tipado, linhas: number): void {
-  if (alvo.length === salvo.length) {
-    alvo.set(salvo);
-    return;
+function aplicarPorPessoa(alvo: Tipado, salvo: Tipado, linhas: number, cap: number): void {
+  const a = alvo.length / cap;
+  const b = linhas ? salvo.length / linhas : a;
+  if (a === b) alvo.set(salvo.subarray(0, alvo.length));
+  else {
+    const n = Math.min(a, b);
+    for (let i = 0; i < Math.min(linhas, cap); i++) alvo.set(salvo.subarray(i * b, i * b + n), i * a);
   }
-  if (!linhas || alvo.length % linhas || salvo.length % linhas) {
-    alvo.set(salvo.subarray(0, alvo.length));
-    return;
-  }
-  const a = alvo.length / linhas;
-  const b = salvo.length / linhas;
-  const n = Math.min(a, b);
-  for (let i = 0; i < linhas; i++) alvo.set(salvo.subarray(i * b, i * b + n), i * a);
 }
 
 /** Aplica os campos salvos sobre um objeto recém-criado, mantendo as classes dele. */
-function aplicar(alvo: Obj, salvo: Obj, linhas: number): void {
+function aplicar(alvo: Obj, salvo: Obj): void {
   for (const [k, v] of Object.entries(salvo)) {
     const atual = alvo[k];
     if (ArrayBuffer.isView(v) && ArrayBuffer.isView(atual)) {
-      aplicarTipado(atual as Tipado, v as Tipado, linhas);
+      (atual as Tipado).set((v as Tipado).subarray(0, (atual as Tipado).length));
     } else if (Array.isArray(v) && Array.isArray(atual)) {
       atual.length = 0;
       for (const x of v) atual.push(x);
@@ -107,7 +127,7 @@ function aplicar(alvo: Obj, salvo: Obj, linhas: number): void {
       atual.clear();
       for (const a of v) atual.add(a);
     } else if (v !== null && typeof v === 'object' && atual !== null && typeof atual === 'object') {
-      aplicar(atual as Obj, v as Obj, linhas);
+      aplicar(atual as Obj, v as Obj);
     } else {
       alvo[k] = v;
     }
@@ -180,6 +200,25 @@ function acomodar(s: Simulacao): void {
   }
 }
 
+/** Aplica o que é guardado por pessoa e tira da foto. */
+function abrirGente(s: Simulacao, foto: Foto): void {
+  const gente = foto.pessoas as Obj;
+  const { cap } = s.pessoas;
+  const linhas = (gente.uid as Uint32Array).length;
+  delete gente.cap;
+  delete gente.mapaUid;
+  const tirar = (alvo: Obj, salvo: Obj, chaves: string[]) => {
+    for (const k of chaves) {
+      const [a, v] = [alvo[k], salvo[k]];
+      if (!ArrayBuffer.isView(v) || !ArrayBuffer.isView(a)) continue;
+      aplicarPorPessoa(a as Tipado, v as Tipado, linhas, cap);
+      delete salvo[k];
+    }
+  };
+  tirar(s.pessoas as unknown as Obj, gente, Object.keys(gente));
+  tirar(s as unknown as Obj, foto, POR_PESSOA);
+}
+
 /** Refaz o mundo salvo. A foto passa a pertencer à simulação (não reutilize o objeto). */
 export function restaurar(config: ConfigMundo, foto: Foto, terra?: Terra): Simulacao {
   const s = new Simulacao(config, terra);
@@ -187,14 +226,16 @@ export function restaurar(config: ConfigMundo, foto: Foto, terra?: Terra): Simul
     s.natureza.restaurar(foto.natureza as FotoNatureza);
     delete foto.natureza;
   }
-  const linhas = s.pessoas.cap;
   // Mundos de antes da correção da água: o terreno mudou, então plantas e pedras são as novas.
   const antigo = foto.versaoTerreno !== s.versaoTerreno;
   if (antigo) {
     delete foto.recursos;
     foto.versaoTerreno = s.versaoTerreno;
   }
-  aplicar(s as unknown as Obj, foto, linhas);
+  abrirGente(s, foto);
+  aplicar(s as unknown as Obj, foto);
+  s.pessoas.refazerMapa();
+  s.construcoes.refazerQuadrados();
   // Grupos de antes das aldeias não tinham esses campos.
   s.grupos.forEach((g, k) => (s.grupos[k] = { ...GRUPO_NOVO, ...g }));
   if (antigo) acomodar(s);

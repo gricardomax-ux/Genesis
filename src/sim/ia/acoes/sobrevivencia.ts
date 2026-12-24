@@ -426,20 +426,19 @@ function escolherCama(s: Simulacao, i: number): number {
   }
   let melhor = -1;
   let melhorD = 45 * 45;
-  for (let k = 0; k < c.usados; k++) {
-    if (!c.ativo[k] || c.grupo[k] !== p.bando[i]) continue;
+  // Até 83 m: a casa firme vale como se estivesse a pouco mais da metade disso.
+  c.perto(g.x, g.z, 83, (k, d2) => {
+    if (c.grupo[k] !== p.bando[i]) return;
     const t = c.tipo[k];
-    if (!VAGAS[t as TipoConstrucao]) continue;
+    if (!VAGAS[t as TipoConstrucao]) return;
     // As mais quentes contam como se estivessem mais perto.
-    const d =
-      dist2(c.x[k], c.z[k], g.x, g.z) *
-      (t === TipoConstrucao.Casa ? 0.3 : t === TipoConstrucao.Cabana ? 0.5 : 1);
-    if (d >= melhorD) continue;
+    const d = d2 * (t === TipoConstrucao.Casa ? 0.3 : t === TipoConstrucao.Cabana ? 0.5 : 1);
+    if (d >= melhorD) return;
     const v = vagaLivre(s, i, k);
-    if (v < 0) continue;
+    if (v < 0) return;
     melhorD = d;
     melhor = k * 8 + v;
-  }
+  });
   return melhor;
 }
 

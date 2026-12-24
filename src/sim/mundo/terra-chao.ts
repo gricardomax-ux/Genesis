@@ -253,30 +253,31 @@ function espalhar(
   passoX: (j: number) => number,
   passoZ: number,
 ): void {
-  const px = Float32Array.from({ length: alto }, (_, j) => passoX(j));
+  // Quanto custa cada um dos passos numa linha: leste-oeste, norte-sul e na diagonal.
+  const px = Float64Array.from({ length: alto }, (_, j) => passoX(j));
+  const pd = px.map((v) => Math.hypot(v, passoZ));
   while (heap.tamanho > 0) {
     const agora = heap.topoPrioridade();
     const v = heap.remover();
     if (agora > d[v]) continue;
     const i = v % larg;
     const j = (v - i) / larg;
-    for (let k = 0; k < 8; k++) {
-      const ni = i + VIZINHOS[k][0];
-      const nj = j + VIZINHOS[k][1];
-      if (ni < 0 || nj < 0 || ni >= larg || nj >= alto) continue;
-      const u = nj * larg + ni;
-      const c = custo[u];
-      if (c === Terreno.Bloqueado) continue;
-      if (
-        k >= 4 &&
-        (custo[j * larg + ni] === Terreno.Bloqueado || custo[nj * larg + i] === Terreno.Bloqueado)
-      )
-        continue;
-      const reta = k < 2 ? px[j] : k < 4 ? passoZ : Math.hypot(px[j], passoZ);
-      const nd = agora + reta * CUSTO[c];
-      if (nd < d[u]) {
-        d[u] = nd;
-        heap.inserir(u, nd);
+    for (let dj = -1; dj <= 1; dj++) {
+      if (j + dj < 0 || j + dj >= alto) continue;
+      for (let di = -1; di <= 1; di++) {
+        if ((!di && !dj) || i + di < 0 || i + di >= larg) continue;
+        const u = v + dj * larg + di;
+        const c = custo[u];
+        if (c === Terreno.Bloqueado || d[u] <= agora) continue;
+        if (di && dj && (custo[v + di] === Terreno.Bloqueado || custo[u - di] === Terreno.Bloqueado))
+          continue;
+        const reta = !dj ? px[j] : !di ? passoZ : pd[j];
+        // As distâncias guardadas têm precisão simples: sem arredondar igual, o mesmo ponto voltaria à fila sem fim.
+        const nd = Math.fround(agora + reta * CUSTO[c]);
+        if (nd < d[u]) {
+          d[u] = nd;
+          heap.inserir(u, nd);
+        }
       }
     }
   }

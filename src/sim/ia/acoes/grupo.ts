@@ -156,7 +156,7 @@ export const sairGrupo: DefAcao = {
   idadeMin: 15,
   pontuar: (s, i) => {
     const p = s.pessoas;
-    if (s.tick % 7 !== i % 7) return IMPOSSIVEL; // avaliado raramente
+    if (!s.deVezEmQuando(i, 7)) return IMPOSSIVEL; // avaliado raramente
     const afeto = afetoPeloGrupo(s, i);
     const g = s.grupos[p.bando[i]];
     const odeioLider = g?.lider ? Math.min(0, p.afeto(i, g.lider)) : 0;
@@ -213,7 +213,7 @@ export const formarGrupo: DefAcao = {
   idadeMin: 18,
   pontuar: (s, i) => {
     const p = s.pessoas;
-    if (s.tick % 11 !== i % 11 || s.ehNoite) return IMPOSSIVEL;
+    if (!s.deVezEmQuando(i, 11) || s.ehNoite) return IMPOSSIVEL;
     const g = s.grupos[p.bando[i]];
     if (!g || g.lider === p.uid[i] || s.tempo - g.ultimaDivisao < 8 * DIA) return IMPOSSIVEL;
     const tamanho = s.membros[g.id].length;
@@ -278,7 +278,7 @@ export const migrar: DefAcao = {
   idadeMin: 16,
   pontuar: (s, i) => {
     const p = s.pessoas;
-    if (!souLider(s, i) || s.ehNoite || s.tick % 13 !== i % 13) return IMPOSSIVEL;
+    if (!souLider(s, i) || s.ehNoite || !s.deVezEmQuando(i, 13)) return IMPOSSIVEL;
     const g = s.grupos[p.bando[i]];
     if (s.tempo - g.fundado < 5 * DIA || s.marchas.has(g.id)) return IMPOSSIVEL;
     const esc = escassezNoAcampamento(s, g.id);
@@ -387,7 +387,7 @@ function outroLiderPerto(s: Simulacao, i: number, aliado: boolean): number {
     if (!g.ativo || g.id === p.bando[i] || !g.lider || saoAliados(s, p.bando[i], g.id) !== aliado) continue;
     if (emGuerra(s, p.bando[i], g.id)) continue;
     const j = p.indiceDoUid(g.lider);
-    if (j < 0) continue;
+    if (j < 0 || Math.abs(p.z[j] - p.z[i]) > dm) continue;
     const d = dist(p.x[j], p.z[j], p.x[i], p.z[i]);
     if (d < dm) {
       dm = d;
@@ -402,7 +402,7 @@ export const fazerAlianca: DefAcao = {
   idadeMin: 18,
   pontuar: (s, i) => {
     const p = s.pessoas;
-    if (!souLider(s, i) || s.ehNoite || s.tick % 5 !== i % 5) return IMPOSSIVEL;
+    if (!souLider(s, i) || s.ehNoite || !s.deVezEmQuando(i, 5)) return IMPOSSIVEL;
     if (s.grupos[p.bando[i]].aliados.length >= 2) return IMPOSSIVEL;
     const j = outroLiderPerto(s, i, false);
     if (j < 0) return IMPOSSIVEL;
@@ -467,7 +467,7 @@ export const trairAlianca: DefAcao = {
   idadeMin: 18,
   pontuar: (s, i) => {
     const p = s.pessoas;
-    if (!souLider(s, i) || s.tick % 9 !== i % 9) return IMPOSSIVEL;
+    if (!souLider(s, i) || !s.deVezEmQuando(i, 9)) return IMPOSSIVEL;
     const g = s.grupos[p.bando[i]];
     if (g.aliados.length === 0) return IMPOSSIVEL;
     const sujo = p.traco(i, T.Manipulacao) + p.traco(i, T.Desonestidade) + p.traco(i, T.Ganancia);
@@ -539,7 +539,7 @@ function familiaParaConvidar(s: Simulacao, i: number): number {
   let melhor = -1;
   let dm = 320;
   for (const g of s.grupos) {
-    if (!g.ativo || g.id === meu.id) continue;
+    if (!g.ativo || g.id === meu.id || Math.abs(g.z - meu.z) > dm) continue;
     const n = s.membros[g.id].length;
     // Um bando não alimenta muita gente; uma aldeia, sim.
     if (n === 0 || g.aldeia || n + meus > (meu.aldeia ? 100 : 50)) continue;
@@ -568,7 +568,7 @@ export const unir: DefAcao = {
   idadeMin: 18,
   pontuar: (s, i) => {
     const p = s.pessoas;
-    if (s.ehNoite || s.tick % 7 !== i % 7) return IMPOSSIVEL;
+    if (s.ehNoite || !s.deVezEmQuando(i, 7)) return IMPOSSIVEL;
     const g = s.grupos[p.bando[i]];
     if (!g || (g.lider && g.lider !== p.uid[i]) || s.membros[g.id].length >= (g.aldeia ? 95 : 45))
       return IMPOSSIVEL;

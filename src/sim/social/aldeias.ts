@@ -186,7 +186,7 @@ export function procurarNegocios(s: Simulacao): void {
     let melhor: Negocio | null = null;
     let nota = 0;
     for (const o of s.grupos) {
-      if (o === g || !bens[o.id].length) continue;
+      if (o === g || !bens[o.id].length || Math.abs(o.z - g.z) > 420) continue;
       const d = dist(o.x, o.z, g.x, g.z);
       const rel = relacaoGrupos(s, g.id, o.id);
       if (d > 420 || rel < -0.15 || emGuerra(s, g.id, o.id)) continue;

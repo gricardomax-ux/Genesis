@@ -25,6 +25,8 @@ declare const self: DedicatedWorkerGlobalScope;
 
 /** Tempo máximo de cálculo por volta do laço (ms), para o worker continuar respondendo. */
 const ORCAMENTO_MS = 12;
+/** Distância da câmera a partir da qual as pessoas somem da tela, com folga. */
+const VE_GENTE = 1800;
 const INTERVALO_QUADRO_MS = 33;
 const INTERVALO_FRUTOS_MS = 700;
 const INTERVALO_CONSTRUCOES_MS = 1500;
@@ -66,6 +68,9 @@ function enviarCamada(): void {
   const { cores, legenda } = coresDaCamada(sim, camada, crencaCamada);
   enviar({ tipo: 'camada', modo: camada, cores, legenda, crencas: crencasComuns(sim) }, [cores.buffer]);
 }
+
+/** O pedaço do mundo em que dá para ver as pessoas (do alto, nenhum). */
+const vista = () => ({ x: olhar.x, z: olhar.z, raio: olhar.dist < VE_GENTE ? 900 + olhar.dist : 0 });
 
 function enviar(msg: MsgDaSim, transferir: Transferable[] = []): void {
   self.postMessage(msg, transferir);
@@ -168,13 +173,16 @@ function laco(): void {
   if (ticksPulo > 0) {
     // Modo "pular 1 ano": roda o máximo possível, avisando o progresso.
     let k = 0;
+    // Ninguém está vendo: todos podem viver em passos maiores.
+    sim.olhar = { x: 0, z: 0, raio: 0 };
     while (ticksPulo > 0) {
       sim.passo(ESCALA_PULO);
       ticksPulo--;
-      if (++k % 200 === 0 && performance.now() > fim) break;
+      if (++k % 20 === 0 && performance.now() > fim) break;
     }
     enviar({ tipo: 'progresso', fracao: 1 - ticksPulo / ticksPuloTotal });
     if (ticksPulo === 0) {
+      sim.olhar = sim.globo ? vista() : null;
       // As ideias do ano pulado não viram balão (já passaram).
       sim.baloesNovos();
       sim.efeitos = [];
@@ -194,7 +202,7 @@ function laco(): void {
   while (acumulado >= 1) {
     sim.passo(escala);
     acumulado--;
-    if (++k % 50 === 0 && performance.now() > fim) {
+    if (++k % 5 === 0 && performance.now() > fim) {
       acumulado = 0;
       break;
     }
@@ -241,6 +249,7 @@ function comecar(nova: Simulacao, id: string, config: ConfigMundo, criadoEm: num
   const casa: [number, number] = sim.tempo > 0 && g ? [g.x, g.z] : sim.casa;
   if (sim.globo) {
     olhar = { x: casa[0], z: casa[1], dist: 200 };
+    sim.olhar = vista();
     enviar({ tipo: 'mundoPronto', config, mapa: null, casa });
   } else mandarMapa(sim, config);
   versaoAparenciaEnviada = -1;
@@ -292,6 +301,7 @@ self.onmessage = (ev: MessageEvent<MsgParaSim>) => {
         // Andou bastante: as trilhas do lugar novo vão já.
         if (Math.abs(msg.x - olhar.x) + Math.abs(msg.z - olhar.z) > 150) ultimoTrilhas = -1e9;
         olhar = msg;
+        if (sim) sim.olhar = vista();
         break;
       case 'abrirMundo':
         void abrir(msg.id);
@@ -346,6 +356,10 @@ self.onmessage = (ev: MessageEvent<MsgParaSim>) => {
         break;
       case 'debugEnsinar':
         if (sim) for (let i = 0; i < sim.pessoas.usados; i++) sim.aprenderConhecimento(i, msg.k, 'teste');
+        break;
+      case 'debugAno':
+        // Véspera do ano pedido, para ver o que acontece quando ele chega.
+        if (sim) sim.tempo = (msg.ano - 1) * SEGUNDOS_POR_ANO - 5;
         break;
       case 'plantarIdeia':
         if (sim) {

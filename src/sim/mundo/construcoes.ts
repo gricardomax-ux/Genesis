@@ -1,4 +1,6 @@
-import { dist2 } from './geo';
+import { LARGURA } from '../../terra/dados';
+import { dist2, leste } from './geo';
+
 /** Construções que surgem conforme o que as pessoas fazem. */
 export const enum TipoConstrucao {
   Fogueira = 0,
@@ -35,13 +37,17 @@ export const NOMES_CONSTRUCAO = [
 
 /** Raio (m) do chão que cada tipo ocupa: tudo isso precisa ser terra seca. */
 export const RAIO_CONSTRUCAO = [1.6, 2.6, 3.4, 18.5, 1.4, 1.8, 1.8, 1, 1.3, 4.5, 5, 4.4, 2.4];
+/** O maior deles, para saber até onde procurar vizinhas. */
+export const MAIOR_RAIO = Math.max(...RAIO_CONSTRUCAO);
 /** Raio da cerca em volta do acampamento. */
 export const RAIO_CERCA = 18;
 
 /** Comida que cabe numa roça madura. */
 export const ROCA_CHEIA = 300;
 
-const CAP = 1200;
+const CAP = 6000;
+/** Quadrados da busca por perto (metros do mapa). */
+const CELULA = 64;
 /** Campos por construção enviados à tela: tipo, x, z, valor, rotação, grupo. */
 export const CAMPOS_CONSTRUCAO = 6;
 
@@ -95,6 +101,48 @@ export class Construcoes {
     this.versao++;
   }
 
+  // Quem está em cada quadrado do mapa: refeito quando algo muda. Campos com # ficam fora do mundo salvo.
+  readonly #quadrados = new Map<number, number[]>();
+  #feitoEm = -1;
+
+  /** Também é chamado depois de abrir um mundo salvo. */
+  refazerQuadrados(): void {
+    this.#feitoEm = this.versao;
+    for (const l of this.#quadrados.values()) l.length = 0;
+    for (let i = 0; i < this.usados; i++) {
+      if (!this.ativo[i]) continue;
+      const k = this.quadrado(Math.floor(this.x[i] / CELULA), Math.floor(this.z[i] / CELULA));
+      const l = this.#quadrados.get(k);
+      if (l) l.push(i);
+      else this.#quadrados.set(k, [i]);
+    }
+    if (this.#quadrados.size > CAP)
+      for (const [k, l] of this.#quadrados) if (!l.length) this.#quadrados.delete(k);
+  }
+
+  /** O mapa dá a volta de leste a oeste: as colunas também. */
+  private quadrado(cx: number, cz: number): number {
+    const n = LARGURA / CELULA;
+    return (cz + n) * n + (((cx % n) + n) % n);
+  }
+
+  /** Chama `f` para cada construção ativa a menos de `raio` metros (ao quadrado em `d2`). */
+  perto(x: number, z: number, raio: number, f: (i: number, d2: number) => void): void {
+    if (this.#feitoEm !== this.versao) this.refazerQuadrados();
+    const rx = raio * leste(z);
+    const [x0, x1] = [Math.floor((x - rx) / CELULA), Math.floor((x + rx) / CELULA)];
+    const [z0, z1] = [Math.floor((z - raio) / CELULA), Math.floor((z + raio) / CELULA)];
+    for (let cz = z0; cz <= z1; cz++)
+      for (let cx = x0; cx <= x1; cx++) {
+        const l = this.#quadrados.get(this.quadrado(cx, cz));
+        if (l)
+          for (const i of l) {
+            const d2 = this.ativo[i] ? dist2(this.x[i], this.z[i], x, z) : Infinity;
+            if (d2 < raio * raio) f(i, d2);
+          }
+      }
+  }
+
   /** Construção ativa mais próxima de um tipo, até `raio`. */
   maisProxima(
     tipo: TipoConstrucao,
@@ -104,23 +152,19 @@ export class Construcoes {
     filtro?: (i: number) => boolean,
   ): number {
     let melhor = -1;
-    let d2m = raio * raio;
-    for (let i = 0; i < this.usados; i++) {
-      if (!this.ativo[i] || this.tipo[i] !== tipo || (filtro && !filtro(i))) continue;
-      const d2 = dist2(this.x[i], this.z[i], x, z);
-      if (d2 < d2m) {
-        d2m = d2;
-        melhor = i;
-      }
-    }
+    let d2m = Infinity;
+    this.perto(x, z, raio, (i, d2) => {
+      if (this.tipo[i] !== tipo || (filtro && !filtro(i))) return;
+      if (d2 < d2m || (d2 === d2m && i < melhor)) [d2m, melhor] = [d2, i];
+    });
     return melhor;
   }
 
   contar(tipo: TipoConstrucao, x: number, z: number, raio: number): number {
     let n = 0;
-    for (let i = 0; i < this.usados; i++) {
-      if (this.ativo[i] && this.tipo[i] === tipo && dist2(this.x[i], this.z[i], x, z) < raio * raio) n++;
-    }
+    this.perto(x, z, raio, (i) => {
+      if (this.tipo[i] === tipo) n++;
+    });
     return n;
   }
 

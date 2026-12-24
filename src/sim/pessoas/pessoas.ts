@@ -237,19 +237,14 @@ export class Pessoas {
     z: number;
     aparencia: Aparencia;
   }): number {
-    let i = -1;
-    for (let k = 0; k < this.usados; k++) {
-      if (!this.vivo[k]) {
-        i = k;
-        break;
-      }
-    }
-    if (i < 0) {
+    let i = this.vivos < this.usados ? this.vivo.indexOf(0) : -1;
+    if (i < 0 || i >= this.usados) {
       if (this.usados >= this.cap) return -1;
       i = this.usados++;
     }
     this.vivo[i] = 1;
     this.uid[i] = this.proximoUid++;
+    this.#mapaUid.set(this.uid[i], i);
     this.sexo[i] = dados.sexo;
     this.idade[i] = dados.idade;
     this.bando[i] = dados.bando;
@@ -311,25 +306,22 @@ export class Pessoas {
   matar(i: number, causa: string): void {
     if (!this.vivo[i]) return;
     this.vivo[i] = 0;
+    this.#mapaUid.delete(this.uid[i]);
     this.causaMorte[i] = causa;
     this.vivos--;
   }
 
-  /** Índice atual de uma pessoa pelo uid (ou -1 se morreu). Usa um mapa atualizado sob demanda. */
+  /** Índice atual de uma pessoa pelo uid (ou -1 se morreu). */
   indiceDoUid(uid: number): number {
-    if (uid === 0) return -1;
-    const i = this.mapaUid.get(uid);
-    if (i !== undefined && this.vivo[i] && this.uid[i] === uid) return i;
-    for (let k = 0; k < this.usados; k++) {
-      if (this.vivo[k] && this.uid[k] === uid) {
-        this.mapaUid.set(uid, k);
-        return k;
-      }
-    }
-    this.mapaUid.delete(uid);
-    return -1;
+    return this.#mapaUid.get(uid) ?? -1;
   }
-  private mapaUid = new Map<number, number>();
+  readonly #mapaUid = new Map<number, number>();
+
+  /** Refaz a busca por uid (depois de abrir um mundo salvo). */
+  refazerMapa(): void {
+    this.#mapaUid.clear();
+    for (let i = 0; i < this.usados; i++) if (this.vivo[i]) this.#mapaUid.set(this.uid[i], i);
+  }
 
   /** Valor de um traço. */
   traco(i: number, t: number): number {

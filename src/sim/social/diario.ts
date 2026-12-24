@@ -12,6 +12,7 @@ export type TipoEvento =
   | 'ideia'
   | 'deus'
   | 'aldeia'
+  | 'povo'
   | 'troca'
   | 'guerra'
   | 'outro';
@@ -43,6 +44,7 @@ export class Diario {
     ideia: 0,
     deus: 0,
     aldeia: 0,
+    povo: 0,
     troca: 0,
     guerra: 0,
     outro: 0,

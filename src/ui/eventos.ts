@@ -14,6 +14,7 @@ const CORES: Record<string, string> = {
   ideia: '#ffd77a',
   deus: '#fff2b8',
   aldeia: '#d8a86a',
+  povo: '#8fd3ff',
   troca: '#9fd08a',
   guerra: '#ff7043',
   outro: '#c8c8c8',

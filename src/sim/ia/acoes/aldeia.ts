@@ -216,7 +216,14 @@ function alvoDeGuerra(s: Simulacao, i: number): { g: number; vontade: number; mo
   const fome = Math.max(0, 1 - estoqueDoGrupo(s, meu.id) / (n * 8)) * (1 - p.comida[i] / 100);
   let melhor: { g: number; vontade: number; motivo: string } | null = null;
   for (const o of s.grupos) {
-    if (!o.ativo || o === meu || saoAliados(s, meu.id, o.id) || s.membros[o.id].length < 8) continue;
+    if (
+      !o.ativo ||
+      o === meu ||
+      Math.abs(o.z - meu.z) > 480 ||
+      saoAliados(s, meu.id, o.id) ||
+      s.membros[o.id].length < 8
+    )
+      continue;
     // Quem acabou de ser saqueado não tem mais o que levar.
     if (s.tempo - o.ataqueSofrido < 8 * SEGUNDOS_POR_DIA) continue;
     const d = dist(o.x, o.z, meu.x, meu.z);
@@ -247,7 +254,7 @@ export const guerrear: DefAcao = {
   idadeMin: 18,
   pontuar: (s, i) => {
     const p = s.pessoas;
-    if (!souLider(s, i) || s.ehNoite || s.hora > 14 || s.tick % 5 !== i % 5) return IMPOSSIVEL;
+    if (!souLider(s, i) || s.ehNoite || s.hora > 14 || !s.deVezEmQuando(i, 5)) return IMPOSSIVEL;
     const g = s.grupos[p.bando[i]];
     if (s.tempo - g.ultimoAtaque < 12 * SEGUNDOS_POR_DIA || s.membros[g.id].length < 8) return IMPOSSIVEL;
     const alvo = alvoDeGuerra(s, i);
@@ -530,7 +537,7 @@ export const fazerPaz: DefAcao = {
   idadeMin: 18,
   pontuar: (s, i) => {
     const p = s.pessoas;
-    if (!souLider(s, i) || s.ehNoite || s.hora > 15 || s.tick % 5 !== i % 5) return IMPOSSIVEL;
+    if (!souLider(s, i) || s.ehNoite || s.hora > 15 || !s.deVezEmQuando(i, 5)) return IMPOSSIVEL;
     const w = guerraMaisCansada(s, p.bando[i]);
     if (!w) return IMPOSSIVEL;
     return cansaco(s, i, w) - 0.15;

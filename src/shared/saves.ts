@@ -173,7 +173,7 @@ export function deArquivo(texto: string): ArquivoMundo {
     typeof c.semente !== 'string' ||
     !TERRENOS.includes(c.tipoTerreno) ||
     (c.lugar !== undefined && !(Math.abs(c.lugar?.lat) <= 90 && Math.abs(c.lugar?.lon) <= 180)) ||
-    !(c.populacao >= 1 && c.populacao <= 800) ||
+    !(c.populacao >= 1 && c.populacao <= 2000) ||
     !(c.abundancia >= 0 && c.abundancia <= 1) ||
     !Number.isFinite(r.tempo) ||
     !Number.isFinite(r.populacao)
