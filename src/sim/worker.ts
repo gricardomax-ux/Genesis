@@ -7,7 +7,7 @@
 import type { AldeiaVista, ModoCamada, MsgDaSim, MsgParaSim } from '../shared/protocolo';
 import { coresDaCamada, crencasComuns } from './social/camadas';
 import { aldeiasNoMapa } from './social/aldeias';
-import { SEGUNDOS_POR_ANO } from '../shared/calendario';
+import { dataDoTempo, SEGUNDOS_POR_ANO } from '../shared/calendario';
 import { TICK_DT, TICKS_POR_SEGUNDO } from './constantes';
 import { Simulacao } from './simulacao';
 import { fotografar, restaurar } from './salvar';
@@ -30,7 +30,7 @@ const VE_GENTE = 1800;
 const INTERVALO_QUADRO_MS = 33;
 const INTERVALO_FRUTOS_MS = 700;
 const INTERVALO_CONSTRUCOES_MS = 1500;
-/** No "pular 1 ano", cada tick vale 10 ticks normais. */
+/** No "pular anos", cada tick vale 10 ticks normais. */
 const ESCALA_PULO = 10;
 
 let sim: Simulacao | null = null;
@@ -48,8 +48,10 @@ let ultimoFrutos = 0;
 let ultimoConstrucoes = 0;
 let versaoConstrucoesEnviada = -1;
 let versaoAparenciaEnviada = -1;
-let ticksPulo = 0; // ticks restantes de "pular 1 ano"
+let ticksPulo = 0; // ticks restantes de "pular anos"
 let ticksPuloTotal = 0;
+let anosPulo = 1;
+let pararPulo = false;
 /** Marcados pelo jogador (guardados aqui também para valer no próximo mundo criado). */
 let marcados: number[] = [];
 let camada: ModoCamada = 'nenhuma';
@@ -171,19 +173,25 @@ function laco(): void {
   const fim = agora + ORCAMENTO_MS;
 
   if (ticksPulo > 0) {
-    // Modo "pular 1 ano": roda o máximo possível, avisando o progresso.
+    // Modo "pular anos": roda o máximo possível, avisando o progresso.
     let k = 0;
     // Ninguém está vendo: todos podem viver em passos maiores.
     sim.olhar = { x: 0, z: 0, raio: 0 };
+    if (pararPulo) ticksPulo = 0;
     while (ticksPulo > 0) {
       sim.passo(ESCALA_PULO);
       ticksPulo--;
       if (++k % 20 === 0 && performance.now() > fim) break;
     }
-    enviar({ tipo: 'progresso', fracao: 1 - ticksPulo / ticksPuloTotal });
+    enviar({
+      tipo: 'progresso',
+      fracao: 1 - ticksPulo / ticksPuloTotal,
+      anos: anosPulo,
+      ano: dataDoTempo(sim.tempo).ano,
+    });
     if (ticksPulo === 0) {
       sim.olhar = sim.globo ? vista() : null;
-      // As ideias do ano pulado não viram balão (já passaram).
+      // As ideias dos anos pulados não viram balão (já passaram).
       sim.baloesNovos();
       sim.efeitos = [];
       enviarQuadro(performance.now());
@@ -320,9 +328,14 @@ self.onmessage = (ev: MessageEvent<MsgParaSim>) => {
       case 'velocidade':
         velocidade = msg.valor;
         break;
-      case 'pularAno':
+      case 'pararPulo':
+        pararPulo = true;
+        break;
+      case 'pularAnos':
         if (sim && ticksPulo === 0) {
-          ticksPuloTotal = ticksPulo = Math.round(SEGUNDOS_POR_ANO / (TICK_DT * ESCALA_PULO));
+          pararPulo = false;
+          anosPulo = msg.anos;
+          ticksPuloTotal = ticksPulo = Math.round((msg.anos * SEGUNDOS_POR_ANO) / (TICK_DT * ESCALA_PULO));
         }
         break;
       case 'detalhes':

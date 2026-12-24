@@ -189,7 +189,9 @@ export type MsgParaSim =
   /** O jogo foi para segundo plano (para de simular) ou voltou. */
   | { tipo: 'segundoPlano'; valor: boolean }
   | { tipo: 'velocidade'; valor: number }
-  | { tipo: 'pularAno' }
+  | { tipo: 'pularAnos'; anos: number }
+  /** Para um pulo no meio: o mundo fica no dia em que está. */
+  | { tipo: 'pararPulo' }
   | { tipo: 'detalhes'; uid: number }
   | { tipo: 'marcados'; uids: number[] }
   /** Deus mexe na mente: traços (0 a 1) e crenças (-1 a 1) de uma pessoa. */
@@ -286,7 +288,7 @@ export type MsgDaSim =
       grupos: { id: number; nome: string }[];
       ideias: { texto: string; crentes: number }[];
     }
-  | { tipo: 'progresso'; fracao: number }
+  | { tipo: 'progresso'; fracao: number; anos: number; ano: number }
   | { tipo: 'pessoasAchadas'; busca: BuscaPessoas }
   | { tipo: 'erro'; mensagem: string };
 

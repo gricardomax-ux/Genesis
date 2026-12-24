@@ -15,7 +15,7 @@ No Android, abra o link no Chrome e use **⋮ → Adicionar à tela inicial** (o
   - Morte por fome, sede ou exaustão (nascimentos chegam no marco 3).
   - Dia e noite (céu, sol, lua e estrelas) e quatro estações que mudam a cor da vegetação e a quantidade de comida.
   - Toque numa pessoa para abrir o painel com necessidades, ação atual e pensamento. Botão "Seguir".
-  - Tempo: pausar, 1x, 2x, 5x, 20x, 100x e "+1 ano".
+  - Tempo: pausar, 1x, 2x, 5x, 20x, 100x, "+1 ano" e "+10" anos (dá para parar no meio).
 - **Marco 3:**
   - Personalidade completa: 32 traços (Big Five, traços sombrios como egoísmo, crueldade e manipulação, e outros como coragem, fé e libido), herdados dos pais com mutação e moldados por quem cria a criança.
   - Crenças com força (de "rejeita" a "acredita"), que passam de pessoa para pessoa nas conversas e dos líderes para o grupo. Cada bando começa com uma cultura própria.

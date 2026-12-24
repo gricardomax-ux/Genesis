@@ -35,6 +35,7 @@ import {
 } from './shared/saves';
 import { PainelPessoa } from './ui/painel-pessoa';
 import { FeedEventos } from './ui/eventos';
+import { manterTelaAcesa } from './ui/tela-acesa';
 import { RotulosAldeias } from './ui/rotulos';
 import { PainelDiario } from './ui/diario';
 import { COR_AMIZADE, COR_FAMILIA, COR_INIMIZADE, PainelCamadas } from './ui/camadas';
@@ -363,7 +364,8 @@ const hud = new Hud({
     velocidadeAtual = v;
     enviar({ tipo: 'velocidade', valor: v });
   },
-  pularAno: () => enviar({ tipo: 'pularAno' }),
+  pularAnos: (anos) => enviar({ tipo: 'pularAnos', anos }),
+  pararPulo: () => enviar({ tipo: 'pararPulo' }),
   salvar: () => salvar((ok) => ok && hud.mostrarAviso('Mundo salvo.')),
   sair: () => sair(),
   abrirMarcados: () => painelMarcados.abrir(htmlMarcados(marcados.lista())),
@@ -899,7 +901,8 @@ worker.onmessage = (ev: MessageEvent<MsgDaSim>) => {
       break;
     }
     case 'progresso':
-      hud.mostrarProgresso(msg.fracao >= 1 ? null : msg.fracao);
+      hud.mostrarProgresso(msg.fracao >= 1 ? null : msg);
+      manterTelaAcesa(msg.fracao < 1);
       break;
     case 'erro':
       hud.mostrarCarregando(false);

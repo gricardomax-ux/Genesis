@@ -129,7 +129,19 @@ select {
 .tempo button {
   padding: 0 8px;
   font-size: 14px;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+
+@media (orientation: portrait) and (max-width: 560px) {
+  .tempo {
+    width: 100%;
+  }
+  .tempo button {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 0 4px;
+  }
 }
 
 /* Barra inferior com os poderes e telas. */
@@ -613,6 +625,13 @@ select {
   width: 0;
 }
 .carregando.com-progresso .barra-progresso {
+  display: block;
+}
+.carregando .parar {
+  display: none;
+  margin-top: 14px;
+}
+.carregando.com-progresso .parar {
   display: block;
 }
 .painel .linha input[type='range'] {

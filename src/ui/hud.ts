@@ -15,7 +15,8 @@ const NOME_CLIMA: Record<TipoClima, string> = {
 
 export interface AcoesHud {
   mudarVelocidade: (v: number) => void;
-  pularAno: () => void;
+  pularAnos: (anos: number) => void;
+  pararPulo: () => void;
   salvar: () => void;
   sair: () => void;
   abrirMarcados: () => void;
@@ -47,7 +48,7 @@ export class Hud {
   private carregando = el(
     'div',
     'carregando',
-    '<div class="sol"></div><div class="titulo">GÊNESIS</div><div class="sub">Criando o mundo…</div><div class="barra-progresso"><span></span></div>',
+    '<div class="sol"></div><div class="titulo">GÊNESIS</div><div class="sub">Criando o mundo…</div><div class="barra-progresso"><span></span></div><button class="parar">Parar aqui</button>',
   );
   private botoesVel: HTMLButtonElement[] = [];
   private painelMenu = el('div', 'painel');
@@ -77,10 +78,14 @@ export class Hud {
       this.botoesVel.push(b);
       tempo.append(b);
     }
-    const pular = el('button', '', '+1 ano') as HTMLButtonElement;
-    pular.setAttribute('aria-label', 'Pular 1 ano');
-    pular.onclick = () => this.acoes.pularAno();
-    tempo.append(pular);
+    for (const anos of [1, 10]) {
+      const nome = `${anos} ano${anos > 1 ? 's' : ''}`;
+      const pular = el('button', '', anos > 1 ? `+${anos}` : `+${nome}`) as HTMLButtonElement;
+      pular.setAttribute('aria-label', `Pular ${nome}`);
+      pular.onclick = () => this.acoes.pularAnos(anos);
+      tempo.append(pular);
+    }
+    this.carregando.querySelector<HTMLButtonElement>('.parar')!.onclick = () => this.acoes.pararPulo();
     topo.append(info, tempo);
     this.raiz.append(topo);
     this.marcarVelocidade(1);
@@ -152,19 +157,20 @@ export class Hud {
     this.populacao.textContent = `👥 ${n}`;
   }
 
-  /** Barra de progresso do "pular 1 ano" (null esconde). */
-  mostrarProgresso(fracao: number | null): void {
+  /** Barra de progresso do "pular anos" (null esconde). */
+  mostrarProgresso(p: { fracao: number; anos: number; ano: number } | null): void {
     const sub = this.carregando.querySelector<HTMLElement>('.sub')!;
     const barra = this.carregando.querySelector<HTMLElement>('.barra-progresso span')!;
-    if (fracao === null) {
+    if (!p) {
       this.carregando.classList.remove('com-progresso');
       this.mostrarCarregando(false);
       return;
     }
     this.mostrarCarregando(true);
     this.carregando.classList.add('com-progresso');
-    sub.textContent = `Passando um ano… ${Math.round(fracao * 100)}%`;
-    barra.style.width = `${fracao * 100}%`;
+    const quanto = p.anos > 1 ? `${p.anos} anos` : 'um ano';
+    sub.textContent = `Passando ${quanto}… ano ${p.ano} · ${Math.round(p.fracao * 100)}%`;
+    barra.style.width = `${p.fracao * 100}%`;
   }
 
   atualizarTempo(data: DataMundo, clima: TipoClima, neve = false): void {
