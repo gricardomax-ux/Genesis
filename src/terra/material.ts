@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { AMBIENTE, RUIDO } from '../render/texturas';
-import { ALTURA, LARGURA, NC, NR, subir, type DadosTerra } from './dados';
+import { AFINA_RIO, ALTURA, LARGURA, NC, NR, PASSO_BEIRA, subir, type DadosTerra } from './dados';
 
 function textura(
   dados: Uint8Array,
@@ -28,7 +28,7 @@ function texturaAgua(d: DadosTerra, maximo: number): THREE.DataTexture {
   for (let j = 0; j < a; j++)
     for (let i = 0; i < l; i++) {
       const k = j * p * NC.l + i * p;
-      s[j * l + i] = Math.min(d.costa[k], 255 - d.rios[k]);
+      s[j * l + i] = Math.min(d.costa[k], 255 - d.rios[k] + AFINA_RIO);
     }
   return textura(s, l, a, THREE.RedFormat, 4);
 }
@@ -42,13 +42,14 @@ function texturaCor(d: DadosTerra, cor: Uint8ClampedArray): THREE.DataTexture {
       const c = j * 2 * NC.l + i * 2;
       const fundo = (2400 - d.relevo[k]) * 5;
       const mar = d.costa[c] < 128 && d.lagos[k] === 0;
-      // De longe o rio é fino demais para a beira aparecer: fica um traço na própria cor.
+      // De longe o rio é fino demais para a beira aparecer: fica um traço na própria cor,
+      // verde-escuro, que de perto vira o mato da margem.
       const rio = Math.max(d.rios[c], d.rios[c + 1], d.rios[c + NC.l], d.rios[c + NC.l + 1]);
       if (rio > 124 && !mar) {
-        const f = Math.min(0.75, (rio - 124) / 16);
-        s[k * 4] += (22 - s[k * 4]) * f;
-        s[k * 4 + 1] += (58 - s[k * 4 + 1]) * f;
-        s[k * 4 + 2] += (78 - s[k * 4 + 2]) * f;
+        const f = Math.min(0.6, (rio - 124) / 16);
+        s[k * 4] += (30 - s[k * 4]) * f;
+        s[k * 4 + 1] += (52 - s[k * 4 + 1]) * f;
+        s[k * 4 + 2] += (34 - s[k * 4 + 2]) * f;
       }
       s[k * 4 + 3] = mar ? 40 + Math.min(215, Math.sqrt(Math.max(0, fundo) / 6000) * 215) : 0;
     }
@@ -131,7 +132,7 @@ export function materialTerra(
         float grao = texture2D(uRuido, pm / 9.0).g;
         float fino = texture2D(uRuido, pm.yx / 2.3).g;
         // Beira da água, em metros (positivo = terra), com um recorte miúdo que os dados não têm.
-        float beira = (texture2D(uAgua, uvm).r * 255.0 - 128.0) / 4.0 + ((media - 0.5) * 2.2 + (grao - 0.5) * 0.7) * medio;
+        float beira = (texture2D(uAgua, uvm).r * 255.0 - 128.0) * ${PASSO_BEIRA.toFixed(3)} + ((media - 0.5) * 3.4 + (grao - 0.5) * 0.7) * medio;
         float borda = max(fwidth(beira), 0.12);
         float agua = 1.0 - smoothstep(-borda, borda, beira);
         vec4 foto = texture2D(uCor, uvm);
@@ -146,6 +147,11 @@ export function materialTerra(
         vec3 tom = mix(vec3(0.74, 0.86, 0.72), vec3(1.2, 1.1, 0.88), smoothstep(0.3, 0.7, larga * 0.5 + media * 0.5));
         chao *= mix(vec3(1.0), mix(vec3(0.88 + 0.24 * media), tom, verde), medio);
         chao *= 1.0 + (grao - 0.5) * mix(0.45, 0.75, verde) * mix(0.0, 1.0, max(perto, medio * 0.35));
+        // No zoom médio, manchas de terreno que a foto não alcança.
+        // Duas escalas grandes, giradas entre si, para a repetição não aparecer.
+        float m1 = texture2D(uRuido, mat2(0.81, 0.59, -0.59, 0.81) * pm / 2300.0).r;
+        float m2 = texture2D(uRuido, mat2(0.36, -0.93, 0.93, 0.36) * pm / 870.0 + 0.21).r;
+        chao *= 1.0 + ((m1 - 0.5) * 0.55 + (m2 - 0.5) * 0.45) * (1.0 - smoothstep(2500.0, 9000.0, longe));
         chao *= 1.0 + (fino - 0.5) * 0.8 * perto;
         float gelo = smoothstep(0.55, 0.8, min(chao.r, min(chao.g, chao.b)));
         float rocha = smoothstep(0.74, 0.54, nChao.y + (grao - 0.5) * 0.2) * (1.0 - gelo) * medio;

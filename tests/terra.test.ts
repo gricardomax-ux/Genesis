@@ -1,7 +1,17 @@
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { ARQUIVOS, montar, NOMES_CLIMA, paraGlobo, paraMapa, Terra, type Arquivo } from '../src/terra/dados';
+import {
+  ALTURA,
+  ARQUIVOS,
+  LARGURA,
+  montar,
+  NOMES_CLIMA,
+  paraGlobo,
+  paraMapa,
+  Terra,
+  type Arquivo,
+} from '../src/terra/dados';
 
 describe('a Terra', () => {
   let t: Terra;
@@ -69,11 +79,11 @@ describe('a Terra', () => {
 
   it('a água fica lisa e o chão nunca fica abaixo dela', () => {
     for (let k = 0; k < 4000; k++) {
-      const x = ((k * 7919.7) % 40000) - 20000;
-      const z = ((k * 3571.3) % 19000) - 9500;
+      const x = ((k * 7919.7) % LARGURA) - LARGURA / 2;
+      const z = ((k * 3571.3) % (ALTURA - 1000)) - ALTURA / 2 + 500;
       const h = t.altura(x, z);
       expect(h).toBeGreaterThanOrEqual(0);
-      expect(h).toBeCloseTo(t.altura(x + 40000, z), 3);
+      expect(h).toBeCloseTo(t.altura(x + LARGURA, z), 3);
       if (t.costa(x, z) <= 0 && t.altitude(x, z) < -200) expect(h).toBe(0);
     }
     const v = em(-1, 33);

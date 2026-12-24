@@ -2028,8 +2028,7 @@ input:focus-visible {
   inset: 0;
   pointer-events: none;
 }
-.tela-planeta button,
-.tela-planeta .chips {
+.tela-planeta button {
   pointer-events: auto;
 }
 .tela-planeta .topo {
@@ -2068,18 +2067,4 @@ input:focus-visible {
     monospace;
   color: #bfe6a0;
   text-align: right;
-}
-.tela-planeta .chips {
-  position: absolute;
-  bottom: calc(var(--seg-base) + 8px);
-  left: calc(var(--seg-esq) + 8px);
-  right: calc(var(--seg-dir) + 8px);
-  display: flex;
-  gap: 6px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.tela-planeta .chips button {
-  flex: none;
-  background: var(--fundo);
 }

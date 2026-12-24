@@ -10,7 +10,7 @@ import { materialTerra } from './material';
 import { MatoTerra } from './mato';
 import { TelaPlaneta } from './tela';
 
-const DIST_MUNDO = 17500;
+const DIST_MUNDO = LARGURA * 0.4375;
 const ESPACO = new THREE.Color('#060d18');
 
 /** O planeta de teste: só o mapa, sem gente. */
@@ -63,10 +63,10 @@ export class Planeta {
       altura: (x, z) => terra.altura(x, z),
       distMax: DIST_MUNDO * 1.25,
       volta: LARGURA,
-      inclMin: (d) => 0.16 + 1.24 * THREE.MathUtils.smoothstep(d, 900, 7000),
+      inclMin: (d) => 0.16 + 1.24 * THREE.MathUtils.smoothstep(d, 1200, 14000),
     });
     this.camera.definirGiro(0);
-    this.tela = new TelaPlaneta(aoSair, (lat, lon, dist) => this.irPara(lat, lon, dist));
+    this.tela = new TelaPlaneta(aoSair);
     raiz.append(this.tela.el);
     this.irPara(8, 20, DIST_MUNDO);
     // O primeiro quadro já sai com o planeta inteiro.
@@ -98,7 +98,7 @@ export class Planeta {
     this.camera.atualizar(dt);
     const { x, z, dist } = this.camera.centro();
     const c = cena.camera;
-    c.near = THREE.MathUtils.clamp(dist * 0.03, 0.8, 200);
+    c.near = THREE.MathUtils.clamp(dist * 0.03, 0.8, 400);
     c.far = dist * 6 + 9000;
     c.updateProjectionMatrix();
     AMBIENTE.uTempo.value = (agora / 1000) % 10000;
@@ -109,7 +109,7 @@ export class Planeta {
     nevoa.near = 700 + dist * 1.5;
     nevoa.far = 3600 + dist * 5;
     // Do alto, o céu vira espaço.
-    const alto = THREE.MathUtils.smoothstep(dist, 3000, 9000);
+    const alto = THREE.MathUtils.smoothstep(dist, 6000, 18000);
     (cena.cena.background as THREE.Color).lerp(ESPACO, alto);
     this.chao.atualizar(c.position, 4);
     this.mato.atualizar(x, z, dist, 3);

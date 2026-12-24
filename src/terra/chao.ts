@@ -5,8 +5,8 @@ import { ALTURA, LARGURA, type Terra } from './dados';
 const Q = 32;
 /** Pontos por lado, contando a saia (uma volta a mais, dobrada para baixo, que tapa as frestas). */
 const P = Q + 3;
-/** Quantas vezes o quadrado de 20 km pode ser dividido ao meio (8 = pedaços de 78 m). */
-const NIVEL_MAX = 8;
+/** Quantas vezes o quadrado de 40 km pode ser dividido ao meio (9 = pedaços de 78 m). */
+const NIVEL_MAX = 9;
 /** Divide enquanto a câmera estiver a menos de tantos lados do pedaço. */
 const PERTO = 1.5;
 const GUARDADOS = 420;

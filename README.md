@@ -82,7 +82,7 @@ No Android, abra o link no Chrome e use **⋮ → Adicionar à tela inicial** (o
   - Falando com um grupo, a IA só interpreta a frase (um pedido só) e cada pessoa decide pelas regras do jogo.
   - Precisa de internet. O jogo fala com um servidor pequeno (`servidor/`, na Vercel), que guarda a chave da IA e nunca a mostra. São enviados a frase e a descrição da pessoa do jogo. Sem internet, as outras abas funcionam como antes.
 - **Atualização: procurar pessoas.** Em Sociedade → 🔍 Pessoas, procure por nome (aceita pedaço e uma letra errada), povo, idade, jeito ("mulher corajosa"), estado ("doente", "com fome"), o que sabe ("sabe pescar") ou no que acredita. Dá para juntar tudo na mesma busca. Toque no resultado para ir até a pessoa.
-- **Atualização: a Terra (teste).** No menu, "A Terra (teste)" abre o mapa do mundo real em miniatura (1 m no jogo ≈ 1 km), com litoral, relevo, rios, lagos e climas de verdade, do planeta inteiro até o chão. Ainda sem gente: é a primeira etapa para o jogo passar a acontecer nela.
+- **Atualização: a Terra (teste).** No menu, "A Terra (teste)" abre o mapa do mundo real em miniatura (80 km por 40 km: 1 m no jogo ≈ 500 m), com litoral, relevo, rios, lagos e climas de verdade, do planeta inteiro até o chão. Ainda sem gente: é a primeira etapa para o jogo passar a acontecer nela.
 
 ## Como rodar
 

@@ -2,21 +2,26 @@ import { Rng } from '../shared/rng';
 import { RuidoSimplex } from '../shared/ruido';
 
 /**
- * A Terra de verdade, em miniatura: 1 m no jogo vale cerca de 1 km (40 km de largura por 20 km de
+ * A Terra de verdade, em miniatura: 1 m no jogo vale cerca de 500 m (80 km de largura por 40 km de
  * altura). Os arquivos de public/terra são feitos por scripts/terra/assar.py.
  *
  * Eixos: x cresce para leste, z cresce para o sul, com o equador em z = 0. O mapa emenda em 30° O,
  * no meio do Atlântico, e dá a volta: x e x + LARGURA são o mesmo lugar.
  */
-export const LARGURA = 40000;
-export const ALTURA = 20000;
+export const LARGURA = 80000;
+export const ALTURA = LARGURA / 2;
 /** Longitude da emenda. */
 const LON0 = -30;
+/** Metros no jogo por passo dos mapas de contorno e rios (foram gravados para 40 km de largura). */
+export const PASSO_BEIRA = LARGURA / 40000 / 4;
+/** Quanto a margem dos rios encolhe, em passos, para não crescerem junto com o mapa. */
+export const AFINA_RIO = 4;
+
 /**
- * Altura no jogo para uma altitude real, em metros: 25 vezes a escala do mapa na planície (senão o
+ * Altura no jogo para uma altitude real, em metros: 20 vezes a escala do mapa na planície (senão o
  * Everest teria 9 m), menos exagero nas serras altas, para o Himalaia não virar um paredão.
  */
-export const subir = (real: number) => (real <= 0 ? 0 : (0.025 * real) / (1 + real / 8000));
+export const subir = (real: number) => (real <= 0 ? 0 : (0.04 * real) / (1 + real / 8000));
 /** Contorno e rios: pontos por lado. Relevo, lagos, clima e cor: metade. */
 export const NC = { l: 8192, a: 4096 };
 export const NR = { l: 4096, a: 2048 };
@@ -109,19 +114,19 @@ export class Terra {
     return (
       ((g[a + i0] * (1 - fx) + g[a + i1] * fx) * (1 - fz) +
         (g[b + i0] * (1 - fx) + g[b + i1] * fx) * fz -
-        128) /
-      4
+        128) *
+      PASSO_BEIRA
     );
   }
 
-  /** Metros até a beira do mar ou de um lago (até 32): positivo em terra, negativo na água. */
+  /** Metros até a beira do mar ou de um lago (até 64): positivo em terra, negativo na água. */
   costa(x: number, z: number): number {
     return this.bilinear(this.d.costa, x, z);
   }
 
-  /** Metros até a margem do rio (até 32): positivo dentro do rio. */
+  /** Metros até a margem do rio (até 64): positivo dentro do rio. */
   rio(x: number, z: number): number {
-    return this.bilinear(this.d.rios, x, z);
+    return this.bilinear(this.d.rios, x, z) - AFINA_RIO * PASSO_BEIRA;
   }
 
   private ponto(x: number, z: number): number {
@@ -178,7 +183,7 @@ export class Terra {
     const n = this.ruido;
     h +=
       (n.ruido(x / 95, z / 95) * 0.65 + n.ruido(x / 34, z / 34) * 0.35 + 0.25) * forca * (0.15 + 0.85 * seco);
-    return nivel + (Math.max(nivel > 0 ? nivel : 0.4, h) - nivel) * suave(0, 16, beira);
+    return nivel + (Math.max(nivel > 0 ? nivel : 0.4, h) - nivel) * suave(0, 24, beira);
   }
 }
 
