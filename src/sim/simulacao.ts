@@ -79,7 +79,7 @@ import { abrigado, cairRaio, passoClima, sofrerPraga } from './deus';
 import type { EfeitoVisto, LeituraDoPovo, TipoClima } from '../shared/poderes';
 import { Contexto } from './ia/contexto';
 import { ACOES } from './ia/acoes';
-import { conduzir, type Encarnado, morrerEncarnado } from './encarnar';
+import { conduzir, type Encarnado, morrerEncarnado, vivePorSi } from './encarnar';
 import type { MorteNoCorpo } from '../shared/encarnar';
 import { marcarFeita, type Ordem, ordemVista, passoOrdens, seguirOrdem } from './ia/ordens';
 import { Modo, alvoValido, fazerAqui, irAPessoa, terminar } from './ia/util';
@@ -966,7 +966,7 @@ export class Simulacao {
   /** Executa a ação atual de uma pessoa e decide uma nova quando for a hora. */
   private executar(i: number, dt: number): void {
     const p = this.pessoas;
-    if (this.encarnado?.uid === p.uid[i]) return conduzir(this, i, dt);
+    if (this.encarnado?.uid === p.uid[i] && !vivePorSi(this, i)) return conduzir(this, i, dt);
     // Interrupção por urgência: sede, fome ou frio críticos no meio de outra coisa.
     const k = this.ritmo(i);
     if (
@@ -1860,7 +1860,8 @@ export class Simulacao {
   }
 
   /** Parto: nasce um bebê da mãe m. */
-  private nascer(m: number): void {
+  /** O bebê de `m` vem ao mundo. Devolve o lugar dele na lista, ou -1. */
+  nascer(m: number): number {
     const p = this.pessoas;
     const rng = this.rng;
     const pai = p.indiceDoUid(p.paiBebe[m]);
@@ -1889,7 +1890,7 @@ export class Simulacao {
       z: p.z[m],
       aparencia: apar,
     });
-    if (b < 0) return;
+    if (b < 0) return -1;
     herdarTracos(rng, p.tracos, m * N_TRACOS, pai >= 0 ? pai * N_TRACOS : -1, b * N_TRACOS);
     if (pai < 0) p.pai[b] = p.paiBebe[m];
     this.ligarFamilia(m, pai, b);
@@ -1939,6 +1940,7 @@ export class Simulacao {
     // O parto é perigoso.
     const risco = 0.012 + (p.saude[m] < 50 ? 0.03 : 0) + (p.idade[m] > 38 ? 0.02 : 0);
     if (rng.chance(risco)) this.morrer(m, 'no parto');
+    return b;
   }
 
   /** Uma vez por dia: envelhecimento, doenças, partos, líderes, memórias, adoções. */

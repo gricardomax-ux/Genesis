@@ -1,6 +1,13 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { MAX_FRASE, limparFrase } from '../src/ia/frase';
-import { ESQUEMA_GRUPO, ESQUEMA_PESSOA, INSTRUCOES_GRUPO, INSTRUCOES_PESSOA } from './instrucoes';
+import {
+  ESQUEMA_CONVERSA,
+  ESQUEMA_GRUPO,
+  ESQUEMA_PESSOA,
+  INSTRUCOES_CONVERSA,
+  INSTRUCOES_GRUPO,
+  INSTRUCOES_PESSOA,
+} from './instrucoes';
 
 /**
  * Servidor das frases livres (publicado na Vercel). Guarda a chave da IA, que nunca vai para o
@@ -15,6 +22,13 @@ export interface Ambiente {
 }
 
 const MODELO = 'claude-haiku-5-5';
+/** Deus fala com uma pessoa, Deus fala com várias, e uma pessoa conversa com outra. */
+const MODOS = {
+  pessoa: { system: INSTRUCOES_PESSOA, schema: ESQUEMA_PESSOA },
+  grupo: { system: INSTRUCOES_GRUPO, schema: ESQUEMA_GRUPO },
+  conversa: { system: INSTRUCOES_CONVERSA, schema: ESQUEMA_CONVERSA },
+};
+type Modo = keyof typeof MODOS;
 const MAX_QUEM = 6000;
 const ORIGENS = [/^https:\/\/gricardomax-ux\.github\.io$/, /^http:\/\/localhost(:\d+)?$/];
 
@@ -47,7 +61,7 @@ export function traduzirErro(e: unknown): Falha {
 }
 
 /** Lê e confere o pedido do jogo. */
-async function lerPedido(req: Request): Promise<{ pessoa: boolean; frase: string; quem: string }> {
+async function lerPedido(req: Request): Promise<{ modo: Modo; frase: string; quem: string }> {
   const invalido = new Falha(400, 'Erro: pedido inválido.');
   const corpo = await req.text();
   if (corpo.length > (MAX_QUEM + MAX_FRASE) * 2) throw invalido;
@@ -59,13 +73,19 @@ async function lerPedido(req: Request): Promise<{ pessoa: boolean; frase: string
   }
   if (!p || typeof p.frase !== 'string' || typeof p.quem !== 'string') throw invalido;
   const frase = limparFrase(p.frase);
-  if (!frase || !p.quem || p.quem.length > MAX_QUEM || (p.modo !== 'pessoa' && p.modo !== 'grupo'))
+  if (
+    !frase ||
+    !p.quem ||
+    p.quem.length > MAX_QUEM ||
+    typeof p.modo !== 'string' ||
+    !Object.hasOwn(MODOS, p.modo)
+  )
     throw invalido;
-  return { pessoa: p.modo === 'pessoa', frase, quem: p.quem };
+  return { modo: p.modo as Modo, frase, quem: p.quem };
 }
 
 async function julgar(req: Request, env: Ambiente): Promise<unknown> {
-  const { pessoa, frase, quem } = await lerPedido(req);
+  const { modo, frase, quem } = await lerPedido(req);
   if (!env.ANTHROPIC_API_KEY) throw new Falha(503, 'Erro: o servidor está sem a chave da IA.');
   const ia = new Anthropic({
     apiKey: env.ANTHROPIC_API_KEY.trim(),
@@ -77,10 +97,10 @@ async function julgar(req: Request, env: Ambiente): Promise<unknown> {
     model: MODELO,
     // Folga para o raciocínio, que conta no mesmo limite da resposta.
     max_tokens: 4000,
-    system: pessoa ? INSTRUCOES_PESSOA : INSTRUCOES_GRUPO,
+    system: MODOS[modo].system,
     output_config: {
       effort: 'low',
-      format: { type: 'json_schema', schema: pessoa ? ESQUEMA_PESSOA : ESQUEMA_GRUPO },
+      format: { type: 'json_schema', schema: MODOS[modo].schema },
     },
     messages: [
       {
@@ -90,7 +110,7 @@ async function julgar(req: Request, env: Ambiente): Promise<unknown> {
     ],
   });
   if (r.stop_reason === 'refusal')
-    throw new Falha(422, 'A IA não quis julgar essa frase. Tente dizer de outro jeito.');
+    throw new Falha(422, 'A IA não quis responder a essa frase. Tente dizer de outro jeito.');
   let texto = '';
   for (const b of r.content) if (b.type === 'text') texto += b.text;
   return JSON.parse(texto);

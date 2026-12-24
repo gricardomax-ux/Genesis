@@ -63,6 +63,8 @@ export interface AcoesPainel {
   estaMarcado: (uid: number) => boolean;
   /** Entra no corpo da pessoa. */
   encarnar: (uid: number) => void;
+  /** Nascer como o bebê desta grávida. */
+  nascer: (mae: number) => void;
   /** Abre a lupa para plantar uma ideia nesta pessoa. */
   plantarIdeia: () => void;
   /** Deus muda a mente: traços (0 a 1) e crenças (-1 a 1). */
@@ -102,7 +104,7 @@ export class PainelPessoa {
         <button data-marcar aria-label="Marcar com estrela">☆</button>
         <button data-fechar aria-label="Fechar">✕</button>
       </div>
-      <div class="folha-acoes"><button data-seguir>Seguir</button><button data-encarnar>Encarnar</button></div>
+      <div class="folha-acoes"><button data-seguir>Seguir</button><button data-encarnar>Encarnar</button><button data-nascer hidden>Nascer dela</button></div>
       <div class="abas">${ABAS.map(([id, nome]) => `<button data-aba="${id}">${nome}</button>`).join('')}</div>
       <div class="folha-conteudo" data-conteudo></div>`;
     this.el.querySelector<HTMLButtonElement>('.folha-alca')!.onclick = () =>
@@ -117,6 +119,8 @@ export class PainelPessoa {
     this.el.querySelector<HTMLButtonElement>('[data-ideia]')!.onclick = () => this.acoes.plantarIdeia();
     this.el.querySelector<HTMLButtonElement>('[data-encarnar]')!.onclick = () =>
       this.uid && this.acoes.encarnar(this.uid);
+    this.el.querySelector<HTMLButtonElement>('[data-nascer]')!.onclick = () =>
+      this.uid && this.acoes.nascer(this.uid);
     const botaoSeguir = this.el.querySelector<HTMLButtonElement>('[data-seguir]')!;
     botaoSeguir.onclick = () => {
       this.definirSeguindo(!this.seguindo);
@@ -176,6 +180,7 @@ export class PainelPessoa {
 
   private render(): void {
     const d = this.ultimo;
+    this.el.querySelector<HTMLButtonElement>('[data-nascer]')!.hidden = !d?.gravida;
     this.el
       .querySelectorAll<HTMLButtonElement>('[data-aba]')
       .forEach((b) => b.classList.toggle('ativo', b.dataset.aba === this.aba));

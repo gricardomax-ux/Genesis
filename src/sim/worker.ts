@@ -18,7 +18,17 @@ import { Recursos } from './mundo/recursos';
 import { Trilhas } from './mundo/trilhas';
 import type { TrilhasTerra } from './mundo/terra-trilhas';
 import { usarPoder } from './deus';
-import { agir, corpoVisto, dormindoEncarnado, encarnar, soltar } from './encarnar';
+import {
+  agir,
+  corpoVisto,
+  crescer,
+  dormindoEncarnado,
+  encarnar,
+  pararDeCrescer,
+  renascer,
+  soltar,
+} from './encarnar';
+import { descreverQuemFala, ouvirResposta } from './encarnar-feitos';
 import { buscarPessoas } from './busca-pessoas';
 import { plantarIdeia, plantarResolvida, resumoIdeias } from './cultura/ideias';
 
@@ -180,6 +190,27 @@ function enviarQuadro(agora: number): void {
   if (camada !== 'nenhuma' && agora - ultimaCamada > INTERVALO_CAMADA_MS) enviarCamada();
 }
 
+/** Começa a passar anos de uma vez. */
+function pular(anos: number): void {
+  pararPulo = false;
+  anosPulo = Math.max(1, Math.round(anos));
+  ticksPuloTotal = ticksPulo = Math.round((anos * SEGUNDOS_POR_ANO) / (TICK_DT * ESCALA_PULO));
+}
+
+/** Conta à tela quem está ouvindo o jogador, para a IA responder por essa pessoa. */
+function enviarConversa(uid: number): void {
+  const e = sim?.encarnado;
+  if (!sim || e?.conversa !== uid) return;
+  const ouvinte = sim.detalhes(uid);
+  const p = sim.pessoas;
+  if (ouvinte)
+    enviar({
+      tipo: 'conversa',
+      ouvinte,
+      fala: descreverQuemFala(sim, p.indiceDoUid(e.uid), p.indiceDoUid(uid)),
+    });
+}
+
 /** Laço principal: roda os ticks devidos dentro do orçamento de tempo. */
 function laco(): void {
   const agora = performance.now();
@@ -197,6 +228,8 @@ function laco(): void {
     while (ticksPulo > 0) {
       sim.passo(ESCALA_PULO);
       ticksPulo--;
+      // A criança que o jogador vivia não chegou a crescer.
+      if (sim.morteNoCorpo) ticksPulo = 0;
       if (++k % 20 === 0 && performance.now() > fim) break;
     }
     enviar({
@@ -211,6 +244,8 @@ function laco(): void {
       sim.baloesNovos();
       sim.efeitos = [];
       enviarQuadro(performance.now());
+      pararDeCrescer(sim);
+      if (sim.encarnado || sim.morteNoCorpo) enviarCorpo();
     }
     return;
   }
@@ -370,11 +405,7 @@ self.onmessage = (ev: MessageEvent<MsgParaSim>) => {
         pararPulo = true;
         break;
       case 'pularAnos':
-        if (sim && ticksPulo === 0) {
-          pararPulo = false;
-          anosPulo = msg.anos;
-          ticksPuloTotal = ticksPulo = Math.round((msg.anos * SEGUNDOS_POR_ANO) / (TICK_DT * ESCALA_PULO));
-        }
+        if (sim && ticksPulo === 0) pular(msg.anos);
         break;
       case 'detalhes':
         if (sim) enviar({ tipo: 'detalhes', uid: msg.uid, detalhes: sim.detalhes(msg.uid) });
@@ -440,12 +471,42 @@ self.onmessage = (ev: MessageEvent<MsgParaSim>) => {
         if (sim?.encarnado) Object.assign(sim.encarnado, { x: msg.x, z: msg.z, correr: msg.correr });
         break;
       case 'agir':
-        if (sim?.encarnado) {
-          agir(sim, msg.acao);
+        if (sim?.encarnado && ticksPulo === 0) {
+          if (msg.acao === 'crescer') {
+            const anos = crescer(sim);
+            if (anos > 0) pular(anos);
+          } else agir(sim, msg.acao);
           enviarCorpo();
         }
         break;
+      case 'mirar':
+        if (sim?.encarnado) {
+          sim.encarnado.alvo = msg.uid === sim.encarnado.uid ? 0 : msg.uid;
+          enviarCorpo();
+        }
+        break;
+      case 'conversa':
+        if (!msg.fim) enviarConversa(msg.uid);
+        else if (sim?.encarnado?.conversa === msg.uid) sim.encarnado.conversa = 0;
+        break;
+      case 'respondeu':
+        if (sim) {
+          ouvirResposta(sim, msg.uid, msg.resposta);
+          enviarCorpo();
+          enviarConversa(msg.uid);
+        }
+        break;
+      case 'nascer':
+        if (sim && !sim.encarnado && ticksPulo === 0) {
+          const uid = renascer(sim, msg.mae, msg.povo);
+          // A tela precisa conhecer o bebê antes de entrar no corpo dele.
+          enviarQuadro(performance.now());
+          enviar({ tipo: 'nasceu', uid });
+        }
+        break;
       case 'desencarnar':
+        // Saindo no meio da infância, o tempo volta a andar no passo normal.
+        if (sim?.encarnado?.vivendo) pararPulo = true;
         if (sim) soltar(sim);
         enviarCorpo();
         break;

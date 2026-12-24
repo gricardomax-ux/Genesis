@@ -918,7 +918,7 @@ export const fazerFerramenta: DefAcao = {
         : 'Bate, bate... quase afiada.',
 };
 
-const nomeDaObra = (t: number): string =>
+export const nomeDaObra = (t: number): string =>
   t === TipoConstrucao.Casa
     ? 'uma casa de barro'
     : t === TipoConstrucao.Celeiro

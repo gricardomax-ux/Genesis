@@ -1,4 +1,4 @@
-import type { AcaoPossivel, CorpoVisto, MorteNoCorpo } from './encarnar';
+import type { CorpoVisto, MorteNoCorpo, RespostaConversa } from './encarnar';
 import type { OrdemVista } from './ordens';
 import type { TerraCompacta } from '../terra/dados';
 import type { ConfigMundo, DadosCenario, DadosTerreno } from './tipos';
@@ -215,7 +215,14 @@ export type MsgParaSim =
   /** Entrar no corpo de uma pessoa, mandar nele e sair. */
   | { tipo: 'encarnar'; uid: number }
   | { tipo: 'andar'; x: number; z: number; correr: boolean }
-  | { tipo: 'agir'; acao: AcaoPossivel['id'] | 'parar' }
+  | { tipo: 'agir'; acao: string }
+  /** O jogador tocou numa pessoa (0 = em ninguém). */
+  | { tipo: 'mirar'; uid: number }
+  /** Pede como é a pessoa com quem se conversa; `fim` encerra a conversa. */
+  | { tipo: 'conversa'; uid: number; fim?: boolean }
+  | { tipo: 'respondeu'; uid: number; resposta: RespostaConversa }
+  /** Nascer: bebê desta mãe, ou de alguém do povo dado (ou de qualquer um). */
+  | { tipo: 'nascer'; mae?: number; povo?: number }
   | { tipo: 'desencarnar' }
   /** Pede os nomes de pessoas vivas e bandos (para a busca de ideias) e o resumo das ideias. */
   | { tipo: 'listaNomes' }
@@ -296,6 +303,10 @@ export type MsgDaSim =
     }
   /** O corpo em que o jogador está (null = saiu dele), e a morte dele, se morreu. */
   | { tipo: 'corpo'; corpo: CorpoVisto | null; morte?: MorteNoCorpo }
+  /** Quem ouve e quem fala, para a IA responder por quem ouve. */
+  | { tipo: 'conversa'; ouvinte: DetalhesPessoa; fala: string }
+  /** uid do bebê em que o jogador nasceu, ou 0 se não há de quem nascer. */
+  | { tipo: 'nasceu'; uid: number }
   | { tipo: 'progresso'; fracao: number; anos: number; ano: number }
   | { tipo: 'pessoasAchadas'; busca: BuscaPessoas }
   | { tipo: 'erro'; mensagem: string };

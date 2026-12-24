@@ -1,5 +1,17 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { agir, acoesPossiveis, corpoVisto, dormindoEncarnado, encarnar, soltar } from '../src/sim/encarnar';
+import {
+  agir,
+  acoesPossiveis,
+  corpoVisto,
+  crescer,
+  dormindoEncarnado,
+  encarnar,
+  pararDeCrescer,
+  renascer,
+  soltar,
+} from '../src/sim/encarnar';
+import { ouvirResposta } from '../src/sim/encarnar-feitos';
+import { K } from '../src/sim/cultura/conhecimentos';
 import { TipoConstrucao } from '../src/sim/mundo/construcoes';
 import { dist } from '../src/sim/mundo/geo';
 import { Acao, Fase } from '../src/sim/pessoas/pessoas';
@@ -225,4 +237,202 @@ it('dá para entrar no corpo de uma criança e de um velho', () => {
     passar(s, 2);
     expect(p.x[i]).not.toBe(x);
   }
+});
+
+describe('viver no corpo', () => {
+  const novo = () => new Simulacao(ilha);
+  /** Põe um adulto do mesmo povo, acordado e livre, ao lado da pessoa. */
+  const vizinho = (s: Simulacao, i: number) => {
+    const p = s.pessoas;
+    const j = p.idade.findIndex(
+      (v, k) => p.vivo[k] === 1 && k !== i && v > 20 && v < 40 && p.parceiro[k] !== p.uid[i],
+    );
+    [p.x[j], p.z[j]] = [p.x[i] + 1, p.z[i]];
+    p.fase[j] = Fase.Livre;
+    p.agua[j] = p.comida[j] = p.energia[j] = 90;
+    s.passo(0.5);
+    s.encarnado!.alvo = p.uid[j];
+    return j;
+  };
+  const avisos = (s: Simulacao, seg: number) => {
+    const l: string[] = [];
+    for (let k = 0; k < seg; k++) {
+      passar(s, 1);
+      const a = corpoVisto(s)?.aviso;
+      if (a) l.push(a);
+    }
+    return l;
+  };
+
+  it('caça um bicho por perto e fica com a carne', () => {
+    const s = novo();
+    const p = s.pessoas;
+    const i = entrar(s);
+    p.ferramenta[i] = 2;
+    let pegou = false;
+    for (let t = 0; t < 12 && !pegou; t++) {
+      const a = s.animais.maisProximo(p.x[i], p.z[i], 1e4, (k) => s.animais.tipo[k] === 0);
+      if (a < 0) break;
+      const lugar = [2, -2, 4, -4].find((d) => s.nav.passavel(s.animais.x[a] + d, s.animais.z[a]));
+      if (lugar === undefined) continue;
+      [p.x[i], p.z[i], p.saude[i], p.carregando[i]] = [s.animais.x[a] + lugar, s.animais.z[a], 100, 0];
+      expect(acoesPossiveis(s).map((q) => q.id)).toContain('cacar');
+      agir(s, 'cacar');
+      pegou = avisos(s, 65).some((q) => q.startsWith('Você abateu'));
+      if (pegou) expect(p.carregando[i]).toBeGreaterThan(10);
+    }
+    expect(pegou).toBe(true);
+  });
+
+  it('só faz fogo e obra se souber, e tentando acaba aprendendo', () => {
+    const s = novo();
+    const p = s.pessoas;
+    const i = entrar(s);
+    // Um lugar aberto, longe do acampamento.
+    const g = s.grupos[p.bando[i]];
+    achar: for (let d = 60; d < 200; d += 10)
+      for (let a = 0; a < 6; a += 0.5) {
+        const [x, z] = [g.x + Math.sin(a) * d, g.z + Math.cos(a) * d];
+        if (!s.planoEm(x, z, 9) || !s.nav.passavel(x, z) || s.arvorePerto(x, z, 2)) continue;
+        [p.x[i], p.z[i]] = [x, z];
+        break achar;
+      }
+    const vida = () => {
+      p.agua[i] = p.comida[i] = p.energia[i] = p.calor[i] = p.saude[i] = 90;
+    };
+    const ids = () => acoesPossiveis(s).map((a) => a.id);
+    p.conhece[i] = 0;
+    expect(ids()).not.toContain('lenha');
+    expect(ids().some((x) => x.startsWith('construir'))).toBe(false);
+    let n = 0;
+    while (!p.sabe(i, K.Abrigo) && n++ < 80) {
+      vida();
+      agir(s, 'inventar:2');
+      passar(s, 11);
+    }
+    expect(p.sabe(i, K.Abrigo)).toBe(true);
+    expect(n).toBeGreaterThan(2);
+    const antes = s.construcoes.contar(TipoConstrucao.Abrigo, p.x[i], p.z[i], 12);
+    agir(s, `construir:${TipoConstrucao.Abrigo}`);
+    expect(avisos(s, 25).join()).toMatch(/ergueu um abrigo/);
+    expect(s.construcoes.contar(TipoConstrucao.Abrigo, p.x[i], p.z[i], 12)).toBe(antes + 1);
+    p.aprender(i, K.Fogo);
+    p.rumo[i] += Math.PI;
+    agir(s, 'lenha');
+    expect(avisos(s, 12).join()).toMatch(/fogo pegou/);
+    expect(s.fogoAcesoPerto(p.x[i], p.z[i], 6)).toBeGreaterThanOrEqual(0);
+  });
+
+  it('dá comida, conversa, ensina e briga com quem está perto', () => {
+    const s = novo();
+    const p = s.pessoas;
+    const i = entrar(s);
+    const j = vizinho(s, i);
+    p.carregando[i] = 30;
+    p.comida[j] = 40;
+    agir(s, 'p:dar');
+    expect(avisos(s, 6).join()).toMatch(/aceitou a comida/);
+    expect(p.comida[j]).toBeGreaterThan(60);
+    agir(s, 'p:conversar');
+    expect(avisos(s, 20).join()).toMatch(/conversa/);
+    p.aprender(i, K.Cesto);
+    p.conhece[j] = 0;
+    // Só o cesto falta: é ele que se oferece.
+    for (let n = 0; n < 12 && !p.sabe(j, K.Cesto); n++) {
+      p.conhece[i] = 1 << K.Cesto;
+      s.encarnado!.alvo = p.uid[j];
+      agir(s, `p:ensinar:${K.Cesto}`);
+      passar(s, 15);
+    }
+    expect(p.sabe(j, K.Cesto)).toBe(true);
+    s.encarnado!.alvo = p.uid[j];
+    const saude = p.saude[j];
+    agir(s, 'p:brigar');
+    passar(s, 12);
+    expect(p.saude[j]).toBeLessThan(saude);
+  });
+
+  it('namoro e filho só entre adultos sem parentesco', () => {
+    const s = novo();
+    const p = s.pessoas;
+    const i = entrar(s);
+    const j = vizinho(s, i);
+    const ids = () => corpoVisto(s)!.perto!.acoes.map((a) => a.id);
+    p.mae[i] = p.pai[i] = p.mae[j] = p.pai[j] = 0;
+    p.filhos[i] = [];
+    p.filhos[j] = [];
+    p.parceiro[i] = 0;
+    expect(ids()).toContain('p:namorar');
+    p.idade[j] = 17;
+    expect(ids()).not.toContain('p:namorar');
+    p.idade[j] = 25;
+    p.mae[i] = p.mae[j] = 999999;
+    expect(ids()).not.toContain('p:namorar');
+  });
+
+  it('a conversa livre segura a pessoa e a resposta muda o que ela sente e faz', () => {
+    const s = novo();
+    const p = s.pessoas;
+    const i = entrar(s);
+    const j = vizinho(s, i);
+    agir(s, 'p:falar');
+    passar(s, 40);
+    const u = p.uid[j];
+    expect(corpoVisto(s)!.conversa).toBe(u);
+    expect(dist(p.x[i], p.z[i], p.x[j], p.z[j])).toBeLessThan(4);
+    const antes = p.afeto(j, p.uid[i]);
+    p.carregando[j] = 20;
+    p.carregando[i] = 0;
+    p.conhece[i] = 0;
+    p.conhece[j] = 0;
+    const r = { fala: 'Tome.', reacao: 'adorou', atitude: 'dar_comida', lembranca: 'Falou bonito.' } as const;
+    // Quem não sabe fazer cesto não consegue ensinar, por mais que explique.
+    ouvirResposta(s, u, { ...r, conhecimento: K.Cesto });
+    expect(p.afeto(j, p.uid[i])).toBeGreaterThan(antes + 0.05);
+    expect(p.carregando[i]).toBeGreaterThan(15);
+    expect(p.sabe(j, K.Cesto)).toBe(false);
+    expect(p.memorias[j].some((m) => m.texto === 'Falou bonito.')).toBe(true);
+    p.aprender(i, K.Cesto);
+    ouvirResposta(s, u, { ...r, atitude: 'ir_embora', conhecimento: K.Cesto });
+    expect(p.sabe(j, K.Cesto)).toBe(true);
+    passar(s, 1);
+    expect(corpoVisto(s)!.conversa).toBe(0);
+    // Andar também encerra a conversa.
+    s.encarnado!.alvo = u;
+    agir(s, 'p:falar');
+    empurrar(s, 1, 0);
+    passar(s, 0.2);
+    expect(corpoVisto(s)!.conversa).toBe(0);
+  });
+
+  it('nasce como bebê, cresce sozinho e volta a obedecer', () => {
+    const s = novo();
+    const p = s.pessoas;
+    const m = p.idade.findIndex((v, k) => p.vivo[k] === 1 && p.sexo[k] === 0 && v > 20 && v < 30);
+    p.gravidez[m] = 5;
+    const vivos = p.vivos;
+    const u = renascer(s, p.uid[m]);
+    expect(u).toBeGreaterThan(0);
+    expect(p.vivos).toBeGreaterThanOrEqual(vivos);
+    const b = p.indiceDoUid(u);
+    expect(p.mae[b]).toBe(p.uid[m]);
+    expect(acoesPossiveis(s).map((a) => a.id)).toEqual(['crescer']);
+    const anos = crescer(s);
+    expect(anos).toBeCloseTo(4, 1);
+    for (let k = 0; k < anos * 24000 && p.vivo[b] && s.encarnado; k++) {
+      p.saude[b] = p.comida[b] = p.agua[b] = 90;
+      s.passo(10);
+    }
+    expect(p.idade[b]).toBeGreaterThan(4);
+    pararDeCrescer(s);
+    const [x, z] = [p.x[b], p.z[b]];
+    passar(s, 5);
+    expect(dist(p.x[b], p.z[b], x, z)).toBe(0);
+    expect(acoesPossiveis(s).some((a) => a.texto === 'Crescer até os 8 anos')).toBe(true);
+    // Sem grávidas, não há de quem nascer.
+    soltar(s);
+    p.gravidez.fill(0);
+    expect(renascer(s)).toBe(0);
+    expect(s.encarnado).toBeNull();
+  });
 });

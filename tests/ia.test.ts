@@ -1,6 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import Anthropic from '@anthropic-ai/sdk';
-import { ESQUEMA_GRUPO, ESQUEMA_PESSOA, INSTRUCOES_GRUPO, INSTRUCOES_PESSOA } from '../servidor/instrucoes';
+import {
+  ESQUEMA_CONVERSA,
+  ESQUEMA_GRUPO,
+  ESQUEMA_PESSOA,
+  INSTRUCOES_CONVERSA,
+  INSTRUCOES_GRUPO,
+  INSTRUCOES_PESSOA,
+} from '../servidor/instrucoes';
+import { descreverConversa, interpretarConversa } from '../src/ia/conversa';
 import servidor, { traduzirErro } from '../servidor/index';
 import { descreverPessoa, interpretar } from '../src/ia/julgamento';
 import { julgar } from '../src/ia/cliente';
@@ -181,6 +189,34 @@ describe('frase julgada na simulação', () => {
   });
 });
 
+describe('conversa livre', () => {
+  it('confere a resposta e ignora o que não conhece', () => {
+    const r = interpretarConversa({
+      fala: '“Não  sei, não.”',
+      reacao: 'gostou',
+      atitude: 'voar',
+      lembranca: 'x'.repeat(300),
+      conhecimento: 'Pesca',
+    });
+    expect(r).toMatchObject({ fala: 'Não sei, não.', reacao: 'gostou', atitude: 'nenhuma' });
+    expect(r.conhecimento).toBe(K.Pesca);
+    expect(r.lembranca.length).toBeLessThanOrEqual(120);
+    expect(interpretarConversa({ fala: 'Oi', conhecimento: 'nenhum' }).conhecimento).toBe(-1);
+    expect(() => interpretarConversa({ reacao: 'gostou' })).toThrow();
+  });
+
+  it('a descrição cabe no limite do servidor e leva o que já foi dito', () => {
+    const s = new Simulacao(cfg('papo'));
+    const d = s.detalhes(s.pessoas.uid[0])!;
+    const ditos = Array.from({ length: 20 }, (_, k) => ({ eu: k % 2 === 0, texto: `${k}`.padEnd(290, 'a') }));
+    const t = descreverConversa(d, 'Boro, homem, 30 anos: é pai dela.', ditos);
+    expect(t.length).toBeLessThanOrEqual(6000);
+    expect(t).toContain('Boro');
+    expect(t).toContain('19a');
+    expect(t).not.toContain('"13a');
+  });
+});
+
 describe('servidor', () => {
   afterEach(() => vi.unstubAllGlobals());
   const env = { ANTHROPIC_API_KEY: 'chave-secreta' };
@@ -242,6 +278,15 @@ describe('servidor', () => {
       expect((await post(ruim)).status).toBe(400);
     expect(f).not.toHaveBeenCalled();
     expect((await post(pedido, site, {})).status).toBe(503);
+  });
+
+  it('a conversa entre pessoas tem as próprias instruções', async () => {
+    const f = fingirIA(200, fala(JSON.stringify({ fala: 'Oi.' })));
+    expect((await post({ ...pedido, modo: 'conversa' })).status).toBe(200);
+    const enviado = JSON.parse(f.mock.calls[0][1]!.body as string);
+    expect(enviado.system).toBe(INSTRUCOES_CONVERSA);
+    expect(enviado.output_config.format.schema).toEqual(ESQUEMA_CONVERSA);
+    expect((await post({ ...pedido, modo: 'toString' })).status).toBe(400);
   });
 
   it('o jogo mostra a mensagem do servidor', async () => {

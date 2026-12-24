@@ -30,7 +30,7 @@ export function reagirAtaque(s: Simulacao, atacante: number, vitima: number): vo
   const coragem =
     p.traco(vitima, T.Coragem) * 0.5 + p.traco(vitima, T.Agressividade) * 0.4 + p.raiva[vitima] * 0.3;
   p.medo[vitima] = Math.min(1, p.medo[vitima] + 0.3);
-  if (s.encarnado?.uid === p.uid[vitima]) {
+  if (s.encarnado?.uid === p.uid[vitima] && !s.encarnado.vivendo) {
     // Quem corre é o jogador: parado, o corpo se defende.
     if (p.idade[vitima] >= 12) {
       envolver(s, vitima, Acao.Brigar, atacante, 1);

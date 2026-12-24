@@ -4,8 +4,19 @@ import { SEGUNDOS_POR_DIA } from '../shared/calendario';
 import { Bioma } from '../shared/tipos';
 import { C } from './cultura/crencas';
 import { camaPerto, capacidade, distPorta, sentarNoFogo } from './ia/acoes/sobrevivencia';
+import {
+  comecarComPessoa,
+  comecarOficio,
+  cresceAte,
+  desfecho,
+  fazerTarefa,
+  gravidaPara,
+  oficios,
+  pessoaPerto,
+  segurar,
+} from './encarnar-feitos';
 import { ACOES } from './ia/acoes';
-import { fazerAqui, irPara, terminar } from './ia/util';
+import { alvoValido, fazerAqui, irPara, terminar } from './ia/util';
 import { dist, dx, leste } from './mundo/geo';
 import { TipoConstrucao } from './mundo/construcoes';
 import { Acao, Fase, N_ACOES, Visual } from './pessoas/pessoas';
@@ -20,6 +31,18 @@ export interface Encarnado {
   /** Ação que o jogador mandou fazer, ou -1. */
   acao: number;
   desde: number;
+  /** O que o jogador pediu (id da ação) e um número de antes, para contar no que deu. */
+  pedido: string;
+  antes: number;
+  /** Trabalho que só existe para quem está encarnado, ou vazio. */
+  tarefa: string;
+  /** Pessoa que o jogador tocou (uid), ou 0. */
+  alvo: number;
+  /** Com quem conversa com as próprias palavras (uid), ou 0. */
+  conversa: number;
+  /** Deixa a pessoa viver sozinha por um tempo (uma criança crescendo). */
+  vivendo: boolean;
+  aviso: string;
 }
 
 const POSSE = 'um deus pode entrar no corpo da gente';
@@ -57,7 +80,21 @@ export function encarnar(s: Simulacao, uid: number): boolean {
   if (s.encarnado) soltar(s);
   const i = s.pessoas.indiceDoUid(uid);
   if (i < 0) return false;
-  s.encarnado = { uid, x: 0, z: 0, correr: false, acao: -1, desde: s.tempo };
+  s.encarnado = {
+    uid,
+    x: 0,
+    z: 0,
+    correr: false,
+    acao: -1,
+    desde: s.tempo,
+    pedido: '',
+    antes: 0,
+    tarefa: '',
+    alvo: 0,
+    conversa: 0,
+    vivendo: false,
+    aviso: '',
+  };
   // Quem dormia continua dormindo até o jogador se mexer.
   if (s.pessoas.acao[i] === Acao.Dormir && s.pessoas.fase[i] === Fase.Fazendo) s.encarnado.acao = Acao.Dormir;
   else terminar(s, i);
@@ -126,8 +163,51 @@ export function morrerEncarnado(s: Simulacao, i: number, causa: string): void {
     if (j >= 0) filhos.push({ uid: u, nome: p.nomes[j], sexo: p.sexo[j], idade: Math.floor(p.idade[j]) });
   }
   filhos.sort((a, b) => b.idade - a.idade);
-  s.morteNoCorpo = { nome: p.nomes[i], sexo: p.sexo[i], idade: Math.floor(p.idade[i]), causa, filhos };
+  s.morteNoCorpo = {
+    nome: p.nomes[i],
+    sexo: p.sexo[i],
+    idade: Math.floor(p.idade[i]),
+    causa,
+    filhos,
+    povo: p.bando[i],
+    podeNascer: gravidaPara(s) >= 0,
+  };
   s.encarnado = null;
+}
+
+const empurrado = (e: Encarnado) => Math.hypot(e.x, e.z) > 0.05;
+
+/** A pessoa encarnada decide sozinha agora? Vale para quem cresce e para o bebê deixado quieto. */
+export function vivePorSi(s: Simulacao, i: number): boolean {
+  const e = s.encarnado!;
+  if (e.vivendo || s.pessoas.idade[i] < 1) return true;
+  return s.pessoas.idade[i] < 3 && !empurrado(e) && e.acao < 0;
+}
+
+/** Esquece o que o jogador tinha mandado. */
+function largarPedido(e: Encarnado): void {
+  e.acao = -1;
+  e.pedido = e.tarefa = '';
+  e.conversa = 0;
+}
+
+/** O tempo de crescer acabou: o jogador volta a mandar. */
+export function pararDeCrescer(s: Simulacao): void {
+  const e = s.encarnado;
+  const i = e ? s.pessoas.indiceDoUid(e.uid) : -1;
+  if (!e || i < 0 || !e.vivendo) return;
+  e.vivendo = false;
+  e.x = e.z = 0;
+  largarPedido(e);
+  if (s.pessoas.acao[i] === Acao.Dormir && s.pessoas.fase[i] === Fase.Fazendo) e.acao = Acao.Dormir;
+  else terminar(s, i);
+}
+
+/** O jogador nasce: o bebê de `mae` (uid), ou o que estiver mais perto de vir ao mundo. Devolve o uid ou 0. */
+export function renascer(s: Simulacao, mae = 0, povo = -1): number {
+  const m = gravidaPara(s, mae, povo);
+  const b = m >= 0 ? s.nascer(m) : -1;
+  return b >= 0 && encarnar(s, s.pessoas.uid[b]) ? s.pessoas.uid[b] : 0;
 }
 
 /** Um tick de vida da pessoa encarnada, no lugar das decisões dela. */
@@ -135,9 +215,9 @@ export function conduzir(s: Simulacao, i: number, dt: number): void {
   const p = s.pessoas;
   const e = s.encarnado!;
   afastarCorpos(s, i, dt);
-  if (Math.hypot(e.x, e.z) > 0.05) {
+  if (empurrado(e)) {
     if (p.acao[i] === Acao.Dormir && p.fase[i] === Fase.Fazendo) sairDaCama(s, i);
-    e.acao = -1;
+    largarPedido(e);
     andar(s, i, dt);
     return;
   }
@@ -148,12 +228,27 @@ export function conduzir(s: Simulacao, i: number, dt: number): void {
   )
     terminar(s, i);
   if (p.fase[i] === Fase.Livre) {
-    e.acao = -1;
+    largarPedido(e);
     p.visual[i] = Visual.Parado;
     return;
   }
+  const minha = p.acao[i] === e.acao;
+  // Quem está com o jogador espera por ele.
+  if (minha && e.pedido.startsWith('p:') && e.pedido !== 'p:brigar') {
+    const j = alvoValido(s, i);
+    if (!segurar(s, i, j)) {
+      if (j >= 0) e.aviso = `${p.nomes[j]} não pode agora.`;
+      largarPedido(e);
+      return terminar(s, i);
+    }
+  }
   if (p.fase[i] === Fase.Indo) s.mover(i, dt);
+  else if (minha && e.tarefa) fazerTarefa(s, i, e, dt);
   else ACOES[p.acao[i]].fazer(s, i, dt);
+  if (minha && s.encarnado === e && (p.fase[i] as Fase) === Fase.Livre && e.pedido) {
+    if (!e.tarefa) e.aviso = desfecho(s, i, e) || e.aviso;
+    largarPedido(e);
+  }
 }
 
 /** De perto se vê bem: quem está em volta não fica dentro do corpo do outro. */
@@ -280,7 +375,9 @@ export function acoesPossiveis(s: Simulacao): AcaoPossivel[] {
   s.situarEmCasa();
   const v = arredores(s, i);
   const out: (AcaoPossivel & { nota: number })[] = [];
-  const por = (id: AcaoPossivel['id'], texto: string, nota: number) => out.push({ id, texto, nota });
+  const por = (id: string, texto: string, nota: number) => out.push({ id, texto, nota });
+  const ate = cresceAte(p.idade[i]);
+  if (p.idade[i] < 3) return [{ id: 'crescer', texto: `Crescer até os ${ate} anos` }];
   if (v.beira && p.agua[i] < 97) por('beber', 'Beber', 130 - p.agua[i]);
   if (p.comida[i] < 95) {
     if (p.carregando[i] > 0) por('comer', 'Comer', 125 - p.comida[i]);
@@ -300,22 +397,53 @@ export function acoesPossiveis(s: Simulacao): AcaoPossivel[] {
     por('raizes', 'Cavar raízes', 70 - p.comida[i]);
   if (noite || p.energia[i] < 60)
     por('dormir', v.cama >= 0 ? 'Entrar e dormir' : 'Dormir aqui', (noite ? 75 : 50) - p.energia[i] * 0.4);
-  return out
-    .sort((a, b) => b.nota - a.nota)
-    .slice(0, 5)
-    .map(({ id, texto }) => ({ id, texto }));
+  out.push(...oficios(s, i, noite, !!v.beira));
+  const lista = (menu?: AcaoPossivel['menu']) =>
+    out
+      .filter((a) => a.menu === menu)
+      .sort((a, b) => b.nota - a.nota)
+      .map(({ id, texto }) => (menu ? { id, texto, menu } : { id, texto }));
+  return [
+    ...lista().slice(0, 4),
+    ...(ate ? [{ id: 'crescer', texto: `Crescer até os ${ate} anos` }] : []),
+    ...lista('construir'),
+    ...lista('inventar'),
+  ];
+}
+
+/** Anos que faltam para a idade que o botão de crescer promete, começando a passar. 0 se não dá. */
+export function crescer(s: Simulacao): number {
+  const e = s.encarnado;
+  const i = e ? s.pessoas.indiceDoUid(e.uid) : -1;
+  const ate = i >= 0 ? cresceAte(s.pessoas.idade[i]) : 0;
+  if (!e || !ate) return 0;
+  largarPedido(e);
+  e.x = e.z = 0;
+  e.vivendo = true;
+  return ate - s.pessoas.idade[i] + 0.01;
 }
 
 /** O jogador tocou numa ação. */
-export function agir(s: Simulacao, id: AcaoPossivel['id'] | 'parar'): void {
+export function agir(s: Simulacao, id: string): void {
   const e = s.encarnado;
   const p = s.pessoas;
   const i = e ? p.indiceDoUid(e.uid) : -1;
   if (!e || i < 0) return;
   if (p.acao[i] === Acao.Dormir && p.fase[i] === Fase.Fazendo) sairDaCama(s, i);
   terminar(s, i);
-  e.acao = -1;
-  if (id === 'parar' || !acoesPossiveis(s).some((a) => a.id === id)) return;
+  largarPedido(e);
+  if (id === 'parar') return;
+  if (id.startsWith('p:')) {
+    if (!pessoaPerto(s, i, e)?.acoes.some((a) => a.id === id)) return;
+    comecarComPessoa(s, i, e, id);
+    e.pedido = id;
+    return;
+  }
+  if (!acoesPossiveis(s).some((a) => a.id === id)) return;
+  if (comecarOficio(s, i, e, id)) {
+    if (e.acao >= 0) e.pedido = id;
+    return;
+  }
   const v = arredores(s, i);
   const c = s.construcoes;
   const comecar = (a: Acao, recurso = -1) => {
@@ -398,7 +526,10 @@ export function corpoVisto(s: Simulacao): CorpoVisto | null {
   const p = s.pessoas;
   const i = s.encarnado ? p.indiceDoUid(s.encarnado.uid) : -1;
   if (i < 0) return null;
-  const livre = p.fase[i] === Fase.Livre;
+  const e = s.encarnado!;
+  const livre = p.fase[i] === Fase.Livre || vivePorSi(s, i);
+  const aviso = e.aviso;
+  e.aviso = '';
   return {
     uid: p.uid[i],
     indice: i,
@@ -407,8 +538,15 @@ export function corpoVisto(s: Simulacao): CorpoVisto | null {
     povo: s.grupos[p.bando[i]]?.nome ?? '',
     necessidades: [p.saude[i], p.comida[i], p.agua[i], p.energia[i], p.calor[i]].map(Math.round),
     carregando: Math.round(p.carregando[i]),
-    fazendo: livre ? '' : ACOES[p.acao[i]].nome[p.fase[i] === Fase.Indo ? 0 : 1],
+    fazendo: livre
+      ? ''
+      : e.tarefa.startsWith('inventar')
+        ? 'Tentando'
+        : ACOES[p.acao[i]].nome[p.fase[i] === Fase.Indo ? 0 : 1],
     dormindo: dormindoEncarnado(s),
     acoes: livre ? acoesPossiveis(s) : [],
+    perto: livre ? pessoaPerto(s, i, e) : null,
+    conversa: e.conversa,
+    aviso,
   };
 }

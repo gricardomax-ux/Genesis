@@ -35,6 +35,7 @@ import {
 } from './shared/saves';
 import { PainelPessoa } from './ui/painel-pessoa';
 import { TelaCorpo } from './ui/corpo';
+import type { Dito } from './ia/conversa';
 import { FeedEventos } from './ui/eventos';
 import { manterTelaAcesa } from './ui/tela-acesa';
 import { RotulosAldeias } from './ui/rotulos';
@@ -313,6 +314,7 @@ const painel = new PainelPessoa({
   },
   estaMarcado: (uid) => marcados.tem(uid),
   encarnar: (uid) => entrarNoCorpo(uid),
+  nascer: (mae) => enviar({ tipo: 'nascer', mae }),
   plantarIdeia: () => {
     hud.fecharPaineis();
     lupa.abrir(true);
@@ -366,10 +368,43 @@ const telaCorpo = new TelaCorpo({
     vibrar(8);
     enviar({ tipo: 'agir', acao });
   },
+  mirar: (uid) => enviar({ tipo: 'mirar', uid }),
+  dizer: (uid, frase) => void dizer(uid, frase),
+  calar: () => {
+    if (ouvinte) enviar({ tipo: 'conversa', uid: ouvinte, fim: true });
+    ouvinte = 0;
+  },
   voltar: () => voltarAoCeu(),
   continuar: (uid) => entrarNoCorpo(uid),
+  nascer: (povo) => enviar({ tipo: 'nascer', povo }),
 });
 document.getElementById('ui')!.append(telaCorpo.el);
+
+/** Com quem o jogador conversa com as próprias palavras (uid), ou 0, e o que já se disse. */
+let ouvinte = 0;
+let ditos: Dito[] = [];
+/** Espera a simulação contar como está quem ouve. */
+let aoSaberQuemOuve: ((m: Extract<MsgDaSim, { tipo: 'conversa' }>) => void) | null = null;
+
+/** O jogador diz algo a quem está na frente dele; a IA responde pela pessoa. */
+async function dizer(uid: number, frase: string): Promise<void> {
+  try {
+    const contexto = await new Promise<Extract<MsgDaSim, { tipo: 'conversa' }>>((ok, falhou) => {
+      aoSaberQuemOuve = ok;
+      setTimeout(() => falhou(new Error('A pessoa não está mais ouvindo.')), 3000);
+      enviar({ tipo: 'conversa', uid });
+    });
+    const ia = await import('./ia/cliente');
+    const r = await ia.conversar(frase, contexto.ouvinte, contexto.fala, ditos);
+    if (uid !== ouvinte) return;
+    ditos.push({ eu: true, texto: frase }, { eu: false, texto: r.fala });
+    telaCorpo.responder(uid, r.fala);
+    enviar({ tipo: 'respondeu', uid, resposta: r });
+  } catch (e) {
+    const m = e instanceof TypeError || !(e instanceof Error) ? 'Erro: sem conexão com a IA.' : e.message;
+    telaCorpo.responder(uid, m, true);
+  }
+}
 
 function entrarNoCorpo(uid: number): void {
   const i = Array.prototype.indexOf.call(pessoas.uids, uid) as number;
@@ -402,6 +437,7 @@ function entrarNoCorpo(uid: number): void {
 /** Tira o jogador do corpo, na tela. */
 function sairDoCorpo(): void {
   noCorpo = 0;
+  ouvinte = 0;
   camera.largarPessoa();
   telaCorpo.fechar();
   raizUi.classList.remove('num-corpo');
@@ -500,7 +536,11 @@ function pontoNoChao(x: number, y: number): THREE.Vector3 | null {
 
 /** Toque rápido no mapa: seleciona a pessoa mais próxima ou fecha o painel. */
 function tocar(x: number, y: number): void {
-  if (noCorpo) return;
+  if (noCorpo) {
+    const i = pessoas.escolher(x, y, cena.camera, canvas.clientWidth, canvas.clientHeight);
+    if (i >= 0 && pessoas.uids[i] !== noCorpo) telaCorpo.tocarPessoa(pessoas.uids[i]);
+    return;
+  }
   if (hud.fecharPaineis() && painelPoderes.naMao) return;
   if (painelPoderes.naMao) {
     // Com um poder na mão, o toque é o lugar onde ele cai.
@@ -1015,8 +1055,21 @@ worker.onmessage = (ev: MessageEvent<MsgDaSim>) => {
         vibrar([80, 60, 160]);
       } else if (msg.corpo?.uid === noCorpo) {
         indiceCorpo = msg.corpo.indice;
+        if (msg.corpo.conversa !== ouvinte) {
+          ouvinte = msg.corpo.conversa;
+          ditos = [];
+        }
         telaCorpo.receber(msg.corpo);
+        if (msg.corpo.aviso) hud.mostrarAviso(msg.corpo.aviso, 3500);
       }
+      break;
+    case 'conversa':
+      aoSaberQuemOuve?.(msg);
+      aoSaberQuemOuve = null;
+      break;
+    case 'nasceu':
+      if (msg.uid) entrarNoCorpo(msg.uid);
+      else hud.mostrarAviso('Ninguém espera um bebê agora.');
       break;
     case 'progresso':
       hud.mostrarProgresso(msg.fracao >= 1 ? null : msg);

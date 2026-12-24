@@ -90,6 +90,11 @@ No Android, abra o link no Chrome e use **⋮ → Adicionar à tela inicial** (o
   - O círculo anda (até a borda, corre) e arrastar a tela vira o olhar. Botões aparecem conforme o que há por perto: beber, comer, colher, guardar, sentar no fogo, cavar raízes, dormir.
   - A fome, a sede, o cansaço e o frio são os da pessoa, e ela pode morrer: aí se escolhe entre um filho e o céu. No corpo não há poderes, e dormindo o tempo passa mais depressa.
   - Ao voltar ao céu, a pessoa segue a vida achando que um deus a possuiu, e a história se espalha. As regras ficam em `sim/encarnar.ts`.
+- **Atualização: encarnar (etapas 2 e 3).** Viver de verdade no corpo de alguém.
+  - Dá para caçar, pescar, acender e alimentar o fogo, lascar pedra, fazer lança, plantar, domar, enterrar e construir, mas só o que a pessoa sabe. Em "Tentar algo novo", a prática ensina o que falta.
+  - Tocando em alguém (ou chegando perto): conversar, dar e pedir comida, ensinar, aprender, chamar para caçar, namorar e ter filhos (só entre maiores de 18 sem parentesco), juntar famílias, mudar de povo e brigar. Todos têm vontade própria e podem dizer não.
+  - "Falar com as suas palavras" abre uma conversa livre: a IA responde pela pessoa, e a resposta muda o que ela sente, lembra e faz. Usa o mesmo servidor das frases livres. São enviados a frase, a conversa recente e a descrição dos dois.
+  - Dá para nascer: no painel de uma grávida ou ao morrer. "Crescer" passa os anos da infância até os 4, 8, 12 e 16. O que se faz no corpo fica em `sim/encarnar-feitos.ts`.
 
 ## Como rodar
 

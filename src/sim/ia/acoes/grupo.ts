@@ -519,7 +519,7 @@ function frase2(s: Simulacao, i: number): string {
 }
 
 /** Quanto cada motivo pesa agora para i: [caçar juntos, se proteger, ninguém passar fome, enfrentar o frio]. */
-function motivosDeUniao(s: Simulacao, i: number): number[] {
+export function motivosDeUniao(s: Simulacao, i: number): number[] {
   const p = s.pessoas;
   const fome = 1 - p.comida[i] / 100;
   const frio = s.estacao === 'Inverno' || s.estacao === 'Outono' ? 0.3 : 0;
