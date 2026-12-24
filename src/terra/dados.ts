@@ -168,6 +168,18 @@ export class Terra {
     return (s - ZERO_RELEVO) * 5;
   }
 
+  /**
+   * Ruído de morrinhos. No globo, o mapa é espremido de leste a oeste perto dos polos: o ruído é
+   * esticado em etapas (2, 4, 8 vezes), misturadas aos poucos, para o morro continuar redondo.
+   */
+  private morro(x: number, z: number, tamanho: number): number {
+    const etapa = Math.min(5, -Math.log2(Math.max(0.02, Math.cos((z * 2 * Math.PI) / LARGURA))));
+    const e = Math.floor(etapa);
+    const f = suave(0.25, 0.75, etapa - e);
+    const n = (k: number) => this.ruido.ruido(x / (tamanho * 2 ** k), z / tamanho);
+    return f === 0 ? n(e) : f === 1 ? n(e + 1) : n(e) * (1 - f) + n(e + 1) * f;
+  }
+
   /** Altura do chão no jogo, em metros. Na água, a altura da superfície (0 no mar). */
   altura(x: number, z: number): number {
     x -= Math.round(x / LARGURA) * LARGURA;
@@ -180,9 +192,7 @@ export class Terra {
     const seco = suave(3, 18, -this.rio(x, z));
     // Na emenda do mapa os morrinhos somem, para os dois lados se encontrarem.
     const forca = (0.5 + Math.min(5, real * 0.0022)) * suave(0, 200, LARGURA / 2 - Math.abs(x));
-    const n = this.ruido;
-    h +=
-      (n.ruido(x / 95, z / 95) * 0.65 + n.ruido(x / 34, z / 34) * 0.35 + 0.25) * forca * (0.15 + 0.85 * seco);
+    h += (this.morro(x, z, 95) * 0.65 + this.morro(x, z, 34) * 0.35 + 0.25) * forca * (0.15 + 0.85 * seco);
     return nivel + (Math.max(nivel > 0 ? nivel : 0.4, h) - nivel) * suave(0, 24, beira);
   }
 }

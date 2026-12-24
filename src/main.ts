@@ -765,8 +765,8 @@ function quadro(agora: number): void {
   // No menu inicial não há mundo para desenhar: poupa bateria.
   if (planeta) {
     cena.animar(dt);
-    planeta.quadro(agora, dt, fpsSuave);
     cena.ajustarResolucao(fpsSuave, agora);
+    planeta.quadro(agora, dt, fpsSuave);
     requestAnimationFrame(quadro);
     return;
   }
@@ -801,8 +801,9 @@ function quadro(agora: number): void {
     anel.position.set(pos.x, pos.y + 0.08, pos.z);
     anel.scale.setScalar(1 + Math.sin(agora / 250) * 0.08);
   }
-  cena.renderizar();
+  // Antes de desenhar: mudar a nitidez apaga a tela.
   cena.ajustarResolucao(fpsSuave, agora);
+  cena.renderizar();
   if (preferencias.fps && agora - ultimoFpsUi > 500) {
     hud.atualizarFps(fpsSuave, cena.pixelRatio);
     ultimoFpsUi = agora;

@@ -17,6 +17,8 @@ export interface OpcoesCamera {
   distMax?: number;
   /** Largura de um mapa que dá a volta: passando de um lado, sai do outro. */
   volta?: number;
+  /** Num globo: quanto um metro de leste a oeste do mapa mede de verdade, conforme o z. */
+  encolhe?: (z: number) => number;
   /** Menor inclinação permitida a cada distância. */
   inclMin?: (dist: number) => number;
 }
@@ -191,8 +193,8 @@ export class CameraControle {
     const cos = Math.cos(this.giro);
     // Arrastar para a direita move o mundo para a direita (alvo vai para a esquerda).
     // Perto do horizonte o chão aparece "achatado": compensa (com limite).
-    const achatamento = 1 / Math.max(0.5, Math.sin(this.incl));
-    this.alvo.x += (-dx * cos - dy * sin * achatamento) * escala;
+    const achatamento = 1 / Math.max(0.5, Math.sin(this.inclinacao()));
+    this.alvo.x += ((-dx * cos - dy * sin * achatamento) * escala) / (this.op.encolhe?.(this.alvo.z) ?? 1);
     this.alvo.z += (dx * sin - dy * cos * achatamento) * escala;
     this.seguir = null;
     this.limitar();

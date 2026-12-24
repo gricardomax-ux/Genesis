@@ -5,13 +5,20 @@ import type { Ceu } from '../render/ceu';
 import { AMBIENTE } from '../render/texturas';
 import { baixarTerra } from './baixar';
 import { ChaoTerra } from './chao';
-import { ALTURA, LARGURA, paraMapa, Terra } from './dados';
+import { LARGURA, paraMapa, Terra } from './dados';
+import { encolhe, RAIO, referencia, Z_MAX } from './esfera';
+import { Espaco } from './espaco';
 import { materialTerra } from './material';
 import { MatoTerra } from './mato';
 import { TelaPlaneta } from './tela';
 
-const DIST_MUNDO = LARGURA * 0.4375;
-const ESPACO = new THREE.Color('#060d18');
+const ESPACO = new THREE.Color('#010208');
+
+/** Distância em que o globo inteiro cabe na tela, com uma folga. */
+function distMundo(c: THREE.PerspectiveCamera): number {
+  const meia = Math.atan(Math.tan((c.fov * Math.PI) / 360) * Math.min(1, c.aspect));
+  return RAIO / Math.sin(meia * 0.84) - RAIO;
+}
 
 /** O planeta de teste: só o mapa, sem gente. */
 export class Planeta {
@@ -33,6 +40,10 @@ export class Planeta {
     return new Planeta(cena, ceu, raiz, new Terra(dados), cor, aoSair);
   }
 
+  /** Lugar no globo do ponto que a câmera mira (a origem da cena). */
+  private readonly alvo = new THREE.Matrix4();
+  private readonly espaco = new Espaco();
+  private readonly globo: ReturnType<typeof materialTerra>['globo'];
   private readonly chao: ChaoTerra;
   private readonly mato: MatoTerra;
   private readonly material: THREE.Material;
@@ -46,12 +57,17 @@ export class Planeta {
     cor: Uint8ClampedArray,
     aoSair: () => void,
   ) {
-    const { material, texturas } = materialTerra(terra.d, cor, cena.renderer.capabilities.maxTextureSize);
+    const { material, texturas, globo } = materialTerra(
+      terra.d,
+      cor,
+      cena.renderer.capabilities.maxTextureSize,
+    );
     this.material = material;
+    this.globo = globo;
     this.texturas = texturas;
     this.chao = new ChaoTerra(terra, material);
     this.mato = new MatoTerra(terra);
-    this.grupo.add(this.chao.grupo, this.mato.grupo);
+    this.grupo.add(this.espaco.grupo, this.chao.grupo, this.mato.grupo);
     for (const o of cena.cena.children)
       if (o.visible && !(o instanceof THREE.Light)) {
         o.visible = false;
@@ -59,22 +75,36 @@ export class Planeta {
       }
     cena.cena.add(this.grupo);
     this.camera = new CameraControle(cena.camera, cena.canvas, {
-      limite: ALTURA / 2 - 100,
+      limite: Z_MAX,
       altura: (x, z) => terra.altura(x, z),
-      distMax: DIST_MUNDO * 1.25,
+      distMax: RAIO * 5,
+      encolhe,
       volta: LARGURA,
-      inclMin: (d) => 0.16 + 1.24 * THREE.MathUtils.smoothstep(d, 1200, 14000),
+      inclMin: (d) => 0.16 + 1.29 * THREE.MathUtils.smoothstep(d, 2500, 15000),
     });
     this.camera.definirGiro(0);
     this.tela = new TelaPlaneta(aoSair);
     raiz.append(this.tela.el);
-    this.irPara(8, 20, DIST_MUNDO);
+    this.irPara(8, 25, distMundo(cena.camera));
     // O primeiro quadro já sai com o planeta inteiro.
-    this.camera.atualizar(0);
+    this.mirar(0);
     for (let k = 0; k < 60; k++) {
-      this.chao.atualizar(cena.camera.position, 50);
+      this.chao.atualizar(cena.camera.position, this.alvo, 50);
       if (!this.chao.pendentes) break;
     }
+  }
+
+  /** Move a câmera e põe o ponto que ela mira na origem da cena. */
+  private mirar(dt: number): void {
+    this.camera.atualizar(dt);
+    const { x, z } = this.camera.centro();
+    const p = this.cena.camera.position;
+    p.x -= x;
+    p.z -= z;
+    this.cena.camera.updateMatrixWorld();
+    referencia(x, z, 0, this.alvo);
+    const lat = -z / RAIO;
+    this.globo.uNorte.value.set(0, Math.sin(lat), -Math.cos(lat));
   }
 
   irPara(lat: number, lon: number, dist: number): void {
@@ -95,24 +125,30 @@ export class Planeta {
 
   quadro(agora: number, dt: number, fps: number): void {
     const { cena } = this;
-    this.camera.atualizar(dt);
+    this.mirar(dt);
     const { x, z, dist } = this.camera.centro();
     const c = cena.camera;
     c.near = THREE.MathUtils.clamp(dist * 0.03, 0.8, 400);
-    c.far = dist * 6 + 9000;
+    c.far = dist * 1.3 + 32000;
     c.updateProjectionMatrix();
     AMBIENTE.uTempo.value = (agora / 1000) % 10000;
     this.ceu.definirClima('limpo', 0, dt);
-    // Meio da manhã, sempre: nesta etapa o planeta ainda não tem dias.
-    this.ceu.atualizar(0.4, 0.2);
-    const nevoa = cena.cena.fog as THREE.Fog;
-    nevoa.near = 700 + dist * 1.5;
-    nevoa.far = 3600 + dist * 5;
     // Do alto, o céu vira espaço.
-    const alto = THREE.MathUtils.smoothstep(dist, 6000, 18000);
+    const alto = THREE.MathUtils.smoothstep(dist, 1800, 9000);
+    // Meio da manhã, sempre: nesta etapa o planeta ainda não tem dias. Do espaço o sol fica mais de
+    // lado, para aparecer a parte em que é noite.
+    this.ceu.atualizar(0.4 - 0.05 * alto, 0.2);
+    const nevoa = cena.cena.fog as THREE.Fog;
+    nevoa.near = 700 + dist * 2;
+    nevoa.far = 3600 + dist * 8;
     (cena.cena.background as THREE.Color).lerp(ESPACO, alto);
-    this.chao.atualizar(c.position, 4);
-    this.mato.atualizar(x, z, dist, 3);
+    this.globo.uAlto.value = alto;
+    // No espaço não há céu para clarear o lado da noite.
+    cena.ambiente.intensity *= 1 - alto * 0.9;
+    cena.sol.intensity *= 1 + alto * 0.7;
+    this.espaco.atualizar(c, this.alvo, alto);
+    this.chao.atualizar(c.position, this.alvo, 4);
+    this.mato.atualizar(x, z, dist, this.alvo.clone().invert(), 3);
     cena.renderizar();
     if (agora - this.ultimaTela > 300) {
       this.ultimaTela = agora;
@@ -127,6 +163,7 @@ export class Planeta {
     this.tela.el.remove();
     this.chao.descartar();
     this.mato.descartar();
+    this.espaco.descartar();
     this.material.dispose();
     this.texturas.forEach((t) => t.dispose());
     const c = this.cena.camera;

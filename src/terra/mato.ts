@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { folhagem, geometriasArvores, pintar, tronco } from '../render/cenario-mesh';
 import { materialNatural } from '../render/texturas';
 import type { Terra } from './dados';
+import { encolhe, noGlobo, referencia } from './esfera';
 
 /** Lado de cada quadrado de plantas, em metros. */
 const LADO = 64;
@@ -130,8 +131,11 @@ export class MatoTerra {
   private cx = Infinity;
   private cz = Infinity;
   private faltam = true;
+  /** Lugar no globo em volta do qual as plantas foram montadas. */
+  private readonly lugar = new THREE.Matrix4();
 
   constructor(private readonly terra: Terra) {
+    this.grupo.matrixAutoUpdate = false;
     const [comum, , pinheiro] = geometriasArvores();
     const arbusto = (detalhe: number) =>
       folhagem(
@@ -169,15 +173,21 @@ export class MatoTerra {
     );
   }
 
+  /** Largura, no mapa, dos quadrados da fila j: maior perto dos polos, para medir sempre o mesmo. */
+  private largura(j: number): number {
+    return LADO / encolhe((j + 0.5) * LADO);
+  }
+
   private sortear(i: number, j: number): Float32Array {
     const r = sorteio(i, j);
-    const x0 = i * LADO;
+    const larg = this.largura(j);
+    const x0 = i * larg;
     const z0 = j * LADO;
-    const [quantas, ...chances] = FLORA[this.terra.clima(x0 + LADO / 2, z0 + LADO / 2)];
+    const [quantas, ...chances] = FLORA[this.terra.clima(x0 + larg / 2, z0 + LADO / 2)];
     const s: number[] = [];
     // O número de tentativas varia: clareiras e moitas mais fechadas.
     for (let n = quantas * (0.45 + r() * 1.1) + r(); n >= 1; n--) {
-      const x = x0 + r() * LADO;
+      const x = x0 + r() * larg;
       const z = z0 + r() * LADO;
       let q = r();
       const tam = r();
@@ -188,7 +198,10 @@ export class MatoTerra {
       if (this.terra.costa(x, z) < 5 || this.terra.rio(x, z) > -3) continue;
       const h = this.terra.altura(x, z);
       // Paredão não segura árvore.
-      if (Math.abs(this.terra.altura(x + 3, z) - h) + Math.abs(this.terra.altura(x, z + 3) - h) > 4.2)
+      if (
+        Math.abs(this.terra.altura(x + 3 / encolhe(z), z) - h) + Math.abs(this.terra.altura(x, z + 3) - h) >
+        4.2
+      )
         continue;
       s.push(x, h - 0.25, z, 0.72 + tam * 0.6, giro, planta, tom);
     }
@@ -196,18 +209,25 @@ export class MatoTerra {
   }
 
   /** `x`, `z`: onde a câmera mira; `dist`: distância dela até lá. */
-  atualizar(x: number, z: number, dist: number, ms: number): void {
+  atualizar(x: number, z: number, dist: number, daqui: THREE.Matrix4, ms: number): void {
     this.grupo.visible = dist < 800;
     if (!this.grupo.visible) return;
-    const andou = Math.hypot(x - this.cx, z - this.cz) > 24;
+    this.montarSePreciso(x, z, ms);
+    // As plantas vão junto com o chão quando a câmera anda.
+    this.grupo.matrix.multiplyMatrices(daqui, this.lugar);
+    this.grupo.matrixWorldNeedsUpdate = true;
+  }
+
+  private montarSePreciso(x: number, z: number, ms: number): void {
+    const andou = Math.hypot((x - this.cx) * encolhe(z), z - this.cz) > 24;
     if (!andou && !this.faltam) return;
     if (andou) {
       this.cx = x;
       this.cz = z;
+      referencia(x, z, 0, this.lugar);
     }
     const fim = performance.now() + ms;
     const n = Math.ceil(ALCANCE / LADO);
-    const ci = Math.floor(this.cx / LADO);
     const cj = Math.floor(this.cz / LADO);
     this.faltam = false;
     const perto: Float32Array[] = [];
@@ -216,6 +236,7 @@ export class MatoTerra {
       for (let j = -anel; j <= anel; j++)
         for (let i = -anel; i <= anel; i++) {
           if (Math.max(Math.abs(i), Math.abs(j)) !== anel) continue;
+          const ci = Math.floor(this.cx / this.largura(cj + j));
           const k = `${ci + i}:${cj + j}`;
           let q = this.quadrados.get(k);
           if (!q) {
@@ -239,9 +260,11 @@ export class MatoTerra {
     const e = new THREE.Vector3();
     const cima = new THREE.Vector3(0, 1, 0);
     const cor = new THREE.Color();
+    const paraDentro = this.lugar.clone().invert();
+    const ex = encolhe(this.cz);
     for (const lista of perto)
       for (let k = 0; k < lista.length; k += 7) {
-        const d = Math.hypot(lista[k] - this.cx, lista[k + 2] - this.cz);
+        const d = Math.hypot((lista[k] - this.cx) * ex, lista[k + 2] - this.cz);
         let planta = lista[k + 5] as Planta;
         if (d > LONGE && planta === Planta.Copada) planta = Planta.CopadaLonge;
         if (d > LONGE && planta === Planta.Arbusto) planta = Planta.ArbustoLonge;
@@ -250,7 +273,7 @@ export class MatoTerra {
         const some = Math.min(1, (ALCANCE - d) / 130);
         if (some <= 0) continue;
         const t = lista[k + 3] * some;
-        p.set(lista[k], lista[k + 1], lista[k + 2]);
+        noGlobo(lista[k], lista[k + 2], lista[k + 1], p).applyMatrix4(paraDentro);
         m.compose(p, q.setFromAxisAngle(cima, lista[k + 4]), e.set(t, t * (0.9 + lista[k + 6] * 0.3), t));
         const malha = this.malhas[planta];
         malha.setMatrixAt(n[planta], m);

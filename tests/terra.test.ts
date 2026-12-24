@@ -1,3 +1,6 @@
+import * as THREE from 'three';
+import { dividir, malhaPedaco } from '../src/terra/chao';
+import { noGlobo, RAIO, referencia } from '../src/terra/esfera';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -89,5 +92,50 @@ describe('a Terra', () => {
     const v = em(-1, 33);
     expect(t.altura(v.x, v.z)).toBeCloseTo(t.altura(v.x + 60, v.z + 40), 6);
     expect(t.altura(v.x, v.z)).toBeGreaterThan(20);
+  });
+
+  it('enrola o mapa no globo sem espelhar nem rasgar', () => {
+    const m = new THREE.Matrix4();
+    const p = new THREE.Vector3();
+    for (const [lat, lon] of [
+      [0, 0],
+      [5.4, 36.2],
+      [-55, -70],
+      [80, 179],
+    ]) {
+      const { x, z } = em(lat, lon);
+      referencia(x, z, 7, m);
+      expect(m.determinant()).toBeCloseTo(1, 9);
+      expect(noGlobo(x, z, 7, p).distanceTo(new THREE.Vector3().setFromMatrixPosition(m))).toBeLessThan(1e-6);
+      expect(p.length()).toBeCloseTo(RAIO + 7, 6);
+      // Um passo para leste e outro para o sul andam em +x e +z nos eixos do lugar.
+      const dentro = m.clone().invert();
+      expect(noGlobo(x + 1, z, 7, p).applyMatrix4(dentro).x).toBeGreaterThan(0.1);
+      expect(noGlobo(x, z + 1, 7, p).applyMatrix4(dentro).z).toBeCloseTo(1, 2);
+    }
+    // Os dois lados da emenda são o mesmo lugar.
+    const a = noGlobo(-LARGURA / 2, 5000, 0, new THREE.Vector3());
+    expect(a.distanceTo(noGlobo(LARGURA / 2, 5000, 0, p))).toBeLessThan(1e-6);
+  });
+
+  it('a malha de um pedaço fica na altura certa do globo', () => {
+    const { x, z } = em(62, 105);
+    const g = malhaPedaco(t, x, z, 400, 200);
+    const pos = g.getAttribute('position');
+    const mapa = g.getAttribute('mapa');
+    const m = referencia(x, z, 0, new THREE.Matrix4());
+    for (let j = 1; j < 34; j += 5)
+      for (let i = 1; i < 34; i += 5) {
+        const k = j * 35 + i;
+        const h = new THREE.Vector3().fromBufferAttribute(pos, k).applyMatrix4(m).length() - RAIO;
+        expect(h).toBeCloseTo(t.altura(mapa.getX(k), mapa.getY(k)), 1);
+      }
+  });
+
+  it('dividir cobre a mesma área, com menos pedaços perto do polo', () => {
+    const soma = (a: [number, number, number, number][]) => a.reduce((s, x) => s + x[2] * x[3], 0);
+    expect(dividir([0, 0, 1000, 1000])).toHaveLength(4);
+    expect(dividir([0, 19000, 1000, 1000])).toHaveLength(2);
+    for (const z of [0, 19000]) expect(soma(dividir([0, z, 1000, 1000]))).toBe(1e6);
   });
 });

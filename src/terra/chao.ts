@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { ALTURA, LARGURA, type Terra } from './dados';
+import { ALTURA, type Terra } from './dados';
+import { encolhe, noGlobo, RAIO, referencia } from './esfera';
 
 /** Quadrados por lado de cada pedaço. */
 const Q = 32;
@@ -10,6 +11,8 @@ const NIVEL_MAX = 9;
 /** Divide enquanto a câmera estiver a menos de tantos lados do pedaço. */
 const PERTO = 1.5;
 const GUARDADOS = 420;
+/** Montanha mais alta possível, para saber o que aparece atrás do horizonte. */
+const PICO = 170;
 
 const INDICES = (() => {
   const s = new Uint16Array((P - 1) * (P - 1) * 6);
@@ -23,36 +26,51 @@ const INDICES = (() => {
   return new THREE.BufferAttribute(s, 1);
 })();
 
-/** Malha de um pedaço do planeta, com a origem no centro dele. */
-export function malhaPedaco(terra: Terra, cx: number, cz: number, lado: number): THREE.BufferGeometry {
-  const passo = lado / Q;
+/**
+ * Malha de um pedaço do globo, com a origem no centro dele. `normal` está nos eixos do lugar (leste,
+ * cima, sul), e `mapa` guarda onde cada ponto fica no mapa.
+ */
+export function malhaPedaco(
+  terra: Terra,
+  cx: number,
+  cz: number,
+  larg: number,
+  lado: number,
+): THREE.BufferGeometry {
+  const px = larg / Q;
+  const pz = lado / Q;
   const alt = new Float32Array(P * P);
   // Uma volta além do pedaço: as normais da borda batem com as do vizinho.
   for (let j = 0; j < P; j++)
     for (let i = 0; i < P; i++)
-      alt[j * P + i] = terra.altura(cx + (i - 1) * passo - lado / 2, cz + (j - 1) * passo - lado / 2);
+      alt[j * P + i] = terra.altura(cx + (i - 1) * px - larg / 2, cz + (j - 1) * pz - lado / 2);
   const pos = new Float32Array(P * P * 3);
   const nor = new Float32Array(P * P * 3);
+  const mapa = new Float32Array(P * P * 2);
+  const paraDentro = referencia(cx, cz, 0, new THREE.Matrix4()).invert();
+  const v = new THREE.Vector3();
   const saia = 1 + lado * 0.04;
-  for (let j = 0; j < P; j++)
+  for (let j = 0; j < P; j++) {
+    const jj = Math.min(Q + 1, Math.max(1, j));
+    const z = cz + (jj - 1) * pz - lado / 2;
+    const ex = encolhe(z);
     for (let i = 0; i < P; i++) {
-      const k = (j * P + i) * 3;
+      const k = j * P + i;
       const ii = Math.min(Q + 1, Math.max(1, i));
-      const jj = Math.min(Q + 1, Math.max(1, j));
+      const x = cx + (ii - 1) * px - larg / 2;
       const m = jj * P + ii;
-      pos[k] = (ii - 1) * passo - lado / 2;
-      pos[k + 1] = alt[m] - (ii !== i || jj !== j ? saia : 0);
-      pos[k + 2] = (jj - 1) * passo - lado / 2;
-      const nx = alt[m - 1] - alt[m + 1];
-      const nz = alt[m - P] - alt[m + P];
-      const l = 1 / Math.hypot(nx, 2 * passo, nz);
-      nor[k] = nx * l;
-      nor[k + 1] = 2 * passo * l;
-      nor[k + 2] = nz * l;
+      noGlobo(x, z, alt[m] - (ii !== i || jj !== j ? saia : 0), v).applyMatrix4(paraDentro);
+      v.toArray(pos, k * 3);
+      v.set((alt[m - 1] - alt[m + 1]) / (2 * px * ex), 1, (alt[m - P] - alt[m + P]) / (2 * pz));
+      v.normalize().toArray(nor, k * 3);
+      mapa[k * 2] = x;
+      mapa[k * 2 + 1] = z;
     }
+  }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  g.setAttribute('mapa', new THREE.BufferAttribute(mapa, 2));
   g.setIndex(INDICES);
   g.computeBoundingSphere();
   return g;
@@ -60,18 +78,43 @@ export function malhaPedaco(terra: Terra, cx: number, cz: number, lado: number):
 
 interface Pedaco {
   mesh: THREE.Mesh;
+  /** Lugar do pedaço no globo. */
+  lugar: THREE.Matrix4;
   usado: number;
+}
+
+/** x, z do centro, largura e lado no mapa. */
+type Area = [x: number, z: number, larg: number, lado: number];
+
+/** Em que pedaços um pedaço se divide: perto dos polos, onde ele é estreito, só de norte a sul. */
+export function dividir([x, z, larg, lado]: Area): Area[] {
+  const q = lado / 4;
+  const maisLargo = encolhe(Math.max(0, Math.abs(z) - lado / 2));
+  if (larg * maisLargo < lado * 0.6)
+    return [
+      [x, z - q, larg, lado / 2],
+      [x, z + q, larg, lado / 2],
+    ];
+  const p = larg / 4;
+  return [-p, p].flatMap((dx) => [-q, q].map((dz): Area => [x + dx, z + dz, larg / 2, lado / 2]));
 }
 
 /**
  * O chão do planeta em pedaços: pequenos e detalhados perto da câmera, grandes longe. Um pedaço só
- * dá lugar aos quatro menores quando todos estão prontos, então nunca aparece buraco.
+ * dá lugar aos menores quando todos estão prontos, então nunca aparece buraco.
  */
 export class ChaoTerra {
   readonly grupo = new THREE.Group();
   private readonly pedacos = new Map<string, Pedaco>();
   private quadro = 0;
-  private fila: { chave: string; x: number; z: number; lado: number; urgencia: number }[] = [];
+  private fila: { chave: string; area: Area; urgencia: number }[] = [];
+  /** Câmera no globo, e onde ela está no mapa. */
+  private readonly cam = new THREE.Vector3();
+  private camX = 0;
+  private camZ = 0;
+  /** Ângulo, visto do centro da Terra, até onde algo ainda aparece. */
+  private alcance = 0;
+  private readonly ponto = new THREE.Vector3();
 
   constructor(
     private readonly terra: Terra,
@@ -83,73 +126,83 @@ export class ChaoTerra {
     return this.fila.length;
   }
 
-  /** `ms`: quanto tempo pode gastar criando pedaços neste quadro. */
-  atualizar(camera: THREE.Vector3, ms: number): void {
+  /**
+   * `camera`: posição na cena; `alvo`: referência do ponto que está na origem da cena.
+   * `ms`: quanto tempo pode gastar criando pedaços neste quadro.
+   */
+  atualizar(camera: THREE.Vector3, alvo: THREE.Matrix4, ms: number): void {
     this.quadro++;
     this.fila = [];
     for (const p of this.pedacos.values()) p.mesh.visible = false;
-    const lado = ALTURA;
-    // O mapa dá a volta: desenha também as cópias dos dois lados.
-    for (let c = -3; c <= 2; c++) this.visitar(camera, c * lado + lado / 2, 0, lado, 0);
+    const c = this.cam.copy(camera).applyMatrix4(alvo);
+    const r = c.length();
+    this.camX = Math.atan2(c.x, c.z) * RAIO;
+    this.camZ = -Math.asin(c.y / r) * RAIO;
+    this.alcance = Math.acos(Math.min(1, RAIO / r)) + Math.acos(RAIO / (RAIO + PICO));
+    for (const x of [-ALTURA / 2, ALTURA / 2]) this.visitar([x, 0, ALTURA, ALTURA], 0);
     this.fila.sort((a, b) => a.urgencia - b.urgencia);
     const fim = performance.now() + ms;
     for (const f of this.fila) {
-      this.criar(f.chave, f.x, f.z, f.lado);
+      this.criar(f.chave, f.area);
       if (performance.now() > fim) break;
+    }
+    const daqui = alvo.clone().invert();
+    for (const p of this.pedacos.values()) {
+      if (!p.mesh.visible) continue;
+      p.mesh.matrix.multiplyMatrices(daqui, p.lugar);
+      p.mesh.matrixWorldNeedsUpdate = true;
     }
     if (this.pedacos.size > GUARDADOS) this.limpar();
   }
 
-  private visitar(cam: THREE.Vector3, x: number, z: number, lado: number, nivel: number): void {
-    const m = lado / 2;
-    const dist = Math.hypot(
-      Math.max(0, Math.abs(cam.x - x) - m),
-      cam.y,
-      Math.max(0, Math.abs(cam.z - z) - m),
-    );
-    if (nivel === 0 && dist > LARGURA) return;
-    const chave = `${lado}:${x}:${z}`;
+  private visitar(area: Area, nivel: number): void {
+    const [x, z, larg, lado] = area;
+    // Ponto do pedaço mais perto da câmera, dando a volta no globo pelo lado mais curto.
+    const volta = 2 * ALTURA;
+    let dx = this.camX - x;
+    dx -= Math.round(dx / volta) * volta;
+    const px = x + Math.max(-larg / 2, Math.min(larg / 2, dx));
+    const pz = z + Math.max(-lado / 2, Math.min(lado / 2, this.camZ - z));
+    const p = noGlobo(px, pz, 0, this.ponto);
+    const dist = p.distanceTo(this.cam);
+    const angulo = Math.acos(Math.min(1, p.dot(this.cam) / (RAIO * this.cam.length())));
+    // Atrás do horizonte (com folga: o ponto mais perto é aproximado nos pedaços enormes).
+    if (nivel > 2 && angulo > this.alcance + (lado / RAIO) * 0.3) return;
+
+    const chave = area.join(':');
     const eu = this.pedacos.get(chave);
     if (nivel < NIVEL_MAX && dist < lado * PERTO) {
-      const q = lado / 4;
-      const filhos = [
-        [x - q, z - q],
-        [x + q, z - q],
-        [x - q, z + q],
-        [x + q, z + q],
-      ];
+      const filhos = dividir(area);
       let prontos = true;
-      for (const [fx, fz] of filhos) {
-        const k = `${m}:${fx}:${fz}`;
-        const f = this.pedacos.get(k);
-        if (f) f.usado = this.quadro;
+      for (const f of filhos) {
+        const k = f.join(':');
+        const q = this.pedacos.get(k);
+        if (q) q.usado = this.quadro;
         else {
           prontos = false;
-          this.fila.push({ chave: k, x: fx, z: fz, lado: m, urgencia: nivel * 1e5 + dist });
+          this.fila.push({ chave: k, area: f, urgencia: nivel * 1e6 + dist });
         }
       }
-      // Sem o pai pronto não há o que mostrar no lugar: melhor descer do que deixar buraco.
       if (prontos) {
         if (eu) eu.usado = this.quadro;
-        for (const [fx, fz] of filhos) this.visitar(cam, fx, fz, m, nivel + 1);
+        for (const f of filhos) this.visitar(f, nivel + 1);
         return;
       }
     }
     if (eu) {
       eu.usado = this.quadro;
       eu.mesh.visible = true;
-    } else this.fila.push({ chave, x, z, lado, urgencia: -1 });
+    } else this.fila.push({ chave, area, urgencia: -1 });
   }
 
-  private criar(chave: string, x: number, z: number, lado: number): void {
+  private criar(chave: string, area: Area): void {
     if (this.pedacos.has(chave)) return;
-    const mesh = new THREE.Mesh(malhaPedaco(this.terra, x, z, lado), this.material);
-    mesh.position.set(x, 0, z);
+    const mesh = new THREE.Mesh(malhaPedaco(this.terra, ...area), this.material);
     mesh.visible = false;
-    mesh.updateMatrix();
     mesh.matrixAutoUpdate = false;
     this.grupo.add(mesh);
-    this.pedacos.set(chave, { mesh, usado: this.quadro });
+    const lugar = referencia(area[0], area[1], 0, new THREE.Matrix4());
+    this.pedacos.set(chave, { mesh, lugar, usado: this.quadro });
   }
 
   /** Joga fora os pedaços que não aparecem há mais tempo. */

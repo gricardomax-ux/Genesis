@@ -127,6 +127,11 @@ def relevo():
             u = (((np.arange(W2) + 0.5 + sx) / W2 + (LON0 + 180) / 360) % 1) * lado - 0.5
             soma += nd.map_coordinates(merc, np.meshgrid(v, u, indexing='ij'), order=1, mode='grid-wrap')
     h = soma / 9
+    # A base para em 85 graus e traz a rocha sob o gelo: rumo ao Polo Sul, sobe aos poucos ao planalto de gelo, de uns 2800 m.
+    lat = 90 - (np.arange(H2) + 0.5) / H2 * 180
+    t = np.clip((-lat - 73) / 12, 0, 1)[:, None]
+    t = t * t * (3 - 2 * t)
+    h = h * (1 - t) + 2800 * t
     # Lagos: a superfície inteira na mesma altura.
     im = Image.new('I', (W2, H2), 0)
     p = ImageDraw.Draw(im)

@@ -1,7 +1,7 @@
 import { ARQUIVOS, montar, type Arquivo, type DadosTerra } from './dados';
 
 /** Muda quando os arquivos mudam, para o celular não ficar com os antigos. */
-const VERSAO = '1';
+const VERSAO = '2';
 const TOTAL = 8_100_000;
 
 /** Baixa e monta o planeta. `aoAndar` recebe a fração já baixada. */

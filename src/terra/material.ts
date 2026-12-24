@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { AMBIENTE, RUIDO } from '../render/texturas';
+import { RAIO } from './esfera';
 import { AFINA_RIO, ALTURA, LARGURA, NC, NR, PASSO_BEIRA, subir, type DadosTerra } from './dados';
 
 function textura(
@@ -82,29 +83,40 @@ function texturaRelevo(d: DadosTerra): THREE.DataTexture {
   return textura(s, NR.l, NR.a, THREE.RGFormat, 2);
 }
 
+/** Tamanho de uma textura que cabe `n` vezes na volta da Terra: não aparece emenda. */
+const volta = (n: number) => (LARGURA / n).toFixed(4);
+
 /** Chão e água do planeta num material só: a beira é recortada ponto a ponto, nítida em qualquer zoom. */
 export function materialTerra(
   d: DadosTerra,
   cor: Uint8ClampedArray,
   maximo: number,
-): { material: THREE.MeshLambertMaterial; texturas: THREE.Texture[] } {
+): {
+  material: THREE.MeshLambertMaterial;
+  texturas: THREE.Texture[];
+  globo: { uNorte: { value: THREE.Vector3 }; uAlto: { value: number } };
+} {
   const agua = texturaAgua(d, maximo);
   const tons = texturaCor(d, cor);
   const relevo = texturaRelevo(d);
+  const globo = { uNorte: { value: new THREE.Vector3(0, 1, 0) }, uAlto: { value: 0 } };
   const mat = new THREE.MeshLambertMaterial();
   mat.customProgramCacheKey = () => 'terra';
   mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, AMBIENTE, {
+    Object.assign(s.uniforms, AMBIENTE, globo, {
       uRuido: RUIDO,
       uAgua: { value: agua },
       uCor: { value: tons },
       uRelevo: { value: relevo },
     });
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vMundo;\nvarying vec3 vChao;')
+      .replace(
+        '#include <common>',
+        '#include <common>\nattribute vec2 mapa;\nvarying vec3 vMundo;\nvarying vec3 vChao;\nvarying vec2 vMapa;',
+      )
       .replace(
         '#include <begin_vertex>',
-        '#include <begin_vertex>\n  vMundo = (modelMatrix * vec4(position, 1.0)).xyz;\n  vChao = normal;',
+        '#include <begin_vertex>\n  vMundo = (modelMatrix * vec4(position, 1.0)).xyz;\n  vChao = normal;\n  vMapa = mapa;',
       );
     s.fragmentShader = s.fragmentShader
       .replace(
@@ -112,6 +124,9 @@ export function materialTerra(
         `#include <common>
         varying vec3 vMundo;
         varying vec3 vChao;
+        varying vec2 vMapa;
+        uniform vec3 uNorte;
+        uniform float uAlto;
         uniform sampler2D uRuido;
         uniform sampler2D uAgua;
         uniform sampler2D uCor;
@@ -122,15 +137,24 @@ export function materialTerra(
       )
       .replace(
         '#include <color_fragment>',
-        `vec2 pm = vMundo.xz;
+        `// Eixos do lugar no globo: leste, cima e sul.
+        vec3 cima = normalize(vMundo + vec3(0.0, ${RAIO.toFixed(1)}, 0.0));
+        vec3 leste = cross(uNorte, cima);
+        float estreito = max(length(leste), 0.02);
+        leste = normalize(leste);
+        vec3 sul = cross(leste, cima);
+        vec2 uvm = vec2(vMapa.x / ${LARGURA.toFixed(1)}, vMapa.y / ${ALTURA.toFixed(1)}) + 0.5;
+        // Perto dos polos o mapa é espremido de leste a oeste: estica as texturas em etapas, com a
+        // troca numa linha irregular para não se notar.
+        float etapa = floor(-log2(estreito) + 0.5 + (texture2D(uRuido, vMapa / 1250.0).r - 0.5) * 0.3);
+        vec2 pm = vec2(vMapa.x * exp2(-min(etapa, 5.0)), vMapa.y);
         float longe = length(vViewPosition);
         float perto = 1.0 - smoothstep(60.0, 420.0, longe);
         float medio = 1.0 - smoothstep(400.0, 2600.0, longe);
-        vec2 uvm = vec2(pm.x / ${LARGURA.toFixed(1)}, pm.y / ${ALTURA.toFixed(1)}) + 0.5;
-        float larga = texture2D(uRuido, pm / 310.0).r;
-        float media = texture2D(uRuido, pm / 61.0 + 0.37).r;
-        float grao = texture2D(uRuido, pm / 9.0).g;
-        float fino = texture2D(uRuido, pm.yx / 2.3).g;
+        float larga = texture2D(uRuido, pm / ${volta(256)}).r;
+        float media = texture2D(uRuido, pm / ${volta(1312)} + 0.37).r;
+        float grao = texture2D(uRuido, pm / ${volta(8888)}).g;
+        float fino = texture2D(uRuido, pm.yx / ${volta(34784)}).g;
         // Beira da água, em metros (positivo = terra), com um recorte miúdo que os dados não têm.
         float beira = (texture2D(uAgua, uvm).r * 255.0 - 128.0) * ${PASSO_BEIRA.toFixed(3)} + ((media - 0.5) * 3.4 + (grao - 0.5) * 0.7) * medio;
         float borda = max(fwidth(beira), 0.12);
@@ -139,6 +163,7 @@ export function materialTerra(
 
         // A inclinação vem do relevo real; de perto, também dos morrinhos da malha.
         vec2 inc = (texture2D(uRelevo, uvm).rg * 255.0 - 128.0) / 60.0;
+        inc.x /= max(estreito, 0.15);
         vec3 nLonge = normalize(vec3(-inc.x * 1.5, 1.0, -inc.y * 1.5));
         vec3 nChao = normalize(mix(nLonge, normalize(vChao), 1.0 - smoothstep(250.0, 900.0, longe)));
 
@@ -154,6 +179,8 @@ export function materialTerra(
         chao *= 1.0 + ((m1 - 0.5) * 0.55 + (m2 - 0.5) * 0.45) * (1.0 - smoothstep(2500.0, 9000.0, longe));
         chao *= 1.0 + (fino - 0.5) * 0.8 * perto;
         float gelo = smoothstep(0.55, 0.8, min(chao.r, min(chao.g, chao.b)));
+        // Gelo com ondulações, sem estourar no branco.
+        chao = mix(chao, vec3(0.70, 0.76, 0.82) * (0.84 + 0.22 * larga + 0.12 * media), gelo * 0.85);
         float rocha = smoothstep(0.74, 0.54, nChao.y + (grao - 0.5) * 0.2) * (1.0 - gelo) * medio;
         chao = mix(chao, vec3(0.25, 0.225, 0.20) * (0.6 + media * 0.5 + grao * 0.5), rocha * 0.8);
         // Praia só no mar; na água doce, margem de terra úmida.
@@ -168,38 +195,48 @@ export function materialTerra(
         mar = mix(mar, vec3(0.005, 0.032, 0.09), smoothstep(0.45, 1.0, prof));
         mar = mix(vec3(0.022, 0.095, 0.115), mar, maritimo);
         float faixa = -beira + media * 1.4 + sin(uTempo * 0.7 + media * 9.0) * 0.35;
-        float espuma = smoothstep(2.0, 0.8, faixa) * (0.4 + 0.6 * texture2D(uRuido, pm / 5.0 + uTempo * 0.02).g) * maritimo * medio;
+        float espuma = smoothstep(2.0, 0.8, faixa) * (0.4 + 0.6 * texture2D(uRuido, pm / ${volta(16000)} + uTempo * 0.02).g) * maritimo * medio;
         mar = mix(mar, vec3(0.9), espuma);
         diffuseColor.rgb = mix(chao, mar, agua);`,
       )
       .replace(
         '#include <normal_fragment_begin>',
         `float e = 0.35;
-        float hx = texture2D(uRuido, (pm + vec2(e, 0.0)) / 9.0).g - grao;
-        float hz = texture2D(uRuido, (pm + vec2(0.0, e)) / 9.0).g - grao;
+        float hx = texture2D(uRuido, (pm + vec2(e, 0.0)) / ${volta(8888)}).g - grao;
+        float hz = texture2D(uRuido, (pm + vec2(0.0, e)) / ${volta(8888)}).g - grao;
         nChao = normalize(nChao - vec3(hx, 0.0, hz) * (0.8 + 2.4 * rocha) * perto);
-        float o1 = texture2D(uRuido, pm / 34.0 + uTempo * vec2(0.011, 0.007)).r;
-        float o2 = texture2D(uRuido, pm.yx / 13.0 - uTempo * vec2(0.013, 0.019)).r;
-        float o3 = texture2D(uRuido, pm / 190.0 + uTempo * 0.002).r;
+        float o1 = texture2D(uRuido, pm / ${volta(2352)} + uTempo * vec2(0.011, 0.007)).r;
+        float o2 = texture2D(uRuido, pm.yx / ${volta(6152)} - uTempo * vec2(0.013, 0.019)).r;
+        float o3 = texture2D(uRuido, pm / ${volta(424)} + uTempo * 0.002).r;
         vec2 on = vec2(o1 - o2, o2 - o3) * mix(0.32, 0.0, smoothstep(80.0, 1600.0, longe));
         vec3 nAgua = normalize(vec3(on.x, 1.0, on.y));
-        vec3 normal = normalize((viewMatrix * vec4(mix(nChao, nAgua, agua), 0.0)).xyz);
+        vec3 nLugar = mix(nChao, nAgua, agua);
+        vec3 normal = normalize((viewMatrix * vec4(leste * nLugar.x + cima * nLugar.y + sul * nLugar.z, 0.0)).xyz);
         vec3 nonPerturbedNormal = normal;`,
       )
       .replace(
         '#include <opaque_fragment>',
-        `if (agua > 0.0) {
-          vec3 paraCamera = normalize(cameraPosition - vMundo);
+        `vec3 olhar = normalize(cameraPosition - vMundo);
+        if (agua > 0.0) {
+          vec3 paraCamera = vec3(dot(olhar, leste), dot(olhar, cima), dot(olhar, sul));
+          vec3 sol = vec3(dot(uSol, leste), dot(uSol, cima), dot(uSol, sul));
           float fres = pow(1.0 - max(dot(nAgua, paraCamera), 0.0), 4.0) * (1.0 - espuma) * agua;
           #ifdef USE_FOG
-            outgoingLight = mix(outgoingLight, fogColor * vec3(0.72, 0.86, 0.98), clamp(0.015 + fres * mix(0.75, 0.35, smoothstep(600.0, 4000.0, longe)), 0.0, 0.6) * agua);
+            outgoingLight = mix(outgoingLight, fogColor * vec3(0.72, 0.86, 0.98), clamp(0.015 + fres * mix(0.75, 0.35, smoothstep(600.0, 4000.0, longe)), 0.0, 0.6) * agua * (1.0 - uAlto));
           #endif
           outgoingLight *= 1.0 + (on.x + on.y) * 0.8 * agua;
-          float brilho = pow(max(dot(reflect(-uSol, nAgua), paraCamera), 0.0), 180.0);
+          float brilho = pow(max(dot(reflect(-sol, nAgua), paraCamera), 0.0), 180.0);
           outgoingLight += uLuzSol * brilho * 0.8 * (1.0 - espuma) * agua * medio;
+          // Do espaço, o sol aparece no mar como uma mancha larga.
+          float largo = pow(max(dot(reflect(-sol, vec3(0.0, 1.0, 0.0)), paraCamera), 0.0), 70.0);
+          outgoingLight += uLuzSol * largo * 0.07 * agua * uAlto;
         }
+        // A atmosfera azula a beira do globo, do lado em que é dia.
+        float beirada = pow(1.0 - max(dot(cima, olhar), 0.0), 4.2);
+        float dia = smoothstep(-0.2, 0.4, dot(cima, uSol));
+        outgoingLight = mix(outgoingLight, vec3(0.20, 0.46, 0.95) * dia, clamp(0.02 + beirada * 0.7, 0.0, 0.75) * uAlto);
         #include <opaque_fragment>`,
       );
   };
-  return { material: mat, texturas: [agua, tons, relevo] };
+  return { material: mat, texturas: [agua, tons, relevo], globo };
 }
