@@ -16,7 +16,7 @@ export function pintar(geo: THREE.BufferGeometry, cor: string): THREE.BufferGeom
   return g;
 }
 
-function tronco(altura: number): THREE.BufferGeometry {
+export function tronco(altura: number): THREE.BufferGeometry {
   const g = new THREE.CylinderGeometry(0.25, 0.4, altura, 5);
   g.translate(0, altura / 2, 0);
   return pintar(g, '#6b4a2f');
@@ -62,10 +62,15 @@ function amassar(g: THREE.BufferGeometry, forca: number): THREE.BufferGeometry {
  * Folhagem: vários tufos irregulares. A luz trata a copa como um volume só (normais para fora do
  * centro), e as folhas de baixo e de dentro ficam mais escuras.
  */
-function folhagem(tufos: [number, number, number, number][], cor: string, base = 0.45): THREE.BufferGeometry {
+export function folhagem(
+  tufos: [number, number, number, number][],
+  cor: string,
+  base = 0.45,
+  detalhe = 1,
+): THREE.BufferGeometry {
   const g = mergeGeometries(
     tufos.map(([x, y, z, r]) => {
-      const t = amassar(new THREE.IcosahedronGeometry(r, 1), 0.34);
+      const t = amassar(new THREE.IcosahedronGeometry(r, detalhe), 0.34);
       t.translate(x, y, z);
       return pintar(t, cor);
     }),
@@ -90,7 +95,7 @@ function folhagem(tufos: [number, number, number, number][], cor: string, base =
 }
 
 /** Árvore comum, frutífera e pinheiro. */
-function geometriasArvores(): THREE.BufferGeometry[] {
+export function geometriasArvores(): THREE.BufferGeometry[] {
   const comum = mergeGeometries([
     tronco(4),
     folhagem(

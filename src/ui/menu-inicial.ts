@@ -12,6 +12,7 @@ export interface AcoesMenu {
   apagar: (id: string) => Promise<void>;
   exportar: (id: string) => Promise<void>;
   importar: (arquivo: File) => Promise<string>;
+  planeta: () => void;
 }
 
 /** Semente curta e fácil de ditar. Fora da simulação, então pode usar crypto. */
@@ -194,6 +195,12 @@ export class MenuInicial {
     this.caixa.append(
       this.botao('Novo mundo', ultimo ? 'grande' : 'principal grande', () => this.ir('criar')),
       this.botao('Carregar mundo', 'grande', () => this.ir('carregar')),
+      this.botao(
+        'A Terra (teste)',
+        'grande',
+        () => this.acoes.planeta(),
+        'O mapa do mundo real, ainda sem gente',
+      ),
       this.botao('Configurações', 'grande', () => this.ir('config')),
     );
   }

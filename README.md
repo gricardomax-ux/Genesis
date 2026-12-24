@@ -82,6 +82,7 @@ No Android, abra o link no Chrome e use **⋮ → Adicionar à tela inicial** (o
   - Falando com um grupo, a IA só interpreta a frase (um pedido só) e cada pessoa decide pelas regras do jogo.
   - Precisa de internet. O jogo fala com um servidor pequeno (`servidor/`, na Vercel), que guarda a chave da IA e nunca a mostra. São enviados a frase e a descrição da pessoa do jogo. Sem internet, as outras abas funcionam como antes.
 - **Atualização: procurar pessoas.** Em Sociedade → 🔍 Pessoas, procure por nome (aceita pedaço e uma letra errada), povo, idade, jeito ("mulher corajosa"), estado ("doente", "com fome"), o que sabe ("sabe pescar") ou no que acredita. Dá para juntar tudo na mesma busca. Toque no resultado para ir até a pessoa.
+- **Atualização: a Terra (teste).** No menu, "A Terra (teste)" abre o mapa do mundo real em miniatura (1 m no jogo ≈ 1 km), com litoral, relevo, rios, lagos e climas de verdade, do planeta inteiro até o chão. Ainda sem gente: é a primeira etapa para o jogo passar a acontecer nela.
 
 ## Como rodar
 
@@ -134,3 +135,12 @@ src/
 `src/sim/salvar.ts` tira uma "foto" só do que muda: pessoas, grupos, crenças, construções, animais, diário, estatísticas e o estado do gerador de números aleatórios. Terreno, cenário e caminhos são refeitos pela semente. Ao abrir, um mundo novo é criado com a mesma configuração e a foto é aplicada por cima. Um teste garante que o mundo aberto continua idêntico ao que nunca foi salvo.
 
 **Cuidado ao mudar o jogo:** os mundos salvos dependem de o gerador de terreno dar sempre o mesmo resultado para a mesma semente. Ações, conhecimentos e traços novos devem entrar no **fim** das listas, para não embaralhar os mundos antigos.
+
+## Dados da Terra
+
+Os arquivos de `public/terra` são feitos por `scripts/terra/assar.py` a partir de:
+
+- Litoral, lagos e rios: [Natural Earth](https://www.naturalearthdata.com/) 1:10m (domínio público).
+- Relevo: [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) (Mapzen/Tilezen), com dados de SRTM, GMTED2010 e ETOPO1, entre outros.
+- Clima: Beck et al. (2018), _Present and future Köppen-Geiger climate classification maps at 1-km resolution_, Scientific Data (CC BY 4.0), reduzido e recortado.
+- Cor do chão: Blue Marble, NASA (domínio público), sem a neve de inverno.

@@ -13,6 +13,12 @@ export interface OpcoesCamera {
   altura: (x: number, z: number) => number;
   /** Chamado quando o jogador dá um toque rápido (sem arrastar). */
   aoTocar?: (xTela: number, yTela: number) => void;
+  /** Distância máxima até o chão. */
+  distMax?: number;
+  /** Largura de um mapa que dá a volta: passando de um lado, sai do outro. */
+  volta?: number;
+  /** Menor inclinação permitida a cada distância. */
+  inclMin?: (dist: number) => number;
 }
 
 const DIST_MIN = 5;
@@ -44,6 +50,9 @@ export class CameraControle {
   private gesto: { dist: number; angulo: number; meioY: number } | null = null;
   private teclas = new Set<string>();
   private botaoMouse = -1;
+  /** Desligada, ignora os toques (há outra câmera usando a mesma tela). */
+  ativa = true;
+  private readonly fim = new AbortController();
 
   /** Quando definido, a câmera segue esta posição suavemente. */
   seguir: (() => THREE.Vector3 | null) | null = null;
@@ -54,18 +63,23 @@ export class CameraControle {
     private readonly op: OpcoesCamera,
   ) {
     el.style.touchAction = 'none';
-    el.addEventListener('pointerdown', this.aoApertar);
-    el.addEventListener('pointermove', this.aoMover);
-    el.addEventListener('pointerup', this.aoSoltar);
-    el.addEventListener('pointercancel', this.aoSoltar);
-    el.addEventListener('wheel', this.aoRolar, { passive: false });
-    el.addEventListener('contextmenu', (e) => e.preventDefault());
-    window.addEventListener('keydown', (e) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      this.teclas.add(e.key.toLowerCase());
-    });
-    window.addEventListener('keyup', (e) => this.teclas.delete(e.key.toLowerCase()));
-    window.addEventListener('blur', () => this.teclas.clear());
+    const { signal } = this.fim;
+    el.addEventListener('pointerdown', this.aoApertar, { signal });
+    el.addEventListener('pointermove', this.aoMover, { signal });
+    el.addEventListener('pointerup', this.aoSoltar, { signal });
+    el.addEventListener('pointercancel', this.aoSoltar, { signal });
+    el.addEventListener('wheel', this.aoRolar, { passive: false, signal });
+    el.addEventListener('contextmenu', (e) => e.preventDefault(), { signal });
+    window.addEventListener(
+      'keydown',
+      (e) => {
+        if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+        this.teclas.add(e.key.toLowerCase());
+      },
+      { signal },
+    );
+    window.addEventListener('keyup', (e) => this.teclas.delete(e.key.toLowerCase()), { signal });
+    window.addEventListener('blur', () => this.teclas.clear(), { signal });
   }
 
   /** Posiciona a câmera de uma vez (sem suavizar). */
@@ -89,10 +103,17 @@ export class CameraControle {
     this.alvoS.copy(this.alvo);
     this.dist = this.distS = dist;
     this.giroS = this.giro;
-    this.inclS = this.incl;
+    this.inclS = this.inclinacao();
+  }
+
+  /** Solta a tela de vez. */
+  desligar(): void {
+    this.ativa = false;
+    this.fim.abort();
   }
 
   private aoApertar = (e: PointerEvent) => {
+    if (!this.ativa) return;
     this.el.setPointerCapture(e.pointerId);
     this.ponteiros.set(e.pointerId, {
       x: e.clientX,
@@ -135,7 +156,7 @@ export class CameraControle {
         if (da < -Math.PI) da += Math.PI * 2;
         this.giro += da; // dedos no sentido horário giram a câmera no mesmo sentido
         // Dois dedos para cima/baixo: inclinação.
-        this.incl += (meioY - this.gesto.meioY) * 0.004;
+        this.incl = this.inclinacao() + (meioY - this.gesto.meioY) * 0.004;
         this.limitar();
       }
       this.gesto = { dist, angulo, meioY };
@@ -156,6 +177,7 @@ export class CameraControle {
 
   private aoRolar = (e: WheelEvent) => {
     e.preventDefault();
+    if (!this.ativa) return;
     this.dist *= Math.exp(e.deltaY * 0.0012);
     this.limitar();
   };
@@ -178,15 +200,25 @@ export class CameraControle {
 
   private girar(dGiro: number, dIncl: number): void {
     this.giro -= dGiro;
-    this.incl += dIncl;
+    this.incl = this.inclinacao() + dIncl;
     this.limitar();
   }
 
+  /** Inclinação em uso: longe do chão pode ser maior que a pedida, e volta a ela ao aproximar. */
+  private inclinacao(): number {
+    return Math.max(this.op.inclMin?.(this.dist) ?? INCL_MIN, this.incl);
+  }
+
   private limitar(): void {
-    this.dist = Math.min(DIST_MAX, Math.max(DIST_MIN, this.dist));
+    this.dist = Math.min(this.op.distMax ?? DIST_MAX, Math.max(DIST_MIN, this.dist));
     this.incl = Math.min(INCL_MAX, Math.max(INCL_MIN, this.incl));
     const l = this.op.limite;
-    this.alvo.x = Math.min(l, Math.max(-l, this.alvo.x));
+    const v = this.op.volta;
+    if (v) {
+      const d = Math.round(this.alvo.x / v) * v;
+      this.alvo.x -= d;
+      this.alvoS.x -= d;
+    } else this.alvo.x = Math.min(l, Math.max(-l, this.alvo.x));
     this.alvo.z = Math.min(l, Math.max(-l, this.alvo.z));
   }
 
@@ -219,7 +251,7 @@ export class CameraControle {
     this.alvoS.lerp(this.alvo, f);
     this.distS += (this.dist - this.distS) * f;
     this.giroS += (this.giro - this.giroS) * f;
-    this.inclS += (this.incl - this.inclS) * f;
+    this.inclS += (this.inclinacao() - this.inclS) * f;
     const hAlvo = Math.max(0, this.op.altura(this.alvoS.x, this.alvoS.z));
     this.alturaAlvo += (hAlvo - this.alturaAlvo) * f;
 

@@ -41,6 +41,7 @@ import { CartaoLeitura, PainelPoderes } from './ui/poderes';
 import type { Poder, TipoClima } from './shared/poderes';
 import { Som, type Arredores } from './som/som';
 import { iniciarPwa } from './pwa';
+import type { Planeta } from './terra/planeta';
 
 const canvas = document.getElementById('tela') as HTMLCanvasElement;
 const cena = new Cena(canvas);
@@ -426,10 +427,55 @@ const menu = new MenuInicial({
     gravarMarcados(id, m.marcados);
     return m.resumo.config.nome;
   },
+  planeta: () => void abrirPlaneta(),
 });
 raizUi.append(menu.el, avisoDeitar.el);
 raizUi.classList.add('sem-mundo');
 history.replaceState(null, '');
+
+/** O planeta de teste, quando aberto (só o mapa, sem simulação). */
+let planeta: Planeta | null = null;
+let abrindoPlaneta = false;
+async function abrirPlaneta(): Promise<void> {
+  if (planeta || abrindoPlaneta || noMundo) return;
+  abrindoPlaneta = true;
+  void deitarTela();
+  hud.mostrarCarregando(true, 'Baixando a Terra…');
+  try {
+    const m = await import('./terra/planeta');
+    const p = await m.Planeta.abrir(
+      cena,
+      ceu,
+      raizUi,
+      (f) =>
+        hud.mostrarCarregando(
+          true,
+          f < 1 ? `Baixando a Terra… ${Math.round(f * 100)}%` : 'Montando a Terra…',
+        ),
+      fecharPlaneta,
+    );
+    camera.ativa = false;
+    cena.definirDeslocamento(0, 0);
+    planeta = p;
+    menu.fechar();
+    history.pushState({ mundo: true }, '');
+  } catch (e) {
+    console.error(e);
+    hud.mostrarAviso('Não consegui abrir a Terra. Veja a internet e tente de novo.', 5000);
+  } finally {
+    abrindoPlaneta = false;
+    hud.mostrarCarregando(false);
+  }
+}
+
+function fecharPlaneta(): void {
+  if (!planeta) return;
+  planeta.descartar();
+  planeta = null;
+  camera.ativa = true;
+  void menu.abrir();
+  if ((history.state as { mundo?: boolean } | null)?.mundo) history.back();
+}
 
 function criarMundo(config: ConfigMundo): void {
   const id = crypto.randomUUID();
@@ -500,6 +546,7 @@ document.addEventListener('visibilitychange', () => {
 
 // Botão voltar do celular: fecha o que estiver aberto; sem nada aberto, salva e volta ao menu.
 window.addEventListener('popstate', () => {
+  if (planeta) return fecharPlaneta();
   if (!noMundo) return;
   const fechou = painelPoderes.guardar() || hud.fecharPaineis() || uidSelecionado !== 0;
   history.pushState({ mundo: true }, '');
@@ -716,6 +763,13 @@ function quadro(agora: number): void {
   ultimo = agora;
   if (dt > 0) fpsSuave += (1 / dt - fpsSuave) * 0.05;
   // No menu inicial não há mundo para desenhar: poupa bateria.
+  if (planeta) {
+    cena.animar(dt);
+    planeta.quadro(agora, dt, fpsSuave);
+    cena.ajustarResolucao(fpsSuave, agora);
+    requestAnimationFrame(quadro);
+    return;
+  }
   if (!noMundo) {
     requestAnimationFrame(quadro);
     return;
@@ -765,7 +819,9 @@ iniciarPwa((atualizar) =>
 
 const parametros = new URLSearchParams(location.search);
 hud.mostrarCarregando(false);
-if (parametros.has('debug') && !parametros.has('menu')) {
+if (parametros.has('terra')) {
+  void menu.abrir().then(abrirPlaneta);
+} else if (parametros.has('debug') && !parametros.has('menu')) {
   // Testes automatizados entram direto num mundo.
   const s = sementeAleatoria();
   criarMundo({ nome: `Ilha ${s}`, semente: s, tipoTerreno: 'ilha', abundancia: 0.5, populacao: 300 });
@@ -777,6 +833,7 @@ if (parametros.has('debug') && !parametros.has('menu')) {
 if (parametros.has('debug')) {
   Object.assign(window, {
     genesisDebug: {
+      planeta: () => planeta,
       /** Seleciona a pessoa do espaço i e aproxima a câmera dela. */
       focar(i: number, dist = 25, incl?: number) {
         const p = pessoas.posicaoDe(i);

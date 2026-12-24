@@ -35,6 +35,18 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,png,svg,woff2}'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+        // O planeta (8 MB) só é baixado por quem abre, e depois funciona sem internet.
+        runtimeCaching: [
+          {
+            urlPattern: /\/terra\/\w+\.(bin|webp)\?v=/,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'terra',
+              expiration: { maxEntries: 12 },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+        ],
       },
     }),
   ],

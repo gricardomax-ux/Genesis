@@ -1360,7 +1360,7 @@ select {
 [hidden] {
   display: none !important;
 }
-#ui.sem-mundo > *:not(.menu-inicial, .carregando, .aviso) {
+#ui.sem-mundo > *:not(.menu-inicial, .carregando, .aviso, .tela-planeta) {
   display: none;
 }
 #ui > .aviso {
@@ -2020,4 +2020,66 @@ input:focus-visible {
   color: var(--divino);
   text-align: right;
   max-width: 48%;
+}
+
+/* ---------- Planeta de teste ---------- */
+#ui > .tela-planeta {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.tela-planeta button,
+.tela-planeta .chips {
+  pointer-events: auto;
+}
+.tela-planeta .topo {
+  position: absolute;
+  top: calc(var(--seg-topo) + 8px);
+  left: calc(var(--seg-esq) + 8px);
+  right: calc(var(--seg-dir) + 8px);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.tela-planeta .topo button {
+  flex: none;
+  white-space: nowrap;
+}
+.tela-planeta .topo > * {
+  background: var(--fundo);
+}
+.tela-planeta .onde {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 4px 12px;
+  border-radius: 12px;
+  font-size: 13px;
+}
+.tela-planeta .onde b {
+  color: var(--divino);
+}
+.tela-planeta .medidas {
+  margin-left: auto;
+  padding: 4px 8px;
+  border-radius: 8px;
+  font:
+    12px ui-monospace,
+    monospace;
+  color: #bfe6a0;
+  text-align: right;
+}
+.tela-planeta .chips {
+  position: absolute;
+  bottom: calc(var(--seg-base) + 8px);
+  left: calc(var(--seg-esq) + 8px);
+  right: calc(var(--seg-dir) + 8px);
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tela-planeta .chips button {
+  flex: none;
+  background: var(--fundo);
 }
