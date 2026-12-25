@@ -63,6 +63,7 @@ export function htmlMarcados(lista: [number, string][]): string {
 
 export function htmlDescobertas(lista: DescobertaVista[], populacao: number): string {
   const cor = { descoberta: '#ffd77a', redescoberta: '#8fc06a', esquecido: '#8a8580', inicio: '#c9a36a' };
+  const corDe = (d: DescobertaVista) => (d.costume && d.tipo === 'descoberta' ? '#e8b86a' : cor[d.tipo]);
   const inicio = lista.filter((d) => d.tipo === 'inicio');
   // Mais recentes primeiro: é o que interessa acompanhar.
   const fatos = lista.filter((d) => d.tipo !== 'inicio').sort((a, b) => b.tempo - a.tempo);
@@ -73,15 +74,15 @@ export function htmlDescobertas(lista: DescobertaVista[], populacao: number): st
       const esquecido = d.tipo === 'esquecido';
       const titulo = esquecido
         ? `${escapar(d.nome)} se perdeu`
-        : `${escapar(d.nome)}${d.tipo === 'redescoberta' ? ' <span class="era">redescoberta</span>' : ''}`;
+        : `${escapar(d.nome)}${d.costume ? ' <span class="era">costume</span>' : ''}${d.tipo === 'redescoberta' ? ' <span class="era">redescoberta</span>' : ''}`;
       const quem = esquecido
-        ? '<div class="quem">Quem sabia morreu sem ensinar ninguém.</div>'
+        ? `<div class="quem">${d.costume ? 'Ninguém mais vive assim.' : 'Quem sabia morreu sem ensinar ninguém.'}</div>`
         : `<div class="quem">${d.uid ? `<span data-uid="${d.uid}" class="link">${escapar(d.quem)}</span>` : escapar(d.quem)}${d.grupo ? ` · ${escapar(d.grupo)}` : ''}</div>`;
-      return `<div class="marco-tempo" style="--cor:${cor[d.tipo]}">
+      return `<div class="marco-tempo" style="--cor:${corDe(d)}">
         <div class="data">Ano ${t.ano}, ${t.estacao}</div>
         <div class="titulo">${titulo}</div>
         ${quem}
-        ${esquecido ? '' : `<div class="difusao"><span style="width:${pct(d.fracao)}"></span></div><div class="pct">${pct(d.fracao)} sabem hoje</div>`}
+        ${esquecido ? '' : `<div class="difusao"><span style="width:${pct(d.fracao)}"></span></div><div class="pct">${pct(d.fracao)} ${d.costume ? 'dos adultos vivem assim hoje' : 'sabem hoje'}</div>`}
       </div>`;
     })
     .join('');

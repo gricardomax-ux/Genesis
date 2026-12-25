@@ -146,6 +146,21 @@ function quantosSabem(s: Simulacao, g: number, k: K): number {
   return n;
 }
 
+/** Um ponto de areia onde a onda bate, se o mar fica perto de (x, z). */
+export function praiaPerto(s: Simulacao, x: number, z: number): [number, number] | null {
+  for (let k = 0; k < 16; k++) {
+    const a = (k / 16) * Math.PI * 2;
+    const em = (d: number): [number, number] => [x + Math.sin(a) * d * leste(z), z + Math.cos(a) * d];
+    for (let d = PERTO_DO_MAR; d >= PERTO_DO_MAR / 2; d -= PERTO_DO_MAR / 2) {
+      if (s.nav.bioma(...em(d)) !== Bioma.Mar) continue;
+      // Volta da água para a terra até achar onde pisar.
+      for (let v = d; v > 8; v -= 3)
+        if (s.nav.passavel(...em(v)) && s.nav.bioma(...em(v)) !== Bioma.Mar) return em(v);
+    }
+  }
+  return null;
+}
+
 function marPerto(s: Simulacao, x: number, z: number): boolean {
   for (let k = 0; k < 16; k++) {
     const a = (k / 16) * Math.PI * 2;

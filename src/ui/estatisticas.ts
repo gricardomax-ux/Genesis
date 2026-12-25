@@ -31,6 +31,11 @@ function htmlVida(g: GrupoVisto): string {
     );
   l.push(...g.obras);
   const linhas = [l.length ? `<div class="quem">${escapar(l.join(' · '))}</div>` : ''];
+  if (g.oficios) linhas.push(`<div class="quem">${escapar(g.oficios)}</div>`);
+  if (g.costumes.length)
+    linhas.push(
+      `<div class="quem"><b>Costumes:</b> ${escapar(g.costumes.join(' · '))}${g.moeda ? `. O dinheiro daqui são ${escapar(g.moeda)}` : ''}</div>`,
+    );
   const laco = (classe: string, rotulo: string, nomes: string[]) => {
     if (nomes.length) linhas.push(`<div class="quem ${classe}">${rotulo} ${escapar(nomes.join(', '))}</div>`);
   };

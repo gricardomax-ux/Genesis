@@ -183,6 +183,7 @@ export function resolver(e: IdeiaEscolhida): IdeiaResolvida {
     for (const [c, x] of ef.crencas) efeito.crencas.push([c, x * v.val]);
     for (const [ac, x] of ef.acoes) efeito.acoes.push([ac, x * v.val]);
     if (v.val > 0 || v.ensina) efeito.conhecimentos.push(...ef.conhecimentos);
+    if (ef.costumes) efeito[v.val > 0 || v.ensina ? 'costumes' : 'recusas'] = ef.costumes;
   }
   let contagio = 1;
   let forca = int.forca;

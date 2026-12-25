@@ -107,7 +107,7 @@ const DEFS: Def[] = [
   ['erguer um totem para', 1, SAGRAVEL, { efeito: 'a:Ritual+0.2 k:Ritual', sin: 'totem' }],
   ['pintar', 1, TUDO, { efeito: 'a:PintarCaverna+0.3 k:Pintura', sin: 'pintura desenhar' }],
   ['desenhar', 1, TUDO, { efeito: 'a:PintarCaverna+0.25 k:Pintura', sin: 'desenho' }],
-  ['contar histórias sobre', 1, TUDO, { efeito: 'a:Conversar+0.15', sin: 'historia contar' }],
+  ['contar histórias sobre', 1, TUDO, { efeito: 'a:Conversar+0.15 o:Historias', sin: 'historia contar' }],
   ['falar de', 1, TUDO, { efeito: 'a:Conversar+0.1', sin: 'falar' }],
   ['dar um nome a', 1, TUDO, { sin: 'nomear nome' }],
 
@@ -231,7 +231,12 @@ const DEFS: Def[] = [
   ['calar diante de', 0, TUDO, { rel: 'respeito', sin: 'silencio' }],
 
   // Troca e posse.
-  ['presentear', 1, SERES, { rel: 'afeto', efeito: 'a:DividirComida+0.1', sin: 'presente dar' }],
+  [
+    'presentear',
+    1,
+    SERES,
+    { rel: 'afeto', efeito: 'a:DividirComida+0.1 a:Presentear+0.1 o:Presente', sin: 'presente dar' },
+  ],
   [
     'dividir com',
     1,
@@ -243,7 +248,11 @@ const DEFS: Def[] = [
     'trocar com',
     1,
     GENTE,
-    { rel: 'afeto', efeito: 'a:FazerAlianca+0.05 a:Conversar+0.05', sin: 'troca escambo' },
+    {
+      rel: 'afeto',
+      efeito: 'a:FazerAlianca+0.05 a:Conversar+0.05 a:Negociar+0.1 o:Troca',
+      sin: 'troca escambo',
+    },
   ],
   [
     'roubar de',

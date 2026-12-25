@@ -5,6 +5,7 @@
 import { Anim, NA_JANGADA } from '../../shared/anim';
 import { Gesto, M, MATERIAIS, rochaEm } from '../../shared/materiais';
 import { Bioma } from '../../shared/tipos';
+import { Bem, N_FEITOS } from '../../shared/costumes';
 import { K } from '../cultura/conhecimentos';
 import { provaDoCodigo } from '../cultura/experimentos';
 import {
@@ -69,7 +70,11 @@ const QUEBRA = [1, 0.35, 0.08];
 /** A ferramenta pode quebrar com este golpe. */
 export function gastarFerramenta(s: Simulacao, i: number, chance: number): void {
   const p = s.pessoas;
-  if (p.ferramenta[i] > 0 && s.rng.chance(chance * QUEBRA[p.lamina[i]])) p.ferramenta[i] = p.lamina[i] = 0;
+  // A que foi feita por quem entende dura mais.
+  const boa = i * N_FEITOS + Bem.Ferramenta;
+  const firme = p.posses[boa] > 0 ? 0.45 : 1;
+  if (p.ferramenta[i] > 0 && s.rng.chance(chance * QUEBRA[p.lamina[i]] * firme))
+    p.ferramenta[i] = p.lamina[i] = p.posses[boa] = 0;
 }
 
 /** O que sobrou de cada material: pele e osso ficam no bicho, carvão na fogueira, o resto na árvore caída. */
@@ -397,6 +402,16 @@ const GESTOS: Record<number, Anim> = {
 /** O gesto de cada jeito de testar, na ordem de Jeito. */
 const GESTO_DA_PROVA: Anim[] = [Anim.Lascar, Anim.Trancar, Anim.Colher, Anim.Colher, Anim.Barrear];
 
+/** O gesto de fazer cada bem, na ordem de Bem. */
+const GESTO_DO_BEM: Anim[] = [
+  Anim.Lascar,
+  Anim.Barrear,
+  Anim.Trancar,
+  Anim.Trancar,
+  Anim.Martelar,
+  Anim.Entalhar,
+];
+
 /** O que as mãos de quem trabalha estão fazendo, para a tela animar. */
 export function animDoTrabalho(s: Simulacao, i: number): Anim {
   const p = s.pessoas;
@@ -420,6 +435,7 @@ export function animDoTrabalho(s: Simulacao, i: number): Anim {
     case Tarefa.Pegar:
       return p.material[i] === M.Tronco ? Anim.Martelar : Anim.Colher;
     case Tarefa.Trabalhar:
+      if (a === Acao.FazerBem) return GESTO_DO_BEM[p.alvoRecurso[i]] ?? Anim.Entalhar;
       if (a === Acao.FazerFerramenta) return p.ferramenta[i] ? Anim.Trancar : Anim.Lascar;
       return GESTOS[etapaDe(s, p.alvoRecurso[i])?.gesto ?? Gesto.Fincar];
     case Tarefa.Entregar:

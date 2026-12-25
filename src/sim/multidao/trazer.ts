@@ -12,6 +12,7 @@ import { MAX_CRENCAS } from '../pessoas/pessoas';
 import { herdarTracos, N_TRACOS, T } from '../pessoas/tracos';
 import type { Simulacao } from '../simulacao';
 import { recontarMembros } from '../social/grupos';
+import { guardarCostumes, trazerCostumes } from './costumes';
 import { erguerOFeito, tirarObras } from './erguer';
 import { abrirFicha, fazerFicha } from './ficha';
 import type { Resumo } from './multidao';
@@ -88,6 +89,7 @@ export function guardarPovo(s: Simulacao, g: number): Resumo {
     m.parto[q] = p.gravidez[i] > 0 ? s.tempo + p.gravidez[i] * SEGUNDOS_POR_DIA : 0;
     m.paiBebe[q] = p.paiBebe[i];
     m.sabe[q] = p.conheceBits[i];
+    guardarCostumes(s, i, q);
     m.fichas[q] = fazerFicha(p, i);
     s.cama[i] = -1;
     p.sair(i);
@@ -167,6 +169,7 @@ function porNoMundo(s: Simulacao, r: Resumo, q: number, x: number, z: number): n
     // O que aprendeu enquanto ninguém via.
     for (let k = 0; k < N_CONHECIMENTOS; k++) if (m.sabe[q] & (1 << k) && !p.sabe(i, k)) p.aprender(i, k);
   } else nascerDoResumo(s, r, q, i);
+  trazerCostumes(s, m, q, i);
   p.parceiro[i] = m.par[q];
   p.gravidez[i] = m.parto[q] ? Math.max(0.1, (m.parto[q] - s.tempo) / SEGUNDOS_POR_DIA) : 0;
   p.paiBebe[i] = m.paiBebe[q];
@@ -309,6 +312,7 @@ export function comPessoa<R>(s: Simulacao, q: number, f: (i: number) => R): R | 
   if (i < 0) return undefined;
   const v = f(i);
   m.sabe[q] = p.conheceBits[i];
+  guardarCostumes(s, i, q);
   m.fichas[q] = fazerFicha(p, i);
   p.sair(i);
   return v;

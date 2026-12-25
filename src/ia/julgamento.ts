@@ -1,7 +1,7 @@
 import type { DetalhesPessoa, FalasIdeia, VereditoImposto } from '../shared/protocolo';
 import type { TipoRelacao } from '../ideias/verbos';
 import { maiuscula, normalizar, type IdeiaResolvida } from '../ideias/gramatica';
-import { ACAO, CONHEC, CRENCA, MATERIAL, TRACO, efeitoVazio } from '../ideias/nomes';
+import { ACAO, CONHEC, COSTUME, CRENCA, MATERIAL, TRACO, efeitoVazio } from '../ideias/nomes';
 import { acertarOrdem, NUNCA } from '../ideias/ordem';
 import type { Direcao, OrdemPedida, Pedido } from '../shared/ordens';
 import { codigoDaProva, Jeito } from '../shared/provas';
@@ -141,6 +141,12 @@ export function descreverPessoa(d: DetalhesPessoa): string {
       ),
   );
   por('Sabe fazer', d.conhecimentos);
+  if (d.oficio) linhas.push(`Vive de um ofício: ${d.oficio.toLowerCase()}.`);
+  por('Costumes que segue', d.costumes.segue);
+  por(
+    'Costumes que conhece e recusa',
+    d.costumes.recusa.map((c) => c.nome),
+  );
   por(
     'Pessoas da vida',
     d.relacoes.slice(0, 10).map(
@@ -290,11 +296,15 @@ export function interpretar(
   efeito.acoes = lerMudancas(bruto.acoes, ACAO, PESOS.acao);
   efeito.tracos = lerMudancas(bruto.tracos, TRACO, PESOS.traco);
   const ensina = new Set<number>();
+  const costumes = new Set<number>();
   for (const k of Array.isArray(bruto.conhecimentos) ? bruto.conhecimentos : []) {
     const id = doMapa(CONHEC, k);
     if (id !== undefined && ensina.size < 3) ensina.add(id);
+    const co = doMapa(COSTUME, k);
+    if (co !== undefined && costumes.size < 2) costumes.add(co);
   }
   efeito.conhecimentos = [...ensina];
+  if (costumes.size) efeito.costumes = [...costumes];
 
   const s =
     typeof bruto.alvo_sentimento === 'string' && Object.hasOwn(SENTIMENTOS, bruto.alvo_sentimento)

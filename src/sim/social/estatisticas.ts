@@ -1,3 +1,4 @@
+import { costumesDoPovo } from '../cultura/costumes';
 import type { Simulacao } from '../simulacao';
 import { MAX_CRENCAS } from '../pessoas/pessoas';
 import { type Grupo, OBJETIVOS, nomeCom } from './grupos';
@@ -140,6 +141,7 @@ export class Estatisticas {
           aliados: g.aliados.filter((a) => s.grupos[a]?.ativo).map((a) => nomeCom(s.grupos[a], 'o')),
           guerras: guerrasDe(s, g.id).map((w) => nomeCom(s.grupos[w.a === g.id ? w.b : w.a], 'o')),
           trocas: parceirosDeTroca(s, g.id).map((o) => nomeCom(s.grupos[o], 'o')),
+          ...costumesDoPovo(s, g),
         };
       });
     return {

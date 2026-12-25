@@ -17,7 +17,8 @@ import { temPlano } from '../shared/plano';
 import { CAMA } from './ia/acoes/sobrevivencia';
 import { conferirObra } from './obras';
 import { planoAntigo } from './planejar';
-import { Fase } from './pessoas/pessoas';
+import { Fase, N_ACOES } from './pessoas/pessoas';
+import { costumesDeAntes } from './cultura/costumes';
 import { GRUPO_NOVO, mudarAcampamento, verGruposCheios } from './social/grupos';
 import { Simulacao } from './simulacao';
 
@@ -265,6 +266,7 @@ export function restaurar(config: ConfigMundo, foto: Foto, terra?: Terra): Simul
   delete foto.multidao;
   // Antes dos planos, a cama de cada um era contada de oito em oito.
   const semPlanos = !(foto.construcoes as Obj).planos;
+  const semCostumes = !(foto.pessoas as Obj).segue;
   abrirGente(s, foto);
   aplicar(s as unknown as Obj, foto);
   s.pessoas.refazerMapa();
@@ -277,6 +279,17 @@ export function restaurar(config: ConfigMundo, foto: Foto, terra?: Terra): Simul
   if (semRelogio) s.atualizarRelogio();
   if (semPlanos) darPlanos(s);
   if (antigo) acomodar(s);
+  // Ideias plantadas antes de existirem as ações mais novas não dizem nada sobre elas.
+  for (const d of s.ideias.values())
+    if (d.acoes.length < N_ACOES) {
+      const acoes = new Float32Array(N_ACOES);
+      acoes.set(d.acoes);
+      d.acoes = acoes;
+    }
+  if (semCostumes) {
+    s.diario.contagem.costume ??= 0;
+    costumesDeAntes(s);
+  }
   s.gradePessoas.reconstruir(s.pessoas.usados, s.pessoas.vivo, s.pessoas.x, s.pessoas.z);
   return s;
 }

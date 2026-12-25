@@ -124,6 +124,11 @@ No Android, abra o link no Chrome e use **⋮ → Adicionar à tela inicial** (o
   - Quando a câmera chega, todos aparecem, com as mesmas famílias e tudo o que ergueram nesse tempo. É aí que ganham nome, rosto e jeito, e dali em diante são essa pessoa para sempre. Quem faz algo grande longe (descobre algo, vira líder) ganha nome na hora.
   - Vivem sempre por inteiro: os 500 mais perto, todos à vista (até uns 1.700), o corpo em que o jogador está, quem cumpre uma ordem ou está em guerra e os povos dos marcados.
   - As chances vêm da simulação completa, medida em três lugares do mundo, para o rumo não mudar por ninguém estar olhando. O código fica em `sim/multidao/`.
+- **Atualização: costumes.** Doze jeitos de conviver que o próprio povo inventa, ou não: dar presentes, trocar, levar fiado, riscar o que cada um deve, ter o que é seu, deixar herança, viver de um ofício, ter aprendiz, dia de feira, dinheiro, contar histórias e ensinar as crianças juntas (`shared/costumes.ts`).
+  - Nada é liberado por data. Um costume começa em alguém criativo, com o jeito certo e na situação certa. Quem vê decide pela própria personalidade: copia, recusa ou espera. Quem recusa pode mudar de ideia (a fome faz alguns aceitarem dinheiro, e isso mexe um pouco no jeito deles) ou ir embora com quem também recusa. O que ninguém pratica se perde e pode ser redescoberto.
+  - As coisas são feitas, trocadas, gastas e deixadas de verdade: machados, potes, cestos, roupas, lâminas de cobre e contas de concha, osso ou pedra verde. Quem vive de um ofício trabalha numa esteira com o que tem pronto.
+  - Pela 💡 o jogador inspira um costume. A pessoa sai com vontade de tentar, começando pelo que vem antes dele.
+  - Longe da câmera valem as mesmas contas (`sim/multidao/costumes.ts`).
 - **Desempenho.** Só vai para a placa de vídeo o que a câmera vê (`render/peneira.ts`), com uma forma simples para o que está longe, e cada ponto das malhas é calculado uma vez só (`render/malha-leve.ts`). Se o fps cai de 50, o jogo corta sozinho um pouco de detalhe e de nitidez, e devolve quando há folga.
 
 ## Como rodar
@@ -153,7 +158,7 @@ src/
 │  ├─ cultura/  crenças, conhecimentos, descobertas e influência social
 │  ├─ multidao/ quem vive longe da câmera, em resumo
 │  ├─ social/   grupos, líderes, alianças, aldeias, trocas, guerras, diário de acontecimentos
-│  └─ ia/       contexto (o que cada um percebe), movimento e as 47 ações (ia/acoes)
+│  └─ ia/       contexto (o que cada um percebe), movimento e as ações (ia/acoes)
 ├─ render/   three.js: cena, terreno, cenário instanciado, câmera
 ├─ ideias/   gramática das ideias (ações, alvos, forças, detalhes, prontas) e a busca da lupa
 ├─ ia/       frases livres: descrição da pessoa, pedido ao servidor e conferência da resposta

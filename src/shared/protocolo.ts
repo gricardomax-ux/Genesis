@@ -77,6 +77,12 @@ export interface DetalhesPessoa {
   tracos: number[];
   crencas: { id: number; texto: string; forca: number }[];
   conhecimentos: string[];
+  /** De que vive e de quem é aprendiz (vazio = nada), o que tem para trocar e a quem deve. */
+  oficio: string;
+  mestre: string;
+  tem: string[];
+  divida: string;
+  costumes: { segue: string[]; recusa: { nome: string; motivo: string }[] };
   /** O que o povo da pessoa já viu testando misturas, do mais novo ao mais velho. */
   provas: string[];
   relacoes: RelacaoVista[];
@@ -139,6 +145,10 @@ export interface EstatisticasVistas {
     aliados: string[];
     guerras: string[];
     trocas: string[];
+    costumes: string[];
+    /** O que serve de dinheiro ali, e quantos vivem de cada ofício. */
+    moeda: string;
+    oficios: string;
   }[];
   /** As crenças com mais crentes hoje, com a evolução (crentes por amostra). */
   crencas: { id: number; texto: string; crentes: number; serie: number[] }[];
@@ -188,6 +198,8 @@ export interface DescobertaVista {
   tempo: number;
   /** inicio = já se sabia quando o mundo começou; esquecido = ninguém vivo sabe mais. */
   tipo: 'inicio' | 'descoberta' | 'redescoberta' | 'esquecido';
+  /** É um costume, e não uma técnica: a fração conta os adultos que o seguem. */
+  costume: boolean;
   quem: string;
   uid: number;
   grupo: string;

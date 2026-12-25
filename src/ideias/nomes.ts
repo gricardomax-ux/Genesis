@@ -4,10 +4,11 @@ import { Acao } from '../sim/pessoas/pessoas';
 import { T } from '../sim/pessoas/tracos';
 import { C } from '../sim/cultura/crencas';
 import { K } from '../sim/cultura/conhecimentos';
+import { Co } from '../shared/costumes';
 
 /**
  * Nomes legíveis → valores dos enums da simulação, para escrever os efeitos das ideias
- * numa mini-linguagem curta: "c:FogoSagrado+0.8 a:FazerFogo+0.3 k:Agricultura t:Coragem+0.05".
+ * numa mini-linguagem curta: "c:FogoSagrado+0.8 a:FazerFogo+0.3 k:Agricultura t:Coragem+0.05 o:Troca".
  */
 
 export const ACAO: Record<string, number> = {
@@ -59,6 +60,12 @@ export const ACAO: Record<string, number> = {
   FazerPaz: Acao.FazerPaz,
   Experimentar: Acao.Experimentar,
   Fundir: Acao.Fundir,
+  Negociar: Acao.Negociar,
+  Presentear: Acao.Presentear,
+  FazerCoisas: Acao.FazerBem,
+  ContarHistorias: Acao.Contar,
+  EnsinarCriancas: Acao.DarAula,
+  IrAFeira: Acao.IrAFeira,
 };
 
 export const TRACO: Record<string, number> = {
@@ -141,6 +148,21 @@ export const CONHEC: Record<string, number> = {
   Cobre: K.Cobre,
 };
 
+export const COSTUME: Record<string, Co> = {
+  Presente: Co.Presente,
+  Troca: Co.Troca,
+  Fiado: Co.Fiado,
+  MarcarDividas: Co.Marca,
+  CadaUmComOSeu: Co.Meu,
+  Heranca: Co.Heranca,
+  Oficio: Co.Oficio,
+  Aprendiz: Co.Aprendiz,
+  Feira: Co.Feira,
+  Dinheiro: Co.Dinheiro,
+  Historias: Co.Historias,
+  Escola: Co.Escola,
+};
+
 export const JEITO: Record<string, Jeito> = {
   Bater: Jeito.Bater,
   Amarrar: Jeito.Amarrar,
@@ -174,6 +196,9 @@ export interface EfeitoDados {
   acoes: [number, number][];
   tracos: [number, number][];
   conhecimentos: number[];
+  /** Costumes que a ideia pede, e os que ela condena. */
+  costumes?: Co[];
+  recusas?: Co[];
   /** Mistura para testar (código da prova). */
   prova?: number;
 }
@@ -194,10 +219,15 @@ export function lerEfeito(texto: string | undefined, destino = efeitoVazio()): E
       destino.prova = codigoDaProva({ jeito: JEITO[jeito], a: MATERIAL[a], b: b ? MATERIAL[b] : -1 });
       continue;
     }
-    const m = /^([catk]):([A-Za-z]+)([+-][\d.]+)?$/.exec(parte);
+    const m = /^([catko]):([A-Za-z]+)([+-][\d.]+)?$/.exec(parte);
     if (!m) throw new Error(`Efeito inválido: ${parte}`);
     const [, tipo, nome, valor] = m;
     const v = valor ? Number(valor) : 0;
+    if (tipo === 'o') {
+      if (COSTUME[nome] === undefined) throw new Error(`Costume desconhecido em efeito: ${parte}`);
+      (destino.costumes ??= []).push(COSTUME[nome]);
+      continue;
+    }
     const mapa = tipo === 'c' ? CRENCA : tipo === 'a' ? ACAO : tipo === 't' ? TRACO : CONHEC;
     const id = mapa[nome];
     if (id === undefined) throw new Error(`Nome desconhecido em efeito: ${parte}`);

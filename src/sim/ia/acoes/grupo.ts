@@ -1,9 +1,11 @@
+import { COSTUMES } from '../../../shared/costumes';
 import { dist } from '../../mundo/geo';
 import { nomeCom } from '../../social/grupos';
 import type { Simulacao } from '../../simulacao';
 import { Acao, Fase, MAX_RELACOES, Visual } from '../../pessoas/pessoas';
 import { T } from '../../pessoas/tracos';
 import { C } from '../../cultura/crencas';
+import { recusamJuntos } from '../../cultura/costumes';
 import {
   acabarGrupo,
   afetoPeloGrupo,
@@ -210,6 +212,16 @@ function similaridadeCrencas(s: Simulacao, i: number, j: number): number {
   return k ? Math.max(0, 1 - d / k / 1.2) : 0.5;
 }
 
+/** Se a maioria que saiu recusa um mesmo costume dali, foi por isso que saiu. */
+function motivo(s: Simulacao, i: number, com: number[], costumes: number): string {
+  const { recusa } = s.pessoas;
+  const c = COSTUMES.findIndex((_, k) => {
+    const bit = 1 << k;
+    return costumes & recusa[i] & bit && com.filter((j) => recusa[j] & bit).length * 2 >= com.length;
+  });
+  return c < 0 ? '' : ` Não queriam viver como os outros: recusam ${COSTUMES[c].nome.toLowerCase()}.`;
+}
+
 export const formarGrupo: DefAcao = {
   nome: ['Fundando um novo grupo', 'Fundando um novo grupo'],
   idadeMin: 18,
@@ -238,7 +250,8 @@ export const formarGrupo: DefAcao = {
   iniciar: (s, i) => {
     const p = s.pessoas;
     const antigo = s.grupos[p.bando[i]];
-    // Quem vai junto: família próxima e amigos de verdade.
+    // Quem vai junto: família próxima, amigos de verdade e quem recusa os mesmos costumes.
+    const recusam = (j: number) => Math.min(2, recusamJuntos(s, i, j));
     const seguidores: number[] = [];
     for (const j of s.membros[antigo.id]) {
       if (j === i || p.idade[j] < 12) continue;
@@ -246,7 +259,7 @@ export const formarGrupo: DefAcao = {
       const af = p.afeto(j, p.uid[i]);
       const fidelidadeAntiga = antigo.lider ? Math.max(0, p.afeto(j, antigo.lider)) : 0;
       // Quem pensa parecido com o fundador (e diferente do grupo) tende a ir junto.
-      const ideias = similaridadeCrencas(s, i, j) * p.dissidencia[j] * 0.6;
+      const ideias = (similaridadeCrencas(s, i, j) * 0.6 + recusam(j) * 0.4) * p.dissidencia[j];
       if (familia || ((af > 0.3 || ideias > 0.25) && s.rng.chance(af + ideias - fidelidadeAntiga * 0.5)))
         seguidores.push(j);
     }
@@ -263,7 +276,7 @@ export const formarGrupo: DefAcao = {
     p.registrar(i, `${s.dataCurta()}: fundou ${nomeCom(s.grupos[g], 'o')}.`);
     s.evento(
       'grupo',
-      `${p.nomes[i]} saiu ${nomeCom(antigo, 'do')} com ${seguidores.length} pessoas e fundou ${nomeCom(s.grupos[g], 'o')}.`,
+      `${p.nomes[i]} saiu ${nomeCom(antigo, 'do')} com ${seguidores.length} pessoas e fundou ${nomeCom(s.grupos[g], 'o')}.${motivo(s, i, seguidores, antigo.costumes)}`,
       [p.uid[i]],
     );
     irPara(s, i, lugar[0], lugar[1], 4);

@@ -1348,6 +1348,7 @@ if (debug) {
       },
       poder: (poder: Poder, x: number, z: number) => enviar({ tipo: 'poder', poder, x, z }),
       arvore: (k: number) => [efeitosPoderes.arvores[k * 4], efeitosPoderes.arvores[k * 4 + 1]],
+      indice: (uid: number) => pessoas.uids.indexOf(uid),
       ondeEsta: (i: number) => ondeNoMapa(i),
       altura(x: number, z: number) {
         const p = paraCena(x, z);
@@ -1369,12 +1370,17 @@ if (debug) {
         return r;
       },
       velocidade: (v: number) => enviar({ tipo: 'velocidade', valor: v }),
-      /** Põe no chão, só na tela, construções de um plano dado: [tipo, x, z, giro, feito, desgaste, plano]. */
+      /**
+       * Põe no chão, só na tela, construções de um plano dado: [tipo, x, z, giro, feito, desgaste, plano].
+       * Numa esteira, feito é quantas coisas há nela e desgaste, de que tipo.
+       */
       vitrine(l: [number, number, number, number, number, number, Plano][]) {
         const novas = l.flatMap(([tipo, x, z, rot, feito, dano], k) =>
-          feito < 90
-            ? [14, x, z, feito, rot, 0, tipo, 0, 1e6 + k, 0]
-            : [tipo, x, z, 0, rot, 0, 0, 0, 1e6 + k, dano],
+          tipo === 19
+            ? [19, x, z, feito, rot, 0, dano, 0, 1e6 + k, 0]
+            : feito < 90
+              ? [14, x, z, feito, rot, 0, tipo, 0, 1e6 + k, 0]
+              : [tipo, x, z, 0, rot, 0, 0, 0, 1e6 + k, dano],
         );
         construcoes.receberPlanos(
           l.map((v, k) => [1e6 + k, v[6]]),

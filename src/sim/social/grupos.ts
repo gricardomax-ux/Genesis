@@ -41,6 +41,17 @@ export interface Grupo {
   /** Coisas que alguém daqui inventou e o jogo não conhece, com o que se viu. */
   inventos: string[];
   modelos: Record<number, Modelo>;
+  /** Costumes do povo, um por bit; parte dos adultos que segue cada um; e quando cada um foi praticado. */
+  costumes: number;
+  seguem: number[];
+  usos: Record<number, number>;
+  /** De que são as contas daqui (índice em CONTAS), ou -1 se ninguém fez nenhuma. */
+  moeda: number;
+  /** Bens que alguém daqui faz para trocar, um por bit. */
+  vendem: number;
+  /** Povo onde acontece a feira de que este participa, ou -1. */
+  feira: number;
+  ultimaAula: number;
 }
 
 /** Campos novos de um grupo, com o valor de quem nunca viveu nada disso (serve para mundos antigos). */
@@ -55,6 +66,13 @@ export const GRUPO_NOVO = {
   inventos: [] as string[],
   /** Como este povo costuma fazer cada construção (chave: tipo). */
   modelos: {} as Record<number, Modelo>,
+  costumes: 0,
+  seguem: [] as number[],
+  usos: {} as Record<number, number>,
+  moeda: -1,
+  vendem: 0,
+  feira: -1,
+  ultimaAula: -1e9,
 };
 
 /** Nome do grupo com o artigo certo ("do Bando de Ana", "da Família de Beto"). */
@@ -130,6 +148,8 @@ export function acabarGrupo(s: Simulacao, g: number): void {
   grupo.inventos = [];
   grupo.errosVistos = {};
   grupo.modelos = {};
+  grupo.usos = {};
+  grupo.seguem = [];
   s.versaoGrupos++;
 }
 
@@ -137,6 +157,9 @@ export function acabarGrupo(s: Simulacao, g: number): void {
 export function juntarHerancas(de: Grupo, para: Grupo): void {
   if (de.provas.length) para.provas = [...new Set([...para.provas, ...de.provas])];
   para.modelos = { ...de.modelos, ...para.modelos };
+  para.usos = { ...de.usos, ...para.usos };
+  if (para.moeda < 0) para.moeda = de.moeda;
+  if (para.feira < 0) para.feira = de.feira;
   for (const [k, n] of Object.entries(de.errosVistos))
     if (n > (para.errosVistos[+k] ?? 0)) para.errosVistos = { ...para.errosVistos, [k]: n };
 }

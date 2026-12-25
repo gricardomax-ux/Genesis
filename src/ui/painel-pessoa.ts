@@ -195,7 +195,7 @@ export class PainelPessoa {
     }
     nome.textContent = d.nome;
     const filhos = d.filhos ? ` · ${d.filhos} ${d.filhos === 1 ? 'filho' : 'filhos'}` : '';
-    sub.textContent = `${d.sexo}, ${d.idade} ${d.idade === 1 ? 'ano' : 'anos'} · ${d.bando}${d.lider ? ' (líder)' : ''}${filhos}`;
+    sub.textContent = `${d.sexo}, ${d.idade} ${d.idade === 1 ? 'ano' : 'anos'}${d.oficio ? ` · ${d.oficio}` : ''} · ${d.bando}${d.lider ? ' (líder)' : ''}${filhos}`;
     // Editando a mente: mantém os controles parados enquanto o jogador mexe.
     if (this.aba === 'mente' && this.editando) {
       if (this.edicaoNaTela !== d.uid) this.montarEdicao(conteudo, d);
@@ -276,7 +276,10 @@ export class PainelPessoa {
         if (d.parceiro) info.push(`${d.sexo === 'Mulher' ? 'Parceiro' : 'Parceira'}: ${escapar(d.parceiro)}`);
         if (d.gravida) info.push('Grávida');
         if (d.carregando > 0) info.push(`Carregando comida (${d.carregando})`);
+        if (d.mestre) info.push(`Aprendiz de ${escapar(d.mestre)}`);
         if (d.ferramenta !== 'Nenhuma') info.push(d.ferramenta);
+        if (d.tem.length) info.push(`Para trocar: ${escapar(d.tem.join(', '))}`);
+        if (d.divida) info.push(`Deve a ${escapar(d.divida)}`);
         if (!d.lider && d.liderNome) info.push(`Líder: ${escapar(d.liderNome)}`);
         if (d.lider) info.push('Líder do bando');
         if (d.devoto) info.push('Jurou obedecer a você');
@@ -319,6 +322,8 @@ export class PainelPessoa {
           <h3>Outras necessidades</h3><div class="barras">${nec}</div>
           <h3>Crenças</h3>${crencas}
           <h3>Sabe fazer</h3>${saberes}
+          ${d.costumes.segue.length ? `<h3>Costumes que segue</h3><div class="etiquetas">${d.costumes.segue.map((c) => `<span>${escapar(c)}</span>`).join('')}</div>` : ''}
+          ${d.costumes.recusa.length ? `<h3>Costumes que recusa</h3><ul class="provas">${d.costumes.recusa.map((c) => `<li><b>${escapar(c.nome)}.</b> “${escapar(c.motivo)}”</li>`).join('')}</ul>` : ''}
           ${d.provas.length ? `<h3>O povo testou e viu</h3><ul class="provas">${d.provas.map((t) => `<li>${escapar(t)}</li>`).join('')}</ul>` : ''}
           ${Object.entries(grupos)
             .map(

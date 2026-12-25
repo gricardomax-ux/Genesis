@@ -14,6 +14,7 @@ const FILTROS = [
   ['alianca', 'Alianças', ['alianca']],
   ['casal', 'Casais', ['casal']],
   ['descoberta', 'Descobertas', ['descoberta']],
+  ['costume', 'Costumes', ['costume']],
   ['ideia', 'Ideias', ['ideia', 'outro']],
   ['deus', 'Atos de Deus', ['deus']],
 ] as const;
@@ -33,6 +34,7 @@ const CORES: Record<string, string> = {
   aldeia: '#d8a86a',
   povo: '#8fd3ff',
   troca: '#9fd08a',
+  costume: '#e8b86a',
   guerra: '#ff7043',
   outro: '#c8c8c8',
 };

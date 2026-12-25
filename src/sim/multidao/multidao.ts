@@ -53,6 +53,11 @@ const COLUNAS = {
   paiBebe: Uint32Array,
   /** Conhecimentos, um por bit. */
   sabe: Uint32Array,
+  /** Costumes que segue e que recusa, de que vive (bem + 1) e quantas contas tem. */
+  segue: Uint32Array,
+  recusa: Uint32Array,
+  oficio: Uint8Array,
+  contas: Uint16Array,
 } as const;
 type Nome = keyof typeof COLUNAS;
 const NOMES = Object.keys(COLUNAS) as Nome[];
@@ -78,6 +83,10 @@ export class Multidao {
   parto = new Float64Array(this.cap);
   paiBebe = new Uint32Array(this.cap);
   sabe = new Uint32Array(this.cap);
+  segue = new Uint32Array(this.cap);
+  recusa = new Uint32Array(this.cap);
+  oficio = new Uint8Array(this.cap);
+  contas = new Uint16Array(this.cap);
   fichas: (Ficha | null)[] = [];
   readonly resumos = new Map<number, Resumo>();
   readonly #porUid = new Map<number, number>();
@@ -94,6 +103,7 @@ export class Multidao {
     this.sexo[r] = sexo;
     this.nasc[r] = nasc;
     this.mae[r] = this.pai[r] = this.par[r] = this.paiBebe[r] = this.sabe[r] = 0;
+    this.segue[r] = this.recusa[r] = this.oficio[r] = this.contas[r] = 0;
     this.ultimoParto[r] = -1e9;
     this.parto[r] = 0;
     this.fichas[r] = null;

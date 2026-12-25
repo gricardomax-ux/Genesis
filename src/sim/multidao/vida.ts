@@ -5,6 +5,8 @@
  * (ver tests/multidao.test.ts).
  */
 import { SEGUNDOS_POR_ANO, SEGUNDOS_POR_DIA } from '../../shared/calendario';
+import { Co } from '../../shared/costumes';
+import { praticar } from '../cultura/costumes';
 import { CONHECIMENTOS, K, N_CONHECIMENTOS } from '../cultura/conhecimentos';
 import { MOTIVOS } from '../cultura/descobertas';
 import { TipoConstrucao } from '../mundo/construcoes';
@@ -24,6 +26,7 @@ import {
   relacaoGrupos,
 } from '../social/grupos';
 import { ajustarBaixas, declararGuerra, emGuerra, guerraEntre } from '../social/guerras';
+import { repartirNoResumo, viverCostumes } from './costumes';
 import { erguerDoPovo, inventario, precisaErguer } from './erguer';
 import { acharLugar } from './lugar';
 import type { Ficha } from './ficha';
@@ -70,6 +73,7 @@ export function viverResumo(s: Simulacao, g: number): void {
   casar(s, r, dt, vizinhos);
   aprender(s, r, dt);
   descobrir(s, grupo, r, dt);
+  viverCostumes(s, grupo, r, dt, vizinhos);
   conviver(s, grupo, r, dt, vizinhos);
   if (m.resumos.get(g) !== r || !grupo.ativo) return;
   construir(s, grupo, r, dt);
@@ -154,6 +158,7 @@ export function morrerNoResumo(s: Simulacao, q: number, causa: string): void {
     if (r.obras.filter((o) => o.tipo === TipoConstrucao.Tumulo).length + r.fazer.length < 14)
       r.fazer.push(TipoConstrucao.Tumulo);
   }
+  repartirNoResumo(s, q);
   m.fechar(q);
 }
 
@@ -362,7 +367,11 @@ function conviver(s: Simulacao, grupo: Grupo, r: Resumo, dt: number, vizinhos: G
         );
         if (l.length) m.sabe[l[rng.inteiro(0, l.length - 1)]] |= 1 << k;
       }
-      if (grupo.id < o.id && rng.chance(1 - Math.exp(-0.45 * perto * dt))) {
+      // Só troca com o vizinho o povo em que alguém gosta de trocar.
+      const trocam = Math.min(1, ((grupo.seguem[Co.Troca] ?? 0) + (o.seguem[Co.Troca] ?? 0)) * 1.2);
+      if (grupo.id < o.id && trocam && rng.chance(1 - Math.exp(-0.45 * perto * trocam * dt))) {
+        praticar(s, grupo.id, Co.Troca);
+        praticar(s, o.id, Co.Troca);
         const chave = chaveGrupos(grupo.id, o.id);
         s.trocas.set(chave, { n: (s.trocas.get(chave)?.n ?? 0) + 1, ultima: s.tempo });
         ajustarRelacaoGrupos(s, grupo.id, o.id, 0.03);

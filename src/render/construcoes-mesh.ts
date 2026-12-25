@@ -10,7 +10,7 @@ import {
   PECAS_MONTE,
   TUFOS_COPA,
 } from './montes-geo';
-import { CALADO_JANGADA, geoForno, geoJangada } from './obras-geo';
+import { CALADO_JANGADA, geoForno, geoJangada, geometriasEsteira } from './obras-geo';
 import { simplificar } from './malha-leve';
 import { peneirar } from './peneira';
 import { galho, inclinacao, pedra, sorte } from './pecas';
@@ -37,6 +37,8 @@ const ARVORE_CAIDA = 15;
 const CARCACA = 16;
 const JANGADA = 17;
 const FORNO = 18;
+/** Onde o artesão mostra o que fez (ver geometriasEsteira). */
+const ESTEIRA = 19;
 const N_TIPOS = 19;
 /** Tipos que sobem aos poucos, peça por peça. */
 const ERGUIDAS = new Set([JANGADA, FORNO]);
@@ -443,6 +445,8 @@ export class ConstrucoesMesh {
   private readonly varas: THREE.InstancedMesh;
   /** Materiais empilhados no chão, um desenho para cada. */
   private readonly montes: THREE.InstancedMesh[];
+  /** Esteiras de trabalho, uma por tipo de coisa feita ali. */
+  private readonly esteiras: THREE.InstancedMesh[];
   /** Árvores derrubadas: as toras e, por tipo, a copa. */
   private readonly troncos: THREE.InstancedMesh;
   private readonly copas: THREE.InstancedMesh[];
@@ -532,6 +536,7 @@ export class ConstrucoesMesh {
       peneirar(this.plantas, { longe: geoPlantasLonge(), ate: 28, folga: 3 }),
     );
     this.montes = geometriasMontes().map((g) => comAndamento(new THREE.InstancedMesh(g, matObra, CAP)));
+    this.esteiras = geometriasEsteira().map((g) => comAndamento(new THREE.InstancedMesh(g, matObra, CAP)));
     this.troncos = comAndamento(new THREE.InstancedMesh(geoTroncoCaido(), matObra, CAP));
     this.copas = (['folha', 'pinho', 'palma'] as const).map((t) =>
       comAndamento(new THREE.InstancedMesh(geoCopaCaida(t), matObra, CAP)),
@@ -546,6 +551,7 @@ export class ConstrucoesMesh {
       this.varas,
       this.troncos,
       ...this.montes,
+      ...this.esteiras,
       ...this.copas,
       ...this.mortos,
     ]) {
@@ -617,6 +623,17 @@ export class ConstrucoesMesh {
       andamento(m, m.count++, n - 0.5, 0);
     }
     for (const m of this.montes) enviarAndamento(m);
+  }
+
+  /** Esteira de quem vive de um ofício, com tantas coisas quantas ele tem prontas. */
+  private porEsteira(dados: Float32Array, k: number): void {
+    const [, x, z, prontos, rot, , bem] = dados.subarray(k, k + CAMPOS);
+    const m = this.esteiras[bem];
+    if (!m || m.count >= CAP) return;
+    this.q.setFromAxisAngle(this.eixo, rot).premultiply(this.inclinacao(x, z));
+    this.p.set(x, this.altura(x, z) + 0.015, z);
+    m.setMatrixAt(m.count, this.m.compose(this.p, this.q, this.s.set(1, 1, 1)));
+    andamento(m, m.count++, prontos - 0.5, 0);
   }
 
   /** Árvore no chão: o tronco inteiro, ou o que sobrou dele, deitado conforme o terreno. */
@@ -702,7 +719,7 @@ export class ConstrucoesMesh {
     let nPlantas = 0;
     let nBichos = 0;
     this.mouroes.count = this.varas.count = this.troncos.count = this.caidas.length = 0;
-    for (const m of [...this.copas, ...this.mortos]) m.count = 0;
+    for (const m of [...this.copas, ...this.mortos, ...this.esteiras]) m.count = 0;
     this.posChamas.length = this.tamChamas.length = 0;
     const posBrilho = this.brilho.geometry.getAttribute('position') as THREE.BufferAttribute;
     const casas: Casa[] = [];
@@ -726,7 +743,8 @@ export class ConstrucoesMesh {
         });
         continue;
       }
-      if (tipo === ARVORE_CAIDA) this.deitar(dados, k);
+      if (tipo === ESTEIRA) this.porEsteira(dados, k);
+      else if (tipo === ARVORE_CAIDA) this.deitar(dados, k);
       else if (tipo === CARCACA) this.porCarcaca(dados, k);
       const inst = this.malhas[tipo];
       if (!inst || contagem[tipo] >= CAP) continue;
@@ -816,7 +834,7 @@ export class ConstrucoesMesh {
       if (ERGUIDAS.has(t)) enviarAndamento(inst);
       inst.instanceMatrix.needsUpdate = true;
     });
-    for (const m of [this.troncos, ...this.copas]) enviarAndamento(m);
+    for (const m of [this.troncos, ...this.copas, ...this.esteiras]) enviarAndamento(m);
     for (const m of this.mortos) m.instanceMatrix.needsUpdate = true;
     for (const m of [this.malhas[ROCA], this.plantas, this.luzChao])
       for (const nome of FILAS) m.geometry.getAttribute(nome).needsUpdate = true;

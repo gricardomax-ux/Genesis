@@ -19,6 +19,9 @@ import {
   VOLTANDO,
 } from '../../social/guerras';
 import { type DefAcao, IMPOSSIVEL } from './tipos';
+import { Co } from '../../../shared/costumes';
+import { adotar, mostrar, ousa, passarCostume, praticar, segue } from '../../cultura/costumes';
+import { combinarFeira } from './costumes';
 import { forcaLuta, fugir } from './conflito';
 import {
   alvoValido,
@@ -79,6 +82,9 @@ function trocarSaber(s: Simulacao, i: number, g: number): void {
   const j = perto[s.rng.inteiro(0, perto.length - 1)];
   p.ajustarRelacao(i, p.uid[j], 0.1, 0.1);
   p.ajustarRelacao(j, p.uid[i], 0.1, 0.1);
+  mostrar(s, j, Co.Troca, p.nomes[i], 0.12);
+  if (s.rng.chance(0.15)) passarCostume(s, i, j);
+  if (s.rng.chance(0.15)) passarCostume(s, j, i);
   for (const [aluno, mestre] of [
     [i, j],
     [j, i],
@@ -107,11 +113,14 @@ export const trocar: DefAcao = {
     const negocio = s.negocios[g];
     if (!negocio || !s.grupos[negocio.com]?.ativo) return IMPOSSIVEL;
     if (p.comida[i] < 45 || p.agua[i] < 45 || p.energia[i] < 40) return IMPOSSIVEL;
+    // Quem nunca trocou só tenta se for do jeito dela, e raramente.
+    if (!segue(s, i, Co.Troca) && !ousa(s, i, Co.Troca)) return IMPOSSIVEL;
     // Um por vez: quem já está a caminho resolve.
     const feitas = s.trocas.get(chaveGrupos(g, negocio.com));
     if (feitas && s.tempo - feitas.ultima < 2.5 * SEGUNDOS_POR_DIA) return IMPOSSIVEL;
     return (
       0.02 +
+      (ousa(s, i, Co.Troca) || ousa(s, i, Co.Feira) ? 0.8 : 0) +
       p.traco(i, T.Extroversao) * 0.2 +
       p.traco(i, T.Abertura) * 0.15 +
       p.traco(i, T.Ganancia) * 0.1 +
@@ -166,7 +175,12 @@ export const trocar: DefAcao = {
     const n = (s.trocas.get(chave)?.n ?? 0) + 1;
     s.trocas.set(chave, { n, ultima: s.tempo });
     ajustarRelacaoGrupos(s, g, outro.id, 0.03);
+    if (!segue(s, i, Co.Troca))
+      adotar(s, i, Co.Troca, `levou o que sobrava ${nomeCom(outro, 'ao')} e trouxe o que faltava`, true);
+    praticar(s, g, Co.Troca);
+    praticar(s, outro.id, Co.Troca);
     trocarSaber(s, i, outro.id);
+    combinarFeira(s, i, outro.id);
     p.status[i] = Math.min(100, p.status[i] + 4);
     p.curiosidade[i] = Math.min(100, p.curiosidade[i] + 40);
     const [leva, traz] = [NOMES_BENS[negocio.leva], NOMES_BENS[negocio.traz]];

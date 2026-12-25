@@ -4,6 +4,8 @@ import { Acao, MAX_CRENCAS, N_ACOES } from '../pessoas/pessoas';
 import { N_TRACOS, T } from '../pessoas/tracos';
 import { C } from './crencas';
 import { N_CONHECIMENTOS } from './conhecimentos';
+import type { Co } from '../../shared/costumes';
+import { inspirar, recusar } from './costumes';
 import { ajustarRelacaoGrupos, nomeCom, trocarDeGrupo } from '../social/grupos';
 import type { AlvoIdeia, FalasIdeia, ReacaoIdeia, VereditoImposto } from '../../shared/protocolo';
 import { darOrdens, tentarPorConta } from '../ia/ordens';
@@ -28,6 +30,7 @@ export interface DefIdeia {
   /** Crenças básicas que a ideia puxa. */
   base: [number, number][];
   conhecimentos: number[];
+  costumes?: Co[];
   contagio: number;
   /** Quem já passou a acreditar de verdade (uids), para avisar e contar. */
   crentes: Set<number>;
@@ -59,6 +62,7 @@ function registrar(s: Simulacao, r: IdeiaResolvida): DefIdeia {
     for (const [a, v] of r.efeito.acoes) def.acoes[a] += v;
     def.base = r.efeito.crencas;
     def.conhecimentos = [...new Set(r.efeito.conhecimentos)];
+    def.costumes = r.efeito.costumes;
     // As crenças básicas que a ideia puxa entram na compatibilidade (quem já acredita nelas aceita mais).
     const c = s.crencas.lista[id];
     c.combina = def.base.filter(([, v]) => v > 0).map(([b]) => b);
@@ -185,6 +189,11 @@ function plantarEm(
         const e = i * N_CONHECIMENTOS + k;
         p.entendimento[e] = Math.max(p.entendimento[e], Math.min(0.9, p.entendimento[e] + 0.17 * resultado));
       }
+    }
+    // A voz só inspira: a pessoa sai com vontade de tentar, e ainda depende dos outros.
+    if (resultado === 2) {
+      for (const co of r.efeito.costumes ?? []) inspirar(s, i, co);
+      for (const co of r.efeito.recusas ?? []) recusar(s, i, co);
     }
     relacaoComAlvo(s, i, r, f);
     // Ideias sobre líder trazem a própria ideia de ter um líder para quem ainda não tinha.
@@ -417,6 +426,8 @@ export function efeitosDiarios(s: Simulacao): void {
       if (Math.abs(f) < 0.05) continue;
       if (f > 0.3) {
         for (const [c, v] of def.base) p.definirCrenca(i, c, p.crenca(i, c) + v * f * 0.01);
+        if (def.costumes && f > 0.45 && !p.vontade[i] && s.rng.chance(0.2 * f))
+          inspirar(s, i, def.costumes[s.rng.inteiro(0, def.costumes.length - 1)]);
         for (const kk of def.conhecimentos) {
           if (p.sabe(i, kk)) continue;
           const o = i * N_CONHECIMENTOS + kk;

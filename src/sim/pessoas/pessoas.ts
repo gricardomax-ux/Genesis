@@ -2,6 +2,7 @@ import { MAX_PESSOAS } from '../constantes';
 import type { Aparencia } from './aparencia';
 import { N_TRACOS } from './tracos';
 import { N_CONHECIMENTOS } from '../cultura/conhecimentos';
+import { N_FEITOS, N_PRONTOS } from '../../shared/costumes';
 
 /** Todas as ações possíveis. A ordem define os índices das tabelas da IA. */
 export const enum Acao {
@@ -55,6 +56,14 @@ export const enum Acao {
   Juntar,
   Experimentar,
   Fundir,
+  /** Trocar com alguém ali mesmo (Trocar é viajar até outro povo). */
+  Negociar,
+  Presentear,
+  FazerBem,
+  Contar,
+  Ouvir,
+  DarAula,
+  IrAFeira,
 }
 
 /** De que é a lâmina da ferramenta, e o quanto ela dura. */
@@ -64,7 +73,7 @@ export const enum Lamina {
   Colada,
   Cobre,
 }
-export const N_ACOES = 50;
+export const N_ACOES = 57;
 
 /** Fase da ação: indo até o lugar, fazendo a ação lá, ou livre para decidir. */
 export const enum Fase {
@@ -114,7 +123,8 @@ export interface Memoria {
     | 'obra'
     | 'filho'
     | 'casou'
-    | 'fera';
+    | 'fera'
+    | 'divida';
   texto: string;
   /** Pessoa envolvida (uid), se houver. */
   uid?: number;
@@ -218,6 +228,27 @@ export class Pessoas {
   /** Entendimento parcial de cada conhecimento (0 a 1), juntado por experiências; 1 = teve a ideia. */
   readonly entendimento = new Float32Array(this.cap * N_CONHECIMENTOS);
 
+  // Costumes (ver cultura/costumes.ts): um bit para cada um que segue, ou que conhece e recusa.
+  readonly segue = new Uint32Array(this.cap);
+  readonly recusa = new Uint32Array(this.cap);
+  /** O costume novo que anda com vontade de tentar (+1; 0 = nenhum). */
+  readonly vontade = new Uint8Array(this.cap);
+  /** De que vive (bem + 1; 0 = busca a própria comida), e de quem é aprendiz. */
+  readonly oficio = new Uint8Array(this.cap);
+  readonly mestre = new Uint32Array(this.cap);
+  /** O quanto já treinou fazer cada bem (0 a 1) e por quantos anos ainda dura o que tem de cada um. */
+  readonly pratica = new Float32Array(this.cap * N_FEITOS);
+  readonly posses = new Float32Array(this.cap * N_FEITOS);
+  /** Feitos e ainda não usados por ninguém; contas de enfeite ou de pagar. */
+  readonly estoque = new Uint8Array(this.cap * N_PRONTOS);
+  readonly contas = new Uint16Array(this.cap);
+  /** Quantas vezes, nos últimos tempos, quiseram o que faz. */
+  readonly vendas = new Float32Array(this.cap);
+  /** Dívida: quanto (em comida), a quem e até quando. */
+  readonly deve = new Float32Array(this.cap);
+  readonly deveA = new Uint32Array(this.cap);
+  readonly deveAte = new Float32Array(this.cap);
+
   // Relações esparsas.
   readonly relUid = new Uint32Array(this.cap * MAX_RELACOES);
   readonly relAfeto = new Float32Array(this.cap * MAX_RELACOES); // -1 a 1
@@ -312,6 +343,11 @@ export class Pessoas {
     this.habito.fill(0, i * N_ACOES, (i + 1) * N_ACOES);
     this.dissidencia[i] = 0;
     this.entendimento.fill(0, i * N_CONHECIMENTOS, (i + 1) * N_CONHECIMENTOS);
+    this.segue[i] = this.recusa[i] = this.oficio[i] = this.mestre[i] = this.contas[i] = 0;
+    this.vontade[i] = this.vendas[i] = this.deve[i] = this.deveA[i] = this.deveAte[i] = 0;
+    this.pratica.fill(0, i * N_FEITOS, (i + 1) * N_FEITOS);
+    this.posses.fill(0, i * N_FEITOS, (i + 1) * N_FEITOS);
+    this.estoque.fill(0, i * N_PRONTOS, (i + 1) * N_PRONTOS);
     this.relUid.fill(0, i * MAX_RELACOES, (i + 1) * MAX_RELACOES);
     this.acao[i] = Acao.Descansar;
     this.fase[i] = Fase.Livre;

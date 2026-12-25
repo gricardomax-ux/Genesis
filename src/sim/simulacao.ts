@@ -1,3 +1,6 @@
+import { BASE_COSTUME, COSTUMES, N_COSTUMES } from '../shared/costumes';
+import { costumesDe, costumesDiarios, passarCostume, repartir } from './cultura/costumes';
+import { recolherEsteiras } from './ia/acoes/costumes';
 import { astros } from '../shared/astros';
 import { ALTURA, coordenadas, paraMapa, type Terra } from '../terra/dados';
 import { dist, dist2, dx, leste, rumoAte, usarGeometria } from './mundo/geo';
@@ -210,6 +213,8 @@ const BONUS_OBJETIVO: Float32Array[] = [
   return v;
 });
 
+const BUSCAR_COMIDA = new Set<number>([Acao.Cacar, Acao.Coletar, Acao.Forragear, Acao.Pescar, Acao.Plantar]);
+
 /** Lugar do mapa antigo num mundo que é a Terra. */
 /** Construções que ficam: não cabem em cima de árvore, de pedra grande nem na boca de uma caverna. */
 const FIRMES = new Set([
@@ -219,6 +224,7 @@ const FIRMES = new Set([
   TipoConstrucao.Celeiro,
   TipoConstrucao.Totem,
   TipoConstrucao.Forno,
+  TipoConstrucao.Esteira,
 ]);
 const SEM_TERRENO: DadosTerreno = {
   n: 2,
@@ -1269,6 +1275,7 @@ export class Simulacao {
     const o = i * N_ACOES;
     // O bando trabalha pelo objetivo que o uniu (caçar juntos, se proteger...).
     const bonusObjetivo = BONUS_OBJETIVO[this.grupos[p.bando[i]]?.objetivo ?? -1] ?? SEM_BONUS;
+    const vive = p.oficio[i] > 0 && p.comida[i] > 45;
     let max = -Infinity;
     for (let a = 0; a < N_ACOES; a++) {
       const def = ACOES[a];
@@ -1283,6 +1290,8 @@ export class Simulacao {
       }
       u += p.pesoAcao[o + a] + p.habito[o + a] + bonusObjetivo[a];
       if (this.ehNoite) u -= PENA_NOITE[a];
+      // Quem vive de um ofício deixa a caça e a coleta para os outros, enquanto a fome não aperta.
+      if (vive && BUSCAR_COMIDA.has(a)) u -= 0.3;
       if (def.imitavel && c.acoes[a] > 0) u += Math.min(4, c.acoes[a]) * 0.04 * (0.3 + conformismo);
       pts[a] = u;
       if (u > max) max = u;
@@ -1571,6 +1580,29 @@ export class Simulacao {
     return melhor;
   }
 
+  /**
+   * Alguém passou a saber ou a fazer algo que ninguém vivo sabia: entra na linha do tempo.
+   * Vazio se não é novidade no mundo.
+   */
+  anotarNaLinha(k: number, i: number): '' | 'descoberta' | 'redescoberta' {
+    if (this.descobertos.has(k)) return '';
+    const p = this.pessoas;
+    const tipo = this.jaExistiu.has(k) ? 'redescoberta' : 'descoberta';
+    this.descobertos.add(k);
+    this.jaExistiu.add(k);
+    const grupo = this.grupos[p.bando[i]]?.nome ?? '';
+    this.linhaDoTempo.push({ k, tempo: this.tempo, uid: p.uid[i], nome: p.nomes[i], grupo, tipo });
+    return tipo;
+  }
+
+  /** Já fazia parte do mundo antes de a linha do tempo saber disso. */
+  jaExistia(k: number): void {
+    if (this.descobertos.has(k)) return;
+    this.descobertos.add(k);
+    this.jaExistiu.add(k);
+    this.linhaDoTempo.push({ k, tempo: this.tempo, uid: 0, nome: '', grupo: '', tipo: 'inicio' });
+  }
+
   /** i aprende um conhecimento (registra no histórico e no diário se for inédito no mundo). */
   aprenderConhecimento(i: number, k: number, motivo: string, porAcaso = false, fala?: string): boolean {
     const p = this.pessoas;
@@ -1578,20 +1610,10 @@ export class Simulacao {
     p.aprender(i, k);
     const nome = CONHECIMENTOS[k]?.nome ?? '?';
     p.registrar(i, `${this.dataCurta()}: ${motivo} (${nome.toLowerCase()}).`);
-    if (!this.descobertos.has(k)) {
-      // Ninguém vivo sabia: é uma descoberta (ou redescoberta de algo que se perdeu).
-      this.descobertos.add(k);
-      const re = this.jaExistiu.has(k);
-      this.jaExistiu.add(k);
-      const g = this.grupos[p.bando[i]];
-      this.linhaDoTempo.push({
-        k,
-        tempo: this.tempo,
-        uid: p.uid[i],
-        nome: p.nomes[i],
-        grupo: g?.nome ?? '',
-        tipo: re ? 'redescoberta' : 'descoberta',
-      });
+    // Ninguém vivo sabia: é uma descoberta (ou redescoberta de algo que se perdeu).
+    const novo = this.anotarNaLinha(k, i);
+    if (novo) {
+      const re = novo === 'redescoberta';
       this.evento(
         'descoberta',
         `${p.nomes[i]} ${re ? 'redescobriu' : porAcaso ? 'inventou' : 'foi a primeira pessoa a conhecer'}: ${nome}!`,
@@ -1887,13 +1909,30 @@ export class Simulacao {
   private conferirEsquecidos(): void {
     const p = this.pessoas;
     let bits = 0;
-    for (let i = 0; i < p.usados; i++) if (p.vivo[i]) bits |= p.conheceBits[i];
+    let costumes = 0;
+    for (let i = 0; i < p.usados; i++)
+      if (p.vivo[i]) {
+        bits |= p.conheceBits[i];
+        costumes |= p.segue[i];
+      }
     const m = this.multidao;
-    for (let q = 0; q < m.usados; q++) if (m.uid[q]) bits |= m.sabe[q];
+    for (let q = 0; q < m.usados; q++)
+      if (m.uid[q]) {
+        bits |= m.sabe[q];
+        costumes |= m.segue[q];
+      }
     for (const k of [...this.descobertos]) {
-      if (bits & (1 << k)) continue;
+      const co = k - BASE_COSTUME;
+      if (co >= 0 ? costumes & (1 << co) : bits & (1 << k)) continue;
       this.descobertos.delete(k);
       this.linhaDoTempo.push({ k, tempo: this.tempo, uid: 0, nome: '', grupo: '', tipo: 'esquecido' });
+      if (co >= 0) {
+        this.evento(
+          'costume',
+          `Ninguém mais segue o costume: ${COSTUMES[co].nome.toLowerCase()}. Ele se perdeu.`,
+        );
+        continue;
+      }
       this.evento('descoberta', `Ninguém mais sabe: ${CONHECIMENTOS[k].nome}. O conhecimento se perdeu.`);
     }
   }
@@ -1902,10 +1941,18 @@ export class Simulacao {
   descobertas(): DescobertaVista[] {
     const p = this.pessoas;
     let vivos = 0;
+    let adultos = 0;
     const conta = new Array<number>(N_CONHECIMENTOS).fill(0);
+    const seguem = new Array<number>(N_COSTUMES).fill(0);
+    const contarCostumes = (b: number, adulto: boolean) => {
+      if (!adulto) return;
+      adultos++;
+      for (let c = 0; b && c < N_COSTUMES; c++) if (b & (1 << c)) seguem[c]++;
+    };
     for (let i = 0; i < p.usados; i++) {
       if (!p.vivo[i]) continue;
       vivos++;
+      contarCostumes(p.segue[i], p.idade[i] >= 12);
       const b = p.conheceBits[i];
       for (let k = 0; k < N_CONHECIMENTOS; k++) if (b & (1 << k)) conta[k]++;
     }
@@ -1913,16 +1960,23 @@ export class Simulacao {
     for (let q = 0; q < m.usados; q++) {
       if (!m.uid[q]) continue;
       vivos++;
+      contarCostumes(m.segue[q], this.tempo - m.nasc[q] >= 12 * SEGUNDOS_POR_ANO);
       for (let k = 0; k < N_CONHECIMENTOS; k++) if (m.sabe[q] & (1 << k)) conta[k]++;
     }
     return this.linhaDoTempo.map((d) => ({
-      nome: CONHECIMENTOS[d.k].nome,
+      nome: d.k >= BASE_COSTUME ? COSTUMES[d.k - BASE_COSTUME].nome : CONHECIMENTOS[d.k].nome,
+      costume: d.k >= BASE_COSTUME,
       tempo: d.tempo,
       tipo: d.tipo,
       quem: d.nome,
       uid: d.uid,
       grupo: d.grupo,
-      fracao: vivos ? conta[d.k] / vivos : 0,
+      fracao:
+        d.k >= BASE_COSTUME
+          ? seguem[d.k - BASE_COSTUME] / Math.max(1, adultos)
+          : vivos
+            ? conta[d.k] / vivos
+            : 0,
     }));
   }
 
@@ -2003,6 +2057,8 @@ export class Simulacao {
         p.definirCrenca(ouve, id, atual + (p.crencaForca[o + k] - atual) * peso);
       }
     }
+    // Jeitos de viver também passam na conversa.
+    if (p.segue[fala] && this.rng.chance(0.02)) passarCostume(this, fala, ouve);
     // Fofoca: más lembranças sobre alguém mancham a reputação dessa pessoa.
     for (const m of p.memorias[fala]) {
       if (
@@ -2064,6 +2120,7 @@ export class Simulacao {
     const nome = p.nomes[i];
     const idade = Math.floor(p.idade[i]);
     if (this.encarnado?.uid === uid) morrerEncarnado(this, i, causa);
+    repartir(this, i);
     p.matar(i, causa);
     this.nomesMortos.set(uid, nome);
     this.mortes++;
@@ -2286,6 +2343,8 @@ export class Simulacao {
     this.adotarOrfaos();
     experienciasDiarias(this);
     influenciaDiaria(this);
+    costumesDiarios(this);
+    recolherEsteiras(this);
     efeitosDiarios(this);
     for (const [u, pd] of this.pensamentosDeus) if (pd.ate <= this.tempo) this.pensamentosDeus.delete(u);
     this.conferirEsquecidos();
@@ -2503,6 +2562,7 @@ export class Simulacao {
       case Acao.Juntar:
       case Acao.Experimentar:
       case Acao.Fundir:
+      case Acao.FazerBem:
         return animDoTrabalho(this, i);
       case Acao.Cacar:
         return p.ferramenta[i] === 2 ? Anim.Lanca : Anim.PedraNaMao;
@@ -2521,8 +2581,12 @@ export class Simulacao {
       case Acao.FazerPaz:
       case Acao.DividirComida:
       case Acao.Expulsar:
+      case Acao.Negociar:
+      case Acao.Contar:
+      case Acao.DarAula:
         if (fazendo) return Anim.Gesticular;
         break;
+      case Acao.Presentear:
       case Acao.Trocar:
         return fazendo ? Anim.Gesticular : Anim.Carregar;
       case Acao.Atacar:
@@ -2714,6 +2778,7 @@ export class Simulacao {
       tracos,
       crencas,
       conhecimentos,
+      ...costumesDe(this, i),
       provas: [...(g?.inventos ?? []), ...oQueViram(this, p.bando[i], 6)],
       relacoes,
       memorias: [...p.memorias[i]]

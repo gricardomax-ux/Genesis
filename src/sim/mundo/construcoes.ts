@@ -30,8 +30,10 @@ export const enum TipoConstrucao {
   Jangada = 17,
   /** `valor` = segundos que ainda fica aceso. */
   Forno = 18,
+  /** Onde quem vive de um ofício trabalha e mostra o que fez: `aux` = que bem, `valor` = quantos. */
+  Esteira = 19,
 }
-export const N_TIPOS_CONSTRUCAO = 19;
+export const N_TIPOS_CONSTRUCAO = 20;
 
 export const NOMES_CONSTRUCAO = [
   'fogueira',
@@ -53,11 +55,12 @@ export const NOMES_CONSTRUCAO = [
   'carcaça',
   'jangada',
   'forno de barro',
+  'esteira de trabalho',
 ];
 
 /** Raio (m) do chão que cada tipo ocupa: tudo isso precisa ser terra seca. */
 export const RAIO_CONSTRUCAO = [
-  1.6, 2.6, 3.4, 18.5, 1.4, 1.8, 1.8, 1, 1.3, 4.5, 5, 4.4, 2.4, 2.4, 0, 1, 1, 1.9, 1.3,
+  1.6, 2.6, 3.4, 18.5, 1.4, 1.8, 1.8, 1, 1.3, 4.5, 5, 4.4, 2.4, 2.4, 0, 1, 1, 1.9, 1.3, 1.7,
 ];
 /** O maior deles, para saber até onde procurar vizinhas. */
 export const MAIOR_RAIO = Math.max(...RAIO_CONSTRUCAO);

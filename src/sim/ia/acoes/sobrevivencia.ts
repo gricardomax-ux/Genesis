@@ -6,6 +6,8 @@ import { K } from '../../cultura/conhecimentos';
 import { C } from '../../cultura/crencas';
 import { Bioma } from '../../../shared/tipos';
 import { M } from '../../../shared/materiais';
+import { Bem, Co, N_FEITOS } from '../../../shared/costumes';
+import { segue } from '../../cultura/costumes';
 import { efeitosDe, ehMoradia, portaDo, vagaDo } from '../../../shared/plano';
 import { guardarCarga } from '../../obras';
 import { TipoConstrucao } from '../../mundo/construcoes';
@@ -62,16 +64,17 @@ function colherFruta(s: Simulacao, f: number): number {
 
 /** Quanto a pessoa consegue carregar (cesto ajuda). */
 export function capacidade(s: Simulacao, i: number): number {
-  return s.pessoas.sabe(i, K.Cesto) ? 140 : 80;
+  const p = s.pessoas;
+  return (p.sabe(i, K.Cesto) ? 140 : 80) + (p.posses[i * N_FEITOS + Bem.Cesto] > 0 ? 40 : 0);
 }
 
 /** Fim de tarde e começo da noite: hora da roda em volta do fogo. */
-function horaDaRoda(s: Simulacao): boolean {
+export function horaDaRoda(s: Simulacao): boolean {
   return s.hora >= 17.5 || s.hora < 0.5;
 }
 
 /** Fogueira acesa do grupo perto do acampamento, se a pessoa estiver por perto. */
-function fogoDaRoda(s: Simulacao, i: number): number {
+export function fogoDaRoda(s: Simulacao, i: number): number {
   const p = s.pessoas;
   const g = s.grupos[p.bando[i]];
   if (!g || dist(g.x, g.z, p.x[i], p.z[i]) > 150) return -1;
@@ -900,7 +903,9 @@ export const guardarComida: DefAcao = {
       p.crenca(i, C.TriboPrimeiro) * 0.3 +
       p.crenca(i, C.DividirComida) * 0.2 -
       p.traco(i, T.Egoismo) * 0.45 -
-      p.traco(i, T.Ganancia) * 0.3
+      p.traco(i, T.Ganancia) * 0.3 -
+      // Cada um com o que é seu: guarda menos no que é de todos.
+      (segue(s, i, Co.Meu) ? 0.1 : 0)
     );
   },
   iniciar: (s, i) => {

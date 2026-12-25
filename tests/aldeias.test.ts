@@ -1,3 +1,4 @@
+import { Co } from '../src/shared/costumes';
 import { describe, expect, it } from 'vitest';
 import { Simulacao } from '../src/sim/simulacao';
 import { fotografar, restaurar } from '../src/sim/salvar';
@@ -135,6 +136,8 @@ describe('aldeias', () => {
 describe('povos vivendo da terra', () => {
   it('surgem casas, trocas e aldeias, sem nada em cima da água', () => {
     const s = mundoNeolitico('vizinhos');
+    // Já trocam: sem ninguém que tenha inventado isso, poderia nem acontecer.
+    s.pessoas.segue.fill((1 << Co.Presente) | (1 << Co.Troca));
     for (let d = 0; d < 40 * 5; d++) {
       for (let k = 0; k < 600; k++) s.passo(10);
     }
