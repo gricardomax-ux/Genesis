@@ -1,3 +1,5 @@
+import type { Plano } from '../shared/plano';
+import { verConstrucao } from './ver-construcao';
 /// <reference lib="webworker" />
 /**
  * Worker da simulação: é a "fonte da verdade" do mundo.
@@ -64,6 +66,8 @@ let ultimoQuadro = 0;
 let ultimoFrutos = 0;
 let ultimoConstrucoes = 0;
 let versaoConstrucoesEnviada = -1;
+/** Mundo de que a tela já tem os planos das construções. */
+let planosDe: Simulacao | null = null;
 let versaoAparenciaEnviada = -1;
 let ticksPulo = 0; // ticks restantes de "pular anos"
 let ticksPuloTotal = 0;
@@ -129,6 +133,8 @@ function enviarQuadro(agora: number): void {
   const animais = sim.animais.quadro();
   transf.push(animais.buffer);
   let construcoes: Float32Array | undefined;
+  let planos: [number, Plano | null][] | undefined;
+  let planosTodos = false;
   let montes: Float32Array | undefined;
   let tocos: Float64Array | undefined;
   if (
@@ -136,6 +142,9 @@ function enviarQuadro(agora: number): void {
     agora - ultimoConstrucoes > INTERVALO_CONSTRUCOES_MS
   ) {
     construcoes = sim.construcoes.quadro();
+    planosTodos = planosDe !== sim;
+    planos = sim.construcoes.planosParaTela(planosTodos);
+    planosDe = sim;
     montes = sim.montes();
     tocos = tocosPerto(sim, olhar.x, olhar.z, olhar.dist < 800 ? 560 : 0);
     transf.push(construcoes.buffer, montes.buffer, tocos.buffer);
@@ -177,6 +186,8 @@ function enviarQuadro(agora: number): void {
       frutas,
       animais,
       construcoes,
+      planos: planos && (planos.length || planosTodos) ? planos : undefined,
+      planosTodos,
       montes,
       tocos,
       eventos: eventos.length ? eventos.slice(-30) : undefined,
@@ -416,6 +427,9 @@ self.onmessage = (ev: MessageEvent<MsgParaSim>) => {
         break;
       case 'detalhes':
         if (sim) enviar({ tipo: 'detalhes', uid: msg.uid, detalhes: sim.detalhes(msg.uid) });
+        break;
+      case 'construcao':
+        if (sim) enviar({ tipo: 'construcao', construcao: verConstrucao(sim, msg.lugar) });
         break;
       case 'estatisticas':
         if (sim) enviar({ tipo: 'estatisticas', dados: sim.stats.vista(sim) });

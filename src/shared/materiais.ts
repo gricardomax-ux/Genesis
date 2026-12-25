@@ -119,158 +119,24 @@ export interface Etapa {
   gesto: Gesto;
 }
 
-const cobertura = (palha: number, trabalho: number): Etapa => ({
-  fazendo: 'cobrindo o telhado',
-  opcoes: [
-    [M.Palha, palha],
-    [M.Folha, Math.round(palha * 0.9)],
-    [M.Casca, Math.round(palha * 0.5)],
-    [M.Pele, Math.round(palha * 0.35)],
-    [M.Galho, palha],
-  ],
-  trabalho,
-  gesto: Gesto.Cobrir,
-});
-const amarra = (n: number, trabalho: number): Etapa => ({
-  fazendo: 'amarrando tudo',
-  opcoes: [
-    [M.Fibra, n],
-    [M.Pele, Math.max(1, Math.round(n / 2))],
-  ],
-  trabalho,
-  gesto: Gesto.Trancar,
-});
-
-/** O que cada obra pede, na ordem em que sobe do chão (chave: TipoConstrucao). */
+/**
+ * O que pede cada obra que ainda é sempre igual (chave: TipoConstrucao). As outras saem do plano de
+ * quem constrói (ver plano.ts).
+ */
 export const RECEITAS: Record<number, Etapa[]> = {
-  // Abrigo
-  1: [
-    {
-      fazendo: 'armando as varas',
-      opcoes: [
-        [M.Galho, 9],
-        [M.Osso, 6],
-      ],
-      trabalho: 30,
-      gesto: Gesto.Fincar,
-    },
-    amarra(2, 14),
-    {
-      fazendo: 'cobrindo as varas',
-      opcoes: [
-        [M.Pele, 4],
-        [M.Folha, 12],
-        [M.Palha, 12],
-        [M.Casca, 6],
-        [M.Galho, 12],
-      ],
-      trabalho: 30,
-      gesto: Gesto.Cobrir,
-    },
-  ],
-  // Cabana
-  2: [
-    {
-      fazendo: 'fincando os esteios',
-      opcoes: [
-        [M.Tronco, 5],
-        [M.Osso, 8],
-        [M.Galho, 14],
-      ],
-      trabalho: 55,
-      gesto: Gesto.Fincar,
-    },
-    { fazendo: 'trançando as paredes', opcoes: [[M.Galho, 12]], trabalho: 50, gesto: Gesto.Trancar },
-    { fazendo: 'barreando as paredes', opcoes: [[M.Barro, 6]], trabalho: 40, gesto: Gesto.Barrear },
-    amarra(4, 20),
-    cobertura(14, 60),
-  ],
-  // Cerca
-  3: [
-    {
-      fazendo: 'fincando os mourões',
-      opcoes: [
-        [M.Galho, 30],
-        [M.Tronco, 15],
-      ],
-      trabalho: 120,
-      gesto: Gesto.Fincar,
-    },
-    { fazendo: 'passando as varas', opcoes: [[M.Galho, 25]], trabalho: 80, gesto: Gesto.Trancar },
-  ],
-  // Totem
-  4: [
-    { fazendo: 'erguendo o tronco', opcoes: [[M.Tronco, 2]], trabalho: 40, gesto: Gesto.Fincar },
-    { fazendo: 'calçando com pedras', opcoes: [[M.Pedra, 4]], trabalho: 20, gesto: Gesto.Assentar },
-    {
-      fazendo: 'entalhando os rostos',
-      opcoes: [
-        [M.Silex, 2],
-        [M.Pedra, 1],
-      ],
-      trabalho: 110,
-      gesto: Gesto.Entalhar,
-    },
-    {
-      fazendo: 'pintando os rostos',
-      opcoes: [
-        [M.Ocre, 2],
-        [M.Barro, 2],
-      ],
-      trabalho: 30,
-      gesto: Gesto.Barrear,
-    },
-  ],
-  // Curral
-  10: [
-    {
-      fazendo: 'fincando os mourões',
-      opcoes: [
-        [M.Galho, 14],
-        [M.Tronco, 6],
-      ],
-      trabalho: 50,
-      gesto: Gesto.Fincar,
-    },
-    { fazendo: 'passando as varas', opcoes: [[M.Galho, 12]], trabalho: 40, gesto: Gesto.Trancar },
-  ],
-  // Casa de barro
-  11: [
-    { fazendo: 'assentando a base de pedra', opcoes: [[M.Pedra, 10]], trabalho: 60, gesto: Gesto.Assentar },
-    {
-      fazendo: 'fincando os esteios',
-      opcoes: [
-        [M.Tronco, 7],
-        [M.Galho, 20],
-      ],
-      trabalho: 70,
-      gesto: Gesto.Fincar,
-    },
-    { fazendo: 'trançando as paredes', opcoes: [[M.Galho, 14]], trabalho: 50, gesto: Gesto.Trancar },
-    { fazendo: 'barreando as paredes', opcoes: [[M.Barro, 18]], trabalho: 110, gesto: Gesto.Barrear },
-    amarra(4, 20),
-    cobertura(18, 90),
-  ],
-  // Celeiro
-  12: [
-    {
-      fazendo: 'fincando as estacas',
-      opcoes: [
-        [M.Tronco, 6],
-        [M.Galho, 18],
-      ],
-      trabalho: 60,
-      gesto: Gesto.Fincar,
-    },
-    { fazendo: 'armando o piso alto', opcoes: [[M.Galho, 10]], trabalho: 40, gesto: Gesto.Trancar },
-    { fazendo: 'barreando o cesto', opcoes: [[M.Barro, 9]], trabalho: 60, gesto: Gesto.Barrear },
-    cobertura(10, 50),
-  ],
   // Jangada
   17: [
     { fazendo: 'alinhando os troncos', opcoes: [[M.Tronco, 6]], trabalho: 50, gesto: Gesto.Assentar },
     { fazendo: 'passando as travessas', opcoes: [[M.Galho, 6]], trabalho: 25, gesto: Gesto.Fincar },
-    amarra(6, 60),
+    {
+      fazendo: 'amarrando tudo',
+      opcoes: [
+        [M.Fibra, 6],
+        [M.Pele, 3],
+      ],
+      trabalho: 60,
+      gesto: Gesto.Trancar,
+    },
   ],
   // Forno
   18: [

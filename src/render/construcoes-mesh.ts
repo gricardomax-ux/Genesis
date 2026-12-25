@@ -10,23 +10,16 @@ import {
   PECAS_MONTE,
   TUFOS_COPA,
 } from './montes-geo';
-import {
-  CALADO_JANGADA,
-  geoAbrigo,
-  geoCabana,
-  geoCasa,
-  geoCeleiro,
-  geoForno,
-  geoJangada,
-  geoTotem,
-} from './obras-geo';
+import { CALADO_JANGADA, geoForno, geoJangada } from './obras-geo';
 import { galho, inclinacao, pedra, sorte } from './pecas';
+import { Forma, PADRAO, type Plano } from '../shared/plano';
+import { type Casa, PecasMesh } from './pecas-mesh';
 import { acompanharChao, AMBIENTE, materialNatural, RUIDO } from './texturas';
 import { pintar } from './cenario-mesh';
 
 const CAP = 400;
-/** Campos por construção (ver CAMPOS_CONSTRUCAO na simulação): tipo, x, z, valor, rot, grupo, extra, acabamento. */
-const CAMPOS = 8;
+/** Campos por construção (ver CAMPOS_CONSTRUCAO na simulação): tipo, x, z, valor, rot, grupo, extra, acabamento, lugar na lista, desgaste. */
+const CAMPOS = 10;
 /** Campos por monte de material: x, z, material, quantos. */
 const CAMPOS_MONTE = 4;
 
@@ -37,7 +30,6 @@ const PINTURA = 5;
 const PILHA = 6;
 const ROCA = 9;
 const CURRAL = 10;
-const CASA = 11;
 const OBRA = 14;
 const ARVORE_CAIDA = 15;
 const CARCACA = 16;
@@ -45,7 +37,9 @@ const JANGADA = 17;
 const FORNO = 18;
 const N_TIPOS = 19;
 /** Tipos que sobem aos poucos, peça por peça. */
-const ERGUIDAS = new Set([1, 2, 4, CASA, 12, JANGADA, FORNO]);
+const ERGUIDAS = new Set([JANGADA, FORNO]);
+/** Tipos desenhados peça por peça, conforme o plano de quem fez (ver PecasMesh). */
+const DE_PECAS = new Set([1, 2, 4, 11, 12]);
 /** Segundos que a árvore leva para vir ao chão. */
 const QUEDA = 2.4;
 /** Construções baixas, que se deitam na inclinação do terreno (pilha, corpo, túmulo, roça, curral). */
@@ -83,18 +77,13 @@ function geoFogueira(): THREE.BufferGeometry {
  */
 interface Cercado {
   raio: number;
-  /** Quantos mourões dariam a volta inteira. */
-  n: number;
-  /** Mourões que faltam na porteira. */
+  /** Largura (m) da porteira. */
   porteira: number;
-  alto: number;
   grosso: number;
-  /** Altura de cada vara. */
-  varas: number[];
 }
 const CERCADOS: Record<number, Cercado> = {
-  [CERCA]: { raio: 18, n: 60, porteira: 2, alto: 1.4, grosso: 1.1, varas: [0.5, 1.0] },
-  [CURRAL]: { raio: 4, n: 18, porteira: 0, alto: 1.25, grosso: 1, varas: [0.35, 0.7, 1.0] },
+  [CERCA]: { raio: 18, porteira: 3.8, grosso: 1.1 },
+  [CURRAL]: { raio: 4, porteira: 0, grosso: 1 },
 };
 /** Espaço (m) que cada tipo pede na linha de uma cerca: abrigo, cabana, totem, túmulo, roça, curral, casa, celeiro. */
 const LARGURA: Record<number, number> = { 1: 2.6, 2: 3.4, 4: 1, 8: 1.5, 9: 4, 10: 4.6, 11: 4.6, 12: 2.4 };
@@ -385,6 +374,18 @@ function enviarAndamento(m: THREE.InstancedMesh): void {
   m.instanceMatrix.needsUpdate = true;
 }
 
+const CANTOS = [
+  [1, 1],
+  [1, -1],
+  [-1, 1],
+  [-1, -1],
+];
+const PONTAS = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+];
 /** Pontos da base usados para apoiar as construções no chão. */
 const BASE = [
   [2.2, 0],
@@ -428,6 +429,11 @@ export class ConstrucoesMesh {
   private readonly s = new THREE.Vector3();
   private readonly eixo = new THREE.Vector3(0, 1, 0);
 
+  private readonly pecas = new PecasMesh();
+  private readonly dedo = new THREE.Raycaster();
+  /** O plano de cada construção, pelo lugar dela na lista. */
+  private readonly planos = new Map<number, Plano>();
+
   /** Procura a rocha de uma caverna a partir de um ponto, numa direção (posto pelo cenário). */
   naRocha?: (
     origem: THREE.Vector3,
@@ -444,18 +450,18 @@ export class ConstrucoesMesh {
     const matObra = materialNatural({ side: THREE.DoubleSide }, 'pedra', { obra: true });
     const geos = [
       geoFogueira(),
-      geoAbrigo(),
-      geoCabana(),
+      new THREE.BufferGeometry(), // Abrigo, cabana, totem, casa e celeiro: ver PecasMesh.
+      new THREE.BufferGeometry(),
       new THREE.BufferGeometry(), // Cerca: ver CERCADOS.
-      geoTotem(),
+      new THREE.BufferGeometry(),
       geoPintura(),
       geoPilha(),
       geoCorpo(),
       geoTumulo(),
       geoRoca(),
       new THREE.BufferGeometry(), // Curral: ver CERCADOS.
-      geoCasa(),
-      geoCeleiro(),
+      new THREE.BufferGeometry(),
+      new THREE.BufferGeometry(),
     ];
     // Os tipos sem desenho próprio aqui (depósito, obra, árvore caída e carcaça) ficam vazios.
     [geos[JANGADA], geos[FORNO]] = [geoJangada(), geoForno()];
@@ -505,6 +511,7 @@ export class ConstrucoesMesh {
       m.frustumCulled = false;
       this.grupo.add(m);
     }
+    this.grupo.add(this.pecas.grupo);
     this.chamas = new THREE.InstancedMesh(geoChama(), materialChama(), CAP);
     this.chamas.renderOrder = 2;
     this.chamas.count = 0;
@@ -620,6 +627,33 @@ export class ConstrucoesMesh {
     return u < 1;
   }
 
+  /** Planos que chegaram ou mudaram (`tudo`: é outro mundo). */
+  receberPlanos(l: [number, Plano | null][], tudo: boolean): void {
+    if (tudo) this.planos.clear();
+    for (const [k, p] of l)
+      if (p) this.planos.set(k, p);
+      else this.planos.delete(k);
+  }
+
+  /** Construção debaixo do dedo (toque de -1 a 1 em cada eixo da tela), ou -1. */
+  tocada(x: number, y: number, camera: THREE.Camera): number {
+    this.dedo.setFromCamera(new THREE.Vector2(x, y), camera);
+    return this.pecas.tocada(this.dedo.ray);
+  }
+
+  /** Altura em que a pessoa pisa em (x, z), se estiver numa casa sobre estacas. */
+  readonly pisoEm = (x: number, z: number): number => this.pecas.pisoEm(x, z);
+
+  /** Põe a construção no ponto mais baixo do chão que ela ocupa: na encosta, entra no barranco. */
+  private pousar(p: Plano, x: number, z: number, rot: number): number {
+    const [sen, cos] = [Math.sin(rot), Math.cos(rot)];
+    const [mx, mz] = [p.larg * 0.45, p.fundo * 0.45];
+    let y = this.altura(x, z);
+    for (const [u, v] of p.forma === Forma.Reta ? CANTOS : PONTAS)
+      y = Math.min(y, this.altura(x + u * mx * cos + v * mz * sen, z - u * mx * sen + v * mz * cos));
+    return y;
+  }
+
   /** Recebe a lista de construções (ver CAMPOS). */
   receber(dados: Float32Array): void {
     const contagem = new Array<number>(N_TIPOS).fill(0);
@@ -629,9 +663,27 @@ export class ConstrucoesMesh {
     for (const m of [...this.copas, ...this.mortos]) m.count = 0;
     this.posChamas.length = this.tamChamas.length = 0;
     const posBrilho = this.brilho.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const casas: Casa[] = [];
     for (let k = 0; k < dados.length; k += CAMPOS) {
       const emObra = dados[k] === OBRA;
       const tipo = emObra ? dados[k + 6] : dados[k];
+      const plano = this.planos.get(dados[k + 8]) ?? PADRAO[tipo];
+      if (DE_PECAS.has(tipo)) {
+        const [x, z, rot] = [dados[k + 1], dados[k + 2], dados[k + 4]];
+        const feito = emObra ? dados[k + 3] : 99;
+        casas.push({
+          tipo,
+          plano,
+          x,
+          y: this.pousar(plano, x, z, rot),
+          z,
+          rot,
+          feito,
+          dano: dados[k + 9],
+          lugar: dados[k + 8],
+        });
+        continue;
+      }
       if (tipo === ARVORE_CAIDA) this.deitar(dados, k);
       else if (tipo === CARCACA) this.porCarcaca(dados, k);
       const inst = this.malhas[tipo];
@@ -641,7 +693,7 @@ export class ConstrucoesMesh {
       const valor = dados[k + 3];
       // Apoia no ponto mais baixo da base: em encosta a construção entra no barranco em vez de flutuar.
       let y = this.altura(x, z);
-      const larga = tipo === CASA ? 1.4 : tipo === FORNO ? 0.4 : tipo === JANGADA ? 0.6 : 1;
+      const larga = tipo === FORNO ? 0.4 : tipo === JANGADA ? 0.6 : 1;
       for (const [dx, dz] of BASE) y = Math.min(y, this.altura(x + dx * larga, z + dz * larga));
       let e = 1;
       if (tipo === PILHA) {
@@ -653,7 +705,7 @@ export class ConstrucoesMesh {
         continue;
       }
       if (CERCADOS[tipo]) {
-        this.cercar(CERCADOS[tipo], x, z, dados[k + 4], dados, emObra ? valor : 9);
+        this.cercar(CERCADOS[tipo], plano, x, z, dados[k + 4], dados, emObra ? valor : 9);
         if (emObra) continue;
       }
       // Quem saiu com a jangada a leva junto (ver PessoasMesh).
@@ -716,6 +768,7 @@ export class ConstrucoesMesh {
         this.posChamas.push(new THREE.Vector3(x, y, z));
       }
     }
+    this.pecas.receber(casas);
     this.malhas.forEach((inst, t) => {
       inst.count = contagem[t];
       if (ERGUIDAS.has(t)) enviarAndamento(inst);
@@ -772,7 +825,15 @@ export class ConstrucoesMesh {
    * Finca os mourões em volta de (x, z) e amarra as varas entre eles. `feito`: até onde a obra foi
    * (0 a 1 = mourões, 1 a 2 = varas).
    */
-  private cercar(c: Cercado, x: number, z: number, rot: number, dados: Float32Array, feito: number): void {
+  private cercar(
+    c: Cercado,
+    p: Plano,
+    x: number,
+    z: number,
+    rot: number,
+    dados: Float32Array,
+    feito: number,
+  ): void {
     // O que já está na linha da cerca: ela abre um vão em vez de atravessar.
     const noCaminho: [number, number, number][] = [];
     for (let k = 0; k < dados.length; k += CAMPOS) {
@@ -782,11 +843,17 @@ export class ConstrucoesMesh {
     }
     const [mx, my, mz] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
     let ant: { x: number; y: number; z: number; k: number } | null = null;
-    // Com porteira de 0 mourões, a abertura é o vão entre o último e o primeiro.
-    for (let k = c.porteira; k < c.n; k++) {
-      if (k / c.n > feito) return;
-      if (this.mouroes.count >= 5000 || this.varas.count + c.varas.length > 9000) return;
-      const a = rot + (k / c.n) * Math.PI * 2;
+    const n = p.esteios;
+    const varas = Array.from(
+      { length: p.camadas },
+      (_, k) => 0.35 + ((k + 0.6) / p.camadas) * (p.alto - 0.6),
+    );
+    const porteira = Math.round((c.porteira / (Math.PI * 2 * c.raio)) * n);
+    // Sem porteira, a abertura é o vão entre o último e o primeiro.
+    for (let k = porteira; k < n; k++) {
+      if (k / n > feito) return;
+      if (this.mouroes.count >= 5000 || this.varas.count + varas.length > 9000) return;
+      const a = rot + (k / n) * Math.PI * 2;
       const px = x + Math.sin(a) * c.raio;
       const pz = z + Math.cos(a) * c.raio;
       if (noCaminho.some(([ox, oz, r]) => Math.hypot(ox - px, oz - pz) < r)) {
@@ -794,14 +861,14 @@ export class ConstrucoesMesh {
         continue;
       }
       const y = this.altura(px, pz);
-      const alto = c.alto + (sorte(k) - 0.5) * 0.3;
+      const alto = p.alto + (sorte(k) - 0.5) * 0.3;
       const g = c.grosso * (0.9 + sorte(k + 5) * 0.25);
       this.q.setFromAxisAngle(this.eixo, k * 2.4);
       this.p.set(px, y - FUNDO, pz);
       this.s.set(g, alto + FUNDO, g);
       this.mouroes.setMatrixAt(this.mouroes.count++, this.m.compose(this.p, this.q, this.s));
-      if (ant && k / c.n < feito - 1)
-        for (const v of c.varas) {
+      if (ant && k / n < feito - 1)
+        for (const v of varas) {
           const y0 = ant.y + v + (sorte(ant.k + v * 7) - 0.5) * 0.12;
           const y1 = y + v + (sorte(k + v * 7) - 0.5) * 0.12;
           mx.set(px - ant.x, y1 - y0, pz - ant.z);
@@ -863,6 +930,7 @@ export class ConstrucoesMesh {
    * As fogueiras perto da câmera soltam fumaça (pontos somados em `fumaca`).
    */
   atualizar(tempo: number, noite: number, camera: THREE.Camera, fumaca: number[]): void {
+    this.pecas.atualizar(camera.position, noite, fumaca);
     if (this.caindo.size) {
       const agora = performance.now();
       let mexeu = false;

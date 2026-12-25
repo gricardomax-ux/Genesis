@@ -1,3 +1,5 @@
+import { CartaoObra } from './ui/cartao-obra';
+import type { Plano } from './shared/plano';
 /**
  * Ponto de entrada: cria a cena 3D, o worker da simulação e a interface.
  * Fluxo: interface pede um mundo → worker gera terreno, cenário e pessoas → a cena monta as malhas
@@ -120,6 +122,7 @@ gente.add(pessoas.grupo);
 const animais = new AnimaisMesh(pisada);
 gente.add(animais.grupo);
 const construcoes = new ConstrucoesMesh(altura, superficie);
+pessoas.pisoEm = construcoes.pisoEm;
 gente.add(construcoes.grupo);
 
 // Anel dourado sob a pessoa selecionada (a "luz divina" do Modo Deus).
@@ -347,6 +350,11 @@ const painelPoderes = new PainelPoderes((p) => {
   enviar({ tipo: 'poder', poder: p.id, x: c.x, z: c.z });
 });
 const cartaoLeitura = new CartaoLeitura((uid) => selecionarUid(uid, true));
+const cartaoObra = new CartaoObra((uid) => selecionarUid(uid, true));
+// A obra anda enquanto o cartão está aberto.
+setInterval(() => {
+  if (cartaoObra.lugar >= 0) enviar({ tipo: 'construcao', lugar: cartaoObra.lugar });
+}, 1000);
 const feed = new FeedEventos((uid) => selecionarUid(uid, true));
 const rotulos = new RotulosAldeias(altura);
 document
@@ -364,6 +372,7 @@ document
     painelPoderes.el,
     painelPoderes.mira,
     cartaoLeitura.el,
+    cartaoObra.el,
   );
 
 // ---------- Num corpo ----------
@@ -423,6 +432,7 @@ function entrarNoCorpo(uid: number): void {
   painelPoderes.guardar();
   hud.fecharPaineis();
   cartaoLeitura.fechar();
+  cartaoObra.fechar();
   desselecionar();
   velocidadeAtual = 1;
   hud.marcarVelocidade(1);
@@ -563,8 +573,18 @@ function tocar(x: number, y: number): void {
   }
   if (!gente.visible) return;
   const i = pessoas.escolher(x, y, cena.camera, canvas.clientWidth, canvas.clientHeight);
+  cartaoObra.fechar();
   if (i < 0) {
     desselecionar();
+    const k = construcoes.tocada(
+      (x / canvas.clientWidth) * 2 - 1,
+      1 - (y / canvas.clientHeight) * 2,
+      cena.camera,
+    );
+    if (k < 0) return;
+    cartaoLeitura.fechar();
+    cartaoObra.lugar = k;
+    enviar({ tipo: 'construcao', lugar: k });
     return;
   }
   selecionado = i;
@@ -582,6 +602,7 @@ function selecionarUid(uid: number, irAte: boolean): void {
   }
   selecionado = i;
   uidSelecionado = uid;
+  cartaoObra.fechar();
   painel.abrir(uid);
   enviar({ tipo: 'detalhes', uid });
   const p = ondeNoMapa(i);
@@ -675,6 +696,8 @@ function aoMudarAncora(movimento: THREE.Matrix4): void {
   animais.receber(planeta.paraCenaPerto(ultimosAnimais, 5, 0));
   porConstrucoes();
 }
+/** Construções só de mostra, para conferir o desenho das peças (ver genesisDebug.vitrine). */
+let naVitrine: number[] = [];
 /** Construções e montes de material, com os lugares da cena. */
 function porConstrucoes(): void {
   if (!naTerra) {
@@ -819,6 +842,7 @@ function irAoMenu(): void {
   feed.limpar();
   painelPoderes.guardar();
   cartaoLeitura.fechar();
+  cartaoObra.fechar();
   efeitosPoderes.limpar();
   if (naTerra) sairDaTerra();
   raizUi.classList.add('sem-mundo');
@@ -984,6 +1008,7 @@ worker.onmessage = (ev: MessageEvent<MsgDaSim>) => {
         if (e.tipo === 'raio') som.tocando?.trovao(d);
         else if (e.tipo !== 'incendio') som.tocando?.milagre(e.tipo);
       }
+      if (msg.leituras?.length) cartaoObra.fechar();
       if (msg.leituras?.length) cartaoLeitura.mostrar(msg.leituras[msg.leituras.length - 1]);
       hud.atualizarPopulacao(msg.populacao);
       if (msg.frutos && cenario) cenario.atualizarFrutos(msg.frutos);
@@ -992,7 +1017,10 @@ worker.onmessage = (ev: MessageEvent<MsgDaSim>) => {
       if (!naTerra) animais.receber(msg.animais);
       else if (gente.visible) animais.receber(planeta!.paraCenaPerto(msg.animais, 5, 0));
       if (msg.construcoes) {
-        ultimasConstrucoes = msg.construcoes;
+        if (msg.planos) construcoes.receberPlanos(msg.planos, !!msg.planosTodos);
+        ultimasConstrucoes = naVitrine.length
+          ? new Float32Array([...msg.construcoes, ...naVitrine])
+          : msg.construcoes;
         ultimosMontes = msg.montes!;
         porConstrucoes();
         if (naTerra) planeta!.mato.receberTocos(msg.tocos!);
@@ -1013,6 +1041,9 @@ worker.onmessage = (ev: MessageEvent<MsgDaSim>) => {
       if (uidSelecionado && pessoas.uids[selecionado] !== uidSelecionado) {
         selecionado = Array.prototype.indexOf.call(pessoas.uids, uidSelecionado);
       }
+      break;
+    case 'construcao':
+      cartaoObra.mostrar(msg.construcao);
       break;
     case 'detalhes':
       if (msg.uid !== uidSelecionado) break;
@@ -1263,6 +1294,8 @@ if (debug) {
   Object.assign(window, {
     genesisDebug: {
       planeta: () => planeta,
+      /** Chamadas e triângulos do último quadro. */
+      peso: () => ({ ...cena.renderer.info.render }),
       /** Seleciona a pessoa do espaço i e aproxima a câmera dela. */
       focar(i: number, dist = 25, incl?: number) {
         const p = ondeNoMapa(i);
@@ -1289,6 +1322,10 @@ if (debug) {
       poder: (poder: Poder, x: number, z: number) => enviar({ tipo: 'poder', poder, x, z }),
       arvore: (k: number) => [efeitosPoderes.arvores[k * 4], efeitosPoderes.arvores[k * 4 + 1]],
       ondeEsta: (i: number) => ondeNoMapa(i),
+      altura(x: number, z: number) {
+        const p = paraCena(x, z);
+        return altura(p.x, p.z);
+      },
       /** Quem está fazendo este gesto agora (ver Anim), ou com isto nas mãos. */
       quemFaz: (anim: number, carga = -1) => {
         const r: number[] = [];
@@ -1305,6 +1342,19 @@ if (debug) {
         return r;
       },
       velocidade: (v: number) => enviar({ tipo: 'velocidade', valor: v }),
+      /** Põe no chão, só na tela, construções de um plano dado: [tipo, x, z, giro, feito, desgaste, plano]. */
+      vitrine(l: [number, number, number, number, number, number, Plano][]) {
+        const novas = l.flatMap(([tipo, x, z, rot, feito, dano], k) =>
+          feito < 90
+            ? [14, x, z, feito, rot, 0, tipo, 0, 1e6 + k, 0]
+            : [tipo, x, z, 0, rot, 0, 0, 0, 1e6 + k, dano],
+        );
+        construcoes.receberPlanos(
+          l.map((v, k) => [1e6 + k, v[6]]),
+          false,
+        );
+        naVitrine = novas;
+      },
       ensinar: (k: number) => enviar({ tipo: 'debugEnsinar', k }),
       ano: (ano: number) => enviar({ tipo: 'debugAno', ano }),
       /** Aproxima a câmera da n-ésima construção do tipo dado. */

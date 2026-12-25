@@ -1,9 +1,10 @@
 /** Deus dentro de um corpo: o jogador anda e age no lugar da pessoa, que continua com fome, sede e sono. */
 import type { AcaoPossivel, CorpoVisto, MorteNoCorpo } from '../shared/encarnar';
 import { SEGUNDOS_POR_DIA } from '../shared/calendario';
+import { naParedeDo } from '../shared/plano';
 import { Bioma } from '../shared/tipos';
 import { C } from './cultura/crencas';
-import { camaPerto, capacidade, distPorta, sentarNoFogo } from './ia/acoes/sobrevivencia';
+import { camaPerto, capacidade, casaDaCama, lugarDaPorta, sentarNoFogo } from './ia/acoes/sobrevivencia';
 import {
   comecarComPessoa,
   comecarOficio,
@@ -61,24 +62,12 @@ const PASSIVAS = new Set<number>([Acao.Conversar, Acao.Aprender, Acao.Brigar]);
 /** Desvios tentados quando há algo na frente: a pessoa escorrega pelo obstáculo. */
 const DESVIOS = [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2];
 
-/** O ponto (l para o lado, f para a porta) fica dentro de uma parede? Conta a largura do corpo. */
-function naParede(tipo: TipoConstrucao, l: number, f: number): boolean {
-  const vao = f > 0 && Math.abs(l) < 0.55;
-  const d = Math.hypot(l, f);
-  switch (tipo) {
-    case TipoConstrucao.Celeiro:
-      return d < 1.65;
-    case TipoConstrucao.Forno:
-      return d < 0.95;
-    case TipoConstrucao.Cabana:
-      return d > 1.85 && d < 2.5 && !vao;
-    case TipoConstrucao.Casa: {
-      const [x, z] = [Math.abs(l), Math.abs(f)];
-      return x < 3.6 && z < 2.45 && !(x < 2.95 && z < 1.8) && !vao;
-    }
-    default:
-      return false;
-  }
+/** O ponto (l para o lado, f para a porta) fica dentro de uma parede da construção k? */
+function naParede(s: Simulacao, k: number, l: number, f: number): boolean {
+  const c = s.construcoes;
+  if (c.tipo[k] === TipoConstrucao.Forno) return Math.hypot(l, f) < 0.95;
+  const p = c.tipo[k] === TipoConstrucao.Obra ? undefined : c.planoDe(k);
+  return !!p && naParedeDo(p, l, f);
 }
 
 export function encarnar(s: Simulacao, uid: number): boolean {
@@ -293,10 +282,8 @@ function sairDaCama(s: Simulacao, i: number): void {
   const c = s.construcoes;
   const cama = s.cama[i];
   s.cama[i] = -1;
-  if (cama < 0 || !c.ativo[cama >> 3]) return;
-  const k = cama >> 3;
-  s.pessoas.x[i] = c.x[k] + Math.sin(c.rot[k]) * 3.8 * leste(c.z[k]);
-  s.pessoas.z[i] = c.z[k] + Math.cos(c.rot[k]) * 3.8;
+  if (cama < 0 || !c.ativo[casaDaCama(cama)]) return;
+  [s.pessoas.x[i], s.pessoas.z[i]] = lugarDaPorta(s, casaDaCama(cama));
 }
 
 function andar(s: Simulacao, i: number, dt: number): void {
@@ -339,8 +326,7 @@ function esbarra(s: Simulacao, x: number, z: number, nx: number, nz: number): bo
   if (t && dist(t[0], t[1], nx, nz) < dist(t[0], t[1], x, z)) return true;
   const c = s.construcoes;
   let bate = false;
-  c.perto(nx, nz, 4.5, (k) => {
-    const tipo = c.tipo[k] as TipoConstrucao;
+  c.perto(nx, nz, 7, (k) => {
     // No referencial da construção: `f` para a porta, `l` para o lado.
     const [sen, cos] = [Math.sin(c.rot[k]), Math.cos(c.rot[k])];
     const local = (px: number, pz: number): [number, number] => {
@@ -348,7 +334,7 @@ function esbarra(s: Simulacao, x: number, z: number, nx: number, nz: number): bo
       const ez = pz - c.z[k];
       return [ex * cos - ez * sen, ex * sen + ez * cos];
     };
-    if (naParede(tipo, ...local(nx, nz)) && !naParede(tipo, ...local(x, z))) bate = true;
+    if (naParede(s, k, ...local(nx, nz)) && !naParede(s, k, ...local(x, z))) bate = true;
   });
   return bate;
 }
@@ -514,13 +500,7 @@ export function agir(s: Simulacao, id: string): void {
         fazerAqui(s, i, 0);
         break;
       }
-      const k = v.cama >> 3;
-      const porta = distPorta(c.tipo[k]);
-      const [px, pz] = [
-        c.x[k] + Math.sin(c.rot[k]) * porta * leste(c.z[k]),
-        c.z[k] + Math.cos(c.rot[k]) * porta,
-      ];
-      irPara(s, i, px, pz, 1.2);
+      irPara(s, i, ...lugarDaPorta(s, casaDaCama(v.cama)), 1.2);
     }
   }
 }

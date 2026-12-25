@@ -83,7 +83,11 @@ import {
   RAIO_JANGADA,
   recolherJangadas,
 } from './ia/jangada';
-import { guardarNoMonte, montes, obrasDoTipo } from './obras';
+import { guardarNoMonte, montes, obrasDoTipo, umaObra } from './obras';
+import { efeitosDe, ehMoradia } from '../shared/plano';
+import { envelhecer } from './desgaste';
+import { guardarModelo, nomeDaNovidade } from './planejar';
+import { calorDaCama, casaDaCama } from './ia/acoes/sobrevivencia';
 import { M } from '../shared/materiais';
 import { Clima, crescimento, frioDoTempo } from './mundo/clima';
 import { ClimaTerra, neva } from './mundo/clima-terra';
@@ -93,7 +97,7 @@ import { Contexto } from './ia/contexto';
 import { ACOES } from './ia/acoes';
 import { conduzir, type Encarnado, morrerEncarnado, vivePorSi } from './encarnar';
 import type { MorteNoCorpo } from '../shared/encarnar';
-import { marcarFeita, type Ordem, ordemVista, passoOrdens, seguirOrdem } from './ia/ordens';
+import { marcarFeita, obraDaOrdem, type Ordem, ordemVista, passoOrdens, seguirOrdem } from './ia/ordens';
 import { animDoTrabalho, materialNasMaos } from './ia/oficio';
 import { Modo, alvoValido, fazerAqui, irAPessoa, terminar } from './ia/util';
 import {
@@ -246,6 +250,10 @@ export class Simulacao {
   readonly devotos = new Set<number>();
   /** Onde cada pessoa dorme: casa * 8 + vaga, ou -1 (só vale enquanto a ação é Dormir). */
   readonly cama = new Int32Array(MAX_PESSOAS).fill(-1);
+  /** Construções de cada povo que pedem conserto, vistas uma vez por dia. */
+  readonly reformas = new Map<number, number[]>();
+  /** Jeitos de construir que alguém já inventou no mundo (tipo:novidade). */
+  readonly novidades = new Set<string>();
   /** Relação entre grupos (-1 a 1), chave "a:b" com a < b. */
   readonly relGrupos = new Map<string, number>();
   readonly animais: Animais;
@@ -896,9 +904,7 @@ export class Simulacao {
     if (dormindo) {
       const g = this.grupos[p.bando[i]];
       if (g && Math.abs(dx(p.x[i], p.z[i], g.x, g.z)) < 30 && Math.abs(g.z - p.z[i]) < 30) {
-        if (this.construcoes.contar(TipoConstrucao.Casa, p.x[i], p.z[i], 5) > 0) alvo += 50;
-        else if (this.construcoes.contar(TipoConstrucao.Cabana, p.x[i], p.z[i], 6) > 0) alvo += 40;
-        else if (this.construcoes.contar(TipoConstrucao.Abrigo, p.x[i], p.z[i], 6) > 0) alvo += 25;
+        alvo += calorDaCama(this, i);
       }
       // Dormir colado nos outros aquece; sozinho, não.
       alvo += Math.min(4, this.vizinhosPerto[i]) * 3;
@@ -982,8 +988,8 @@ export class Simulacao {
     const dentro =
       dormindo &&
       this.cama[i] >= 0 &&
-      this.construcoes.ativo[this.cama[i] >> 3] &&
-      this.construcoes.tipo[this.cama[i] >> 3] !== TipoConstrucao.Abrigo;
+      this.construcoes.ativo[casaDaCama(this.cama[i])] &&
+      this.construcoes.tipo[casaDaCama(this.cama[i])] !== TipoConstrucao.Abrigo;
     if (dentro) return;
     // ~6% por noite dormindo sozinho ao relento, ~1,5% acordado.
     if (!this.rng.chance(dormindo ? 0.0003 : 0.000075)) return;
@@ -1323,13 +1329,21 @@ export class Simulacao {
     const abrigos = ha(TipoConstrucao.Abrigo, 40);
     const cabanas = ha(TipoConstrucao.Cabana, 40);
     const casas = ha(TipoConstrucao.Casa, 48);
-    const vagas = abrigos * 4 + cabanas * 6 + casas * 8;
+    let vagas = 0;
+    let emCasas = 0;
+    c.perto(grupo.x, grupo.z, 48, (k) => {
+      const t = c.oQueE(k);
+      if (!ehMoradia(t) || c.grupo[k] !== g) return;
+      const v = efeitosDe(c.planoDe(k)!, t).vagas;
+      vagas += v;
+      if (t === TipoConstrucao.Casa) emCasas += v;
+    });
     const gente = this.membros[g].length;
     // Casa firme só faz sentido para quem fica: tem roça ou criação e já está ali há um tempo.
     const fixo =
       this.tempo - grupo.fundado > SEGUNDOS_POR_ANO / 2 &&
       (this.rocasDoGrupo(g).length > 0 || this.curralDoGrupo(g, false) >= 0);
-    if (fixo && p.sabe(i, K.Casa) && casas * 7 < gente && casas < 16) return TipoConstrucao.Casa;
+    if (fixo && p.sabe(i, K.Casa) && emCasas * 0.88 < gente && casas < 16) return TipoConstrucao.Casa;
     if (vagas < gente && abrigos + cabanas < 14) {
       return p.sabe(i, K.Cabana) ? TipoConstrucao.Cabana : TipoConstrucao.Abrigo;
     }
@@ -1361,15 +1375,22 @@ export class Simulacao {
   }
 
   /** Há espaço para uma obra desse tipo aqui, sem encostar nas outras nem cair na linha da cerca? */
-  cabe(tipo: TipoConstrucao, x: number, z: number, grupo?: { x: number; z: number }): boolean {
+  cabe(
+    tipo: TipoConstrucao,
+    x: number,
+    z: number,
+    grupo?: { x: number; z: number },
+    raio = RAIO_CONSTRUCAO[tipo],
+    /** Construção que não conta (a que vai crescer). */
+    menos = -1,
+  ): boolean {
     const c = this.construcoes;
-    const raio = RAIO_CONSTRUCAO[tipo];
     if (grupo && Math.abs(dist(x, z, grupo.x, grupo.z) - RAIO_CERCA) < raio + 0.5) return false;
     if (FIRMES.has(tipo) && (temObstaculo(this, x, z, raio) || this.naCaverna(x, z, raio))) return false;
     let livre = true;
     c.perto(x, z, raio + MAIOR_RAIO, (k, d2) => {
       const t = c.tipo[k];
-      if (t === TipoConstrucao.Corpo || t === TipoConstrucao.Cerca) return;
+      if (k === menos || t === TipoConstrucao.Corpo || t === TipoConstrucao.Cerca) return;
       if (t === TipoConstrucao.ArvoreCaida || t === TipoConstrucao.Carcaca) return;
       if (t === TipoConstrucao.Obra && c.aux[k] === TipoConstrucao.Cerca) return;
       if (Math.sqrt(d2) < (raio + c.raioDe(k)) * 0.95) livre = false;
@@ -1383,6 +1404,9 @@ export class Simulacao {
     const g = c.grupo[k];
     const doGrupo = (q: number) => c.grupo[q] === g && q !== k;
     const grupo = this.grupos[g];
+    guardarModelo(this, k);
+    this.contarNovidade(k);
+    obraDaOrdem(this, c.uid[k], c.tipo[k]);
     if (c.tipo[k] === TipoConstrucao.Totem)
       this.evento('outro', `${nomeCom(grupo, 'O')} ergueu um totem para os espíritos.`, [c.uid[k]]);
     if (c.tipo[k] === TipoConstrucao.Jangada && !lancarNaAgua(this, k)) return c.remover(k);
@@ -1398,6 +1422,24 @@ export class Simulacao {
         if (velho >= 0) c.remover(velho);
       }
     }
+  }
+
+  /** Ficou de pé algo que ninguém tinha feito: o primeiro do mundo vai para o diário. */
+  private contarNovidade(k: number): void {
+    const c = this.construcoes;
+    const plano = c.planos.get(k);
+    const i = this.pessoas.indiceDoUid(c.uid[k]);
+    if (!plano?.novidade || i < 0) return;
+    const p = this.pessoas;
+    const oque = nomeDaNovidade(plano.novidade, c.tipo[k]);
+    const chave = `${c.tipo[k]}:${plano.novidade}`;
+    const texto = `${p.nomes[i]} fez ${umaObra(c.tipo[k]).split(' ')[0]} ${oque}, como ninguém tinha feito.`;
+    if (this.novidades.has(chave)) this.eventoPessoal(i, 'descoberta', texto);
+    else this.evento('descoberta', texto, [p.uid[i]]);
+    this.novidades.add(chave);
+    p.registrar(i, `${this.dataCurta()}: fez ${oque}, do seu jeito.`);
+    p.status[i] = Math.min(100, p.status[i] + 6);
+    p.felicidade[i] = Math.min(1, p.felicidade[i] + 0.15);
   }
 
   /** Filho (ou criança sob cuidado) que mais precisa de i agora, ou -1. */
@@ -2128,6 +2170,7 @@ export class Simulacao {
     this.rotinaNeolitica();
     this.situarEmCasa();
     this.ruinas();
+    envelhecer(this);
     rebrotar(this);
     this.trilhas.diario();
     recontarMembros(this);

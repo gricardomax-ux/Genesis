@@ -12,7 +12,7 @@ import {
 } from '../src/sim/encarnar';
 import { ouvirResposta } from '../src/sim/encarnar-feitos';
 import { codigoDaProva, Jeito } from '../src/sim/cultura/experimentos';
-import { deposito } from '../src/sim/obras';
+import { deposito, falta } from '../src/sim/obras';
 import { K } from '../src/sim/cultura/conhecimentos';
 import { M } from '../src/shared/materiais';
 import { TipoConstrucao } from '../src/sim/mundo/construcoes';
@@ -319,20 +319,22 @@ describe('viver no corpo', () => {
     for (const q of s.membros[p.bando[i]]) if (q !== i) p.idade[q] = 4;
     const antes = s.construcoes.contar(TipoConstrucao.Abrigo, p.x[i], p.z[i], 12);
     agir(s, `construir:${TipoConstrucao.Abrigo}`);
-    expect(avisos(s, 8).join()).toMatch(/Falta trazer 9 galhos/);
+    expect(avisos(s, 8).join()).toMatch(/Falta trazer \d+ galhos/);
     // Marcar o lugar não ergue nada: falta trazer e trabalhar.
     expect(s.construcoes.contar(TipoConstrucao.Abrigo, p.x[i], p.z[i], 12)).toBe(antes);
     expect(ids()).not.toContain('obra');
     const obra = s.construcoes.maisProxima(TipoConstrucao.Obra, p.x[i], p.z[i], 12);
     for (const [m, n] of [
-      [M.Galho, 9],
+      [M.Galho, falta(s, obra, 0)],
       [M.Fibra, 2],
-      [M.Folha, 12],
+      [M.Folha, 30],
     ]) {
       vida();
-      [p.carga[i], p.cargaQtd[i]] = [m + 1, n];
+      [p.carga[i], p.cargaQtd[i]] = [m + 1, Math.min(n, 30)];
       agir(s, 'entregar');
       passar(s, 3);
+      // O que sobra volta na mão.
+      if (m === M.Folha) p.carga[i] = p.cargaQtd[i] = 0;
       expect(p.carga[i]).toBe(0);
     }
     vida();

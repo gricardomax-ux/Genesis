@@ -1,9 +1,22 @@
+import type { Plano } from './plano';
 import type { CorpoVisto, MorteNoCorpo, RespostaConversa } from './encarnar';
 import type { OrdemVista } from './ordens';
 import type { TerraCompacta } from '../terra/dados';
 import type { ConfigMundo, DadosCenario, DadosTerreno } from './tipos';
 import type { IdeiaEscolhida, IdeiaResolvida } from '../ideias/gramatica';
 import type { EfeitoVisto, LeituraDoPovo, Poder, TipoClima } from './poderes';
+
+/** Uma construção tocada pelo jogador (ver sim/ver-construcao.ts). */
+export interface ConstrucaoVista {
+  lugar: number;
+  nome: string;
+  emObra: boolean;
+  /** Quem planejou, se ainda vive. */
+  autor: { uid: number; nome: string } | null;
+  /** As partes dela, em palavras. */
+  pecas: string[];
+  linhas: string[];
+}
 
 /** Em quem plantar uma ideia. */
 export type AlvoIdeia =
@@ -196,6 +209,8 @@ export type MsgParaSim =
   /** Para um pulo no meio: o mundo fica no dia em que está. */
   | { tipo: 'pararPulo' }
   | { tipo: 'detalhes'; uid: number }
+  /** Uma construção, pelo lugar dela na lista. */
+  | { tipo: 'construcao'; lugar: number }
   | { tipo: 'marcados'; uids: number[] }
   /** Deus mexe na mente: traços (0 a 1) e crenças (-1 a 1) de uma pessoa. */
   | { tipo: 'editarMente'; uid: number; tracos?: [number, number][]; crencas?: [number, number][] }
@@ -261,6 +276,10 @@ export type MsgDaSim =
       animais: Float32Array;
       /** Construções (ver CAMPOS_CONSTRUCAO), enviadas de vez em quando. */
       construcoes?: Float32Array;
+      /** Planos das construções que mudaram, pelo lugar delas na lista (null: não tem mais). */
+      planos?: [number, Plano | null][];
+      /** `planos` traz todos: é a primeira vez neste mundo. */
+      planosTodos?: boolean;
       /** Materiais empilhados no chão: [x, z, material, quantos]. Vem junto com as construções. */
       montes?: Float32Array;
       /** Árvores cortadas perto da câmera: [identidade, quanto já rebrotou (0 a 1)]. */
@@ -290,6 +309,7 @@ export type MsgDaSim =
     }
   | { tipo: 'aparencias'; dados: Float32Array; uids: Uint32Array }
   | { tipo: 'detalhes'; detalhes: DetalhesPessoa | null; uid: number }
+  | { tipo: 'construcao'; construcao: ConstrucaoVista | null }
   | { tipo: 'descobertas'; lista: DescobertaVista[]; populacao: number }
   | { tipo: 'estatisticas'; dados: EstatisticasVistas }
   | { tipo: 'diario'; eventos: EventoVisto[]; total: number; contagem: Record<string, number> }

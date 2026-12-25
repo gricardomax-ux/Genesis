@@ -113,6 +113,12 @@ No Android, abra o link no Chrome e use **⋮ → Adicionar à tela inicial** (o
   - O povo lembra dos erros já vistos, e quem está por perto aprende um pouco. Falando com muita gente, uma pessoa de cada povo tenta.
   - Frases livres podem pedir uma mistura ("misture resina com carvão") ou algo que o jogo não conhece ("uma roda"). A IA só conta o que daria errado e se é possível; a coisa nova entra na história e na memória do povo, sem efeito prático no mundo.
   - Agricultura só se entende depois de ver a roça crescer. Na lupa há ideias prontas de experimentos.
+- **Atualização: peças.** Ninguém ergue mais uma construção pronta: ela é um plano feito de peças (base, esteios, paredes, portas, janelas, telhado, chaminé, enfeites).
+  - Cada um monta a sua: quase todos copiam a de alguém e mudam um detalhe; só os mais criativos arriscam algo novo (planta redonda, estacas, dois andares, varanda). O que dá certo é copiado e se espalha.
+  - As peças contam: poucos esteios podem derrubar a obra, parede grossa guarda calor, cômodo a mais abriga mais gente. O telhado gasta com o tempo e as tempestades, e o povo conserta ou amplia.
+  - O jogador não constrói, só inspira, até no jeito: "faça uma casa de pedra com duas portas". A ordem só se cumpre quando a obra fica de pé.
+  - Tocar numa construção mostra quem fez, de quem copiou, o que mudou e de que peças é feita. De longe as peças viram formas simples.
+  - A receita fica em `shared/plano.ts`, a escolha em `sim/planejar.ts`, o desgaste em `sim/desgaste.ts` e o desenho em `render/pecas-mesh.ts`. Jangada e forno ainda têm receita fixa.
 
 ## Como rodar
 

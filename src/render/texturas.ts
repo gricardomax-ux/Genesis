@@ -284,7 +284,49 @@ interface Jeito {
   obra?: boolean;
   /** A cor forte aparece só em veios e manchas, no meio da pedra comum. */
   veios?: boolean;
+  /**
+   * Peça de tamanho 1 que cada cópia estica do seu jeito: `placa` (parede, que também se curva e cai de
+   * um lado) ou `volta` (redonda). Ver pecas-geo.ts.
+   */
+  molde?: 'placa' | 'volta';
+  /** Cobertura gasta: abre buracos conforme o desgaste de cada cópia. */
+  furos?: boolean;
 }
+
+/** iTam: largura, altura, grossura e curva. iMais: afinamento no alto, queda, textura e desgaste. */
+const glslMolde = (molde: 'placa' | 'volta', furos: boolean) => `
+attribute vec4 iTam;
+attribute vec4 iMais;
+${furos ? 'varying float vFuro;' : ''}
+vec3 noMolde(vec3 u) {
+  float e = mix(1.0, iMais.x, clamp(u.y, 0.0, 1.0));
+  vec3 v = u * iTam.xyz;
+  v.x *= e;
+  ${
+    molde === 'volta'
+      ? 'v.z *= e;'
+      : `v.y *= 1.0 + u.x * iMais.y;
+  if (abs(iTam.w) > 0.001) {
+    float r = iTam.x / iTam.w;
+    float a = u.x * iTam.w;
+    v.x = sin(a) * (r + v.z);
+    v.z = cos(a) * (r + v.z) - r;
+  }`
+  }
+  return v;
+}
+vec3 normalNoMolde(vec3 u, vec3 n) {
+  vec3 m = n / iTam.xyz;
+  ${
+    molde === 'volta'
+      ? 'm.y += length(n.xz) * (1.0 - iMais.x) / iTam.y;'
+      : `if (abs(iTam.w) > 0.001) {
+    float a = u.x * iTam.w;
+    m.xz = vec2(m.x * cos(a) + m.z * sin(a), m.z * cos(a) - m.x * sin(a));
+  }`
+  }
+  return normalize(m);
+}`;
 
 const GLSL_OBRA = `
 attribute float fase;
@@ -306,12 +348,12 @@ vec4 cobertura(float m) {
 export function materialNatural(
   parametros: THREE.MeshLambertMaterialParameters,
   tipo: 'planta' | 'pedra',
-  { moldado, vazado = false, obra = false, veios = false }: Jeito = {},
+  { moldado, vazado = false, obra = false, veios = false, molde, furos = false }: Jeito = {},
 ): THREE.MeshLambertMaterial {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, ...parametros });
   const planta = tipo === 'planta';
   mat.customProgramCacheKey = () =>
-    `${tipo}${vazado}${obra}${veios}` + (moldado ? JSON.stringify(moldado) : '');
+    `${tipo}${vazado}${obra}${veios}${molde ?? ''}${furos}` + (moldado ? JSON.stringify(moldado) : '');
   mat.onBeforeCompile = (s) => {
     s.uniforms.uPilha = PILHA;
     s.uniforms.uTempo = AMBIENTE.uTempo;
@@ -324,12 +366,25 @@ varying vec3 vTex;
 varying vec3 vOlho;
 uniform float uTempo;
 ${moldado ? 'attribute vec3 chaoA, chaoB, chaoC;' : ''}
-${obra ? GLSL_OBRA : ''}`,
+${obra ? GLSL_OBRA : ''}
+${molde ? glslMolde(molde, furos) : ''}`,
+      )
+      .replace(
+        '#include <beginnormal_vertex>',
+        `#include <beginnormal_vertex>${molde ? '\nobjectNormal = normalNoMolde(position, objectNormal);' : ''}`,
       )
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
         vTex = tex;
+        ${
+          molde
+            ? `transformed = noMolde(position);
+        vTex.xy *= iTam.xy;
+        if (iMais.z >= 0.0) vTex.z = iMais.z;
+        ${furos ? 'vFuro = iMais.w;' : ''}`
+            : ''
+        }
         ${
           obra
             ? `float etapa = fase - step(50.0, fase) * 100.0;
@@ -361,12 +416,13 @@ ${obra ? GLSL_OBRA : ''}`,
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nvarying vec3 vTex;\nvarying vec3 vOlho;\n${GLSL_MATERIAIS}`,
+        `#include <common>\nvarying vec3 vTex;\nvarying vec3 vOlho;\n${furos ? 'varying float vFuro;' : ''}\n${GLSL_MATERIAIS}`,
       )
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
         vec4 tMat = lerMaterial(vTex.xy, vTex.z);
+        ${furos ? `if (vFuro > 0.0 && lerMaterial(vTex.xy * 0.37 + 0.2, ${Tx.Couro}.0).g < 0.25 + vFuro) discard;` : ''}
         ${vazado ? `if (tMat.r < 0.13 && abs(vTex.z - ${Tx.Folhas}.0) < 0.5) discard;` : ''}
         ${
           veios

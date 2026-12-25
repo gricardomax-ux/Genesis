@@ -111,6 +111,7 @@ export interface Memoria {
     | 'deus'
     | 'venceu'
     | 'perdeu'
+    | 'obra'
     | 'filho'
     | 'casou'
     | 'fera';

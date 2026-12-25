@@ -1,4 +1,5 @@
 import { M } from '../../shared/materiais';
+import { PADRAO, type Plano, raioDoPlano, temPlano } from '../../shared/plano';
 import { LARGURA } from '../../terra/dados';
 import { dist2, estreito, leste } from './geo';
 
@@ -69,8 +70,11 @@ export const ROCA_CHEIA = 300;
 const CAP = 6000;
 /** Quadrados da busca por perto (metros do mapa). */
 const CELULA = 64;
-/** Campos por construção enviados à tela: tipo, x, z, valor, rotação, grupo, extra, acabamento. */
-export const CAMPOS_CONSTRUCAO = 8;
+/**
+ * Campos por construção enviados à tela: tipo, x, z, valor, rotação, grupo, extra, acabamento, lugar
+ * dela na lista (é a chave do plano) e desgaste.
+ */
+export const CAMPOS_CONSTRUCAO = 10;
 /** Campos por monte de material: x, z, material, quantos. */
 export const CAMPOS_MONTE = 4;
 /** Uma árvore no chão apodrece em tantos segundos; a carcaça some antes. */
@@ -97,6 +101,12 @@ export class Construcoes {
   readonly aux = new Float32Array(CAP);
   /** De que é feito o telhado: material + 1 (0 = como sempre foi). */
   readonly acabamento = new Uint8Array(CAP);
+  /** Quanto a cobertura já gastou: de 0 (nova) a 1 (chove dentro) e daí para pior. */
+  readonly dano = new Float32Array(CAP);
+  /** As peças de cada construção, como quem a fez imaginou (ver shared/plano.ts). */
+  readonly planos = new Map<number, Plano>();
+  /** Planos que a tela ainda não recebeu. */
+  readonly #planosNovos = new Set<number>();
   /** Materiais guardados: num monte, quantos de cada; numa obra, o andamento (ver obras.ts). */
   readonly itens = new Map<number, number[]>();
   usados = 0;
@@ -124,6 +134,8 @@ export class Construcoes {
     this.uid[i] = uid;
     this.aux[i] = 0;
     this.acabamento[i] = 0;
+    this.dano[i] = 0;
+    this.definirPlano(i, undefined);
     this.itens.delete(i);
     this.versao++;
     return i;
@@ -132,6 +144,7 @@ export class Construcoes {
   remover(i: number): void {
     if (!this.ativo[i]) return;
     this.ativo[i] = 0;
+    this.definirPlano(i, undefined);
     this.itens.delete(i);
     this.versao++;
   }
@@ -142,9 +155,33 @@ export class Construcoes {
   readonly #porTipo = new Map<number, number[]>();
   #feitoEm = -1;
 
+  /** O que a construção i é, ou vai ser quando a obra terminar. */
+  oQueE(i: number): TipoConstrucao {
+    return this.tipo[i] === TipoConstrucao.Obra ? this.aux[i] : this.tipo[i];
+  }
+
+  definirPlano(i: number, p: Plano | undefined): void {
+    if (p) this.planos.set(i, p);
+    else if (!this.planos.delete(i)) return;
+    this.#planosNovos.add(i);
+  }
+
+  /** O plano da construção i, ou o jeito mais simples dela; undefined para o que não tem peças. */
+  planoDe(i: number): Plano | undefined {
+    return this.planos.get(i) ?? PADRAO[this.oQueE(i)];
+  }
+
+  /** Os planos que mudaram desde a última vez, para a tela (`todos`: a lista inteira). */
+  planosParaTela(todos: boolean): [number, Plano | null][] {
+    const l = todos ? [...this.planos.keys()] : [...this.#planosNovos];
+    this.#planosNovos.clear();
+    return l.map((i) => [i, this.planos.get(i) ?? null]);
+  }
+
   /** Raio do chão que a construção i ocupa. */
   raioDe(i: number): number {
-    return RAIO_CONSTRUCAO[this.tipo[i] === TipoConstrucao.Obra ? this.aux[i] : this.tipo[i]];
+    const p = this.planos.get(i);
+    return p ? raioDoPlano(p) : RAIO_CONSTRUCAO[this.oQueE(i)];
   }
 
   /** Quantos de um material há no monte, na árvore caída ou na carcaça i. */
@@ -285,8 +322,13 @@ export class Construcoes {
           this.valor[i] *= 1 - ((this.aux[i] ? 0.006 : 0.02) * dt) / segundosPorDia;
           break;
         case TipoConstrucao.Celeiro:
-          // No alto e no seco, quase nada se perde.
-          this.valor[i] *= 1 - (0.003 * dt) / segundosPorDia;
+          // No alto e no seco, quase nada se perde; no chão, ou com o teto furado, o rato e a chuva levam.
+          this.valor[i] *=
+            1 -
+            (((this.planoDe(i)?.piso ?? 1) > 0.5 ? 0.003 : 0.008) *
+              (1 + Math.min(4, this.dano[i] * 2)) *
+              dt) /
+              segundosPorDia;
           break;
       }
     }
@@ -307,6 +349,8 @@ export class Construcoes {
       out[k++] = this.tipo[i] >= TipoConstrucao.ArvoreCaida ? this.sobra(i) : this.grupo[i];
       out[k++] = this.aux[i];
       out[k++] = this.acabamento[i];
+      out[k++] = i;
+      out[k++] = temPlano(this.oQueE(i)) ? this.dano[i] : 0;
     }
     return out;
   }

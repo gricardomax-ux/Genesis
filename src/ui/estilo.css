@@ -307,6 +307,21 @@ select {
   margin-top: 10px;
   font-size: 13px;
 }
+.obra-vista p {
+  margin: 4px 0 0;
+}
+.obra-pecas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 8px;
+}
+.obra-pecas span {
+  padding: 2px 8px;
+  border: 1px solid var(--borda);
+  border-radius: 10px;
+  font-size: 12px;
+}
 
 /* Painéis flutuantes. */
 .painel {

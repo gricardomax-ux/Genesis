@@ -1,3 +1,5 @@
+import type { Desejo } from '../sim/planejar';
+
 /** Uma ordem de Deus: o que quem aceitou vai fazer, e o quanto isso passa na frente do resto. */
 export type Direcao = 'qualquer' | 'longe' | 'norte' | 'sul' | 'leste' | 'oeste' | 'alvo';
 
@@ -46,6 +48,8 @@ export interface OrdemPedida {
   alvoGrupo?: number;
   /** Só quando o tipo é "tentar". */
   tentar?: Pedido;
+  /** Como construir, quando a frase fala disso. */
+  jeito?: Desejo;
 }
 
 /** Como a ordem aparece na ficha da pessoa. */

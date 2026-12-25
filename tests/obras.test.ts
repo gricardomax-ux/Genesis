@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ARVORE_BOA, M, rebrota, RECEITAS } from '../src/shared/materiais';
+import { ARVORE_BOA, M, rebrota } from '../src/shared/materiais';
+import { receitaDoTipo } from '../src/shared/plano';
 import { SEGUNDOS_POR_ANO } from '../src/shared/calendario';
 import type { ConfigMundo } from '../src/shared/tipos';
 import { K } from '../src/sim/cultura/conhecimentos';
@@ -47,7 +48,7 @@ describe('obras', () => {
     const k = obraNova(s, TipoConstrucao.Cabana);
     expect(trabalhar(s, k, 500)).toBe('parada');
     expect(c.valor[k]).toBe(0);
-    expect(faltas(s, k)).toBe('5 troncos e 12 galhos');
+    expect(faltas(s, k)).toBe('5 troncos e 9 galhos');
     // Dois troncos de cinco: o trabalho para no meio da primeira parte.
     expect(entregar(s, k, M.Tronco, 2)).toBe(0);
     expect(trabalhar(s, k, 500)).toBe('parada');
@@ -56,10 +57,10 @@ describe('obras', () => {
     // O que sobra volta na mão, e osso já não serve: a parte começou com madeira.
     expect(entregar(s, k, M.Tronco, 9)).toBe(6);
     expect(entregar(s, k, M.Osso, 3)).toBe(3);
-    entregar(s, k, M.Galho, 12);
-    entregar(s, k, M.Barro, 6);
+    entregar(s, k, M.Galho, 9);
+    entregar(s, k, M.Barro, 10);
     entregar(s, k, M.Fibra, 4);
-    entregar(s, k, M.Folha, 13);
+    entregar(s, k, M.Folha, 14);
     expect(faltas(s, k)).toBe('');
     let vezes = 0;
     while (trabalhar(s, k, 10) !== 'pronta' && vezes < 100) vezes++;
@@ -76,7 +77,7 @@ describe('obras', () => {
     expect(materialDaEtapa(s, k, 0)).toBe(M.Galho);
     expect(falta(s, k, 0)).toBe(0);
     expect(trazidos(s, k)).toEqual([[M.Galho, 9]]);
-    trabalhar(s, k, RECEITAS[TipoConstrucao.Abrigo][0].trabalho / 3);
+    trabalhar(s, k, receitaDoTipo(TipoConstrucao.Abrigo)[0].trabalho / 3);
     expect(trazidos(s, k)).toEqual([[M.Galho, 6]]);
   });
 

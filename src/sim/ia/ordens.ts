@@ -12,6 +12,9 @@ import { SEGUNDOS_POR_DIA } from '../../shared/calendario';
 import { Acao, Fase } from '../pessoas/pessoas';
 import { T } from '../pessoas/tracos';
 import { C } from '../cultura/crencas';
+import { K } from '../cultura/conhecimentos';
+import { lerObra } from '../../ideias/obra';
+import { TipoConstrucao } from '../mundo/construcoes';
 import { deixarDeSerAldeia } from '../social/aldeias';
 import {
   ajustarRelacaoGrupos,
@@ -26,6 +29,7 @@ import type { Contexto } from './contexto';
 import { ACOES } from './acoes';
 import { IMPOSSIVEL } from './acoes/tipos';
 import { metaDe, novaTentativa, PRAZO_TENTATIVA, type Tentativa, tentarIdeia } from './tentar';
+import { obrasDoGrupo, pontoDaObra } from '../obras';
 import { querObra } from './acoes/trabalho';
 import { SO_ENTENDER } from '../cultura/ensaios';
 import { irAPessoa, irParaAcampamento, irParaOutroGrupo, terminar } from './util';
@@ -63,6 +67,8 @@ const DIA = SEGUNDOS_POR_DIA;
 /** Abaixo disto (0 a 100) a pessoa para e cuida do corpo, conforme a prioridade. */
 const LIMITE = [50, 36, 22];
 const PRAZO = { uma_vez: 4 * DIA, alguns_dias: 5 * DIA, sempre: 40 * DIA };
+/** Uma casa leva semanas: a ordem de construir espera um ano. */
+const PRAZO_OBRA = 40 * DIA;
 /** Metros a andar numa direção, e a distância que se quer dos outros povos. */
 const CAMINHO = [450, 1300, 3200];
 const AFASTAR = [450, 1000, 2200];
@@ -100,7 +106,7 @@ function ordemDaIdeia(r: IdeiaResolvida): OrdemPedida | undefined {
 export function darOrdens(s: Simulacao, r: IdeiaResolvida, aceitaram: number[]): void {
   if (!aceitaram.length) return;
   const p = s.pessoas;
-  const pedida = ordemDaIdeia(r);
+  const pedida = comoConstruir(r) ?? ordemDaIdeia(r);
   const sozinho = aceitaram.length === 1;
   let quem = darTentativas(s, r, aceitaram, pedida);
   if (!pedida || !quem.length) return;
@@ -120,6 +126,27 @@ export function darOrdens(s: Simulacao, r: IdeiaResolvida, aceitaram: number[]):
   for (const i of quem) if (p.idade[i] >= idadeMin) dar(s, i, r, pedida, sozinho);
 }
 
+const CONSTRUIR_PEDE: Partial<Record<number, K>> = {
+  [TipoConstrucao.Abrigo]: K.Abrigo,
+  [TipoConstrucao.Cabana]: K.Cabana,
+  [TipoConstrucao.Casa]: K.Casa,
+  [TipoConstrucao.Celeiro]: K.Celeiro,
+};
+
+/** A frase diz o que construir, e às vezes como: a ordem é fazer isso. */
+function comoConstruir(r: IdeiaResolvida): OrdemPedida | undefined {
+  const jeito = lerObra(r.texto);
+  if (!jeito) return undefined;
+  return {
+    ...MUDAR,
+    tipo: 'fazer',
+    acao: Acao.Construir,
+    comPovo: false,
+    prioridade: r.ordem?.prioridade ?? (r.forca >= 0.7 ? 1 : 0),
+    jeito,
+  };
+}
+
 /** A partir desta idade já se tenta inventar algo. */
 const IDADE_TENTAR = 10;
 
@@ -129,10 +156,13 @@ const IDADE_TENTAR = 10;
  */
 function darTentativas(s: Simulacao, r: IdeiaResolvida, aceitaram: number[], depois?: OrdemPedida): number[] {
   const ks = r.efeito.conhecimentos.filter((k) => !SO_ENTENDER.includes(k));
+  // Para fazer uma casa é preciso, antes, descobrir como se faz uma.
+  const saber = depois?.jeito && CONSTRUIR_PEDE[depois.jeito.tipo];
+  if (saber !== undefined) ks.splice(0, ks.length, saber);
   if (!ks.length && !r.tentar) return aceitaram;
   if (depois && (depois.tipo !== 'fazer' || CONTRA.includes(depois.acao))) return aceitaram;
   const p = s.pessoas;
-  const pedido = { ...r.tentar, ks };
+  const pedido = saber === undefined ? { ...r.tentar, ks } : { ks };
   const cabeca = (i: number) =>
     p.traco(i, T.Inteligencia) + p.traco(i, T.Curiosidade) + p.traco(i, T.Conscienciosidade) * 0.5;
   const sobra: number[] = [];
@@ -205,7 +235,8 @@ function criar(
     avisar,
     depois,
     passo: pedida.tipo === 'tentar' ? novaTentativa() : undefined,
-    ate: s.tempo + (pedida.tipo === 'tentar' ? PRAZO_TENTATIVA : PRAZO[pedida.dura]),
+    ate:
+      s.tempo + (pedida.tipo === 'tentar' ? PRAZO_TENTATIVA : pedida.jeito ? PRAZO_OBRA : PRAZO[pedida.dura]),
     situacao: pedida.tipo === 'tentar' ? 'Pensando em como fazer' : 'Vai começar',
     fez: false,
     grupo: -1,
@@ -214,6 +245,7 @@ function criar(
     falta: CAMINHO[pedida.distancia],
     espera: 0,
     tentativas: 0,
+    obra: pedida.jeito?.tipo,
   });
   // Larga o que está fazendo, a não ser que esteja lutando pela vida.
   if (p.acao[i] !== Acao.Fugir && p.acao[i] !== Acao.Brigar) terminar(s, i);
@@ -310,20 +342,39 @@ function fazer(s: Simulacao, i: number, o: Ordem, c: Contexto): boolean {
     return s.comecar(i, o.acao);
   }
   // Uma ordem que dura dias deixa um tempo para o resto da vida.
-  if (o.dura !== 'uma_vez' && o.prioridade < 2 && !s.rng.chance(0.6)) return false;
-  if (o.obra !== undefined ? querObra(s, i, o.obra) : tentar(s, i, c, o.acao)) {
-    o.situacao = 'Cumprindo agora';
-    if (p.fase[i] === Fase.Livre) o.fez = true;
+  if ((o.dura !== 'uma_vez' || o.obra !== undefined) && o.prioridade < 2 && !s.rng.chance(0.6)) return false;
+  if (o.obra !== undefined ? querObra(s, i, o.obra, o.jeito) : tentar(s, i, c, o.acao)) {
+    o.situacao = o.obra !== undefined ? emQuePe(s, i, o.obra, 'Escolhendo o lugar') : 'Cumprindo agora';
+    if (p.fase[i] === Fase.Livre && o.obra === undefined) o.fez = true;
     return true;
   }
-  o.situacao = o.fez ? 'Faz sempre que pode' : 'Ainda não achou como';
+  o.situacao =
+    o.obra !== undefined
+      ? emQuePe(s, i, o.obra, 'Não acha chão plano e seco perto do povo')
+      : o.fez
+        ? 'Faz sempre que pode'
+        : 'Ainda não achou como';
   return false;
+}
+
+/** O que falta na obra que a pessoa recebeu a ordem de erguer. */
+function emQuePe(s: Simulacao, i: number, tipo: number, semObra: string): string {
+  const c = s.construcoes;
+  const p = s.pessoas;
+  const k = obrasDoGrupo(s, p.bando[i]).find((q) => c.aux[q] === tipo && c.uid[q] === p.uid[i]);
+  return (k !== undefined && pontoDaObra(s, k)) || semObra;
 }
 
 /** A pessoa está mesmo fazendo (e não só indo): a ordem conta como cumprida quando terminar. */
 export function marcarFeita(s: Simulacao, i: number): void {
   const o = s.ordens.get(s.pessoas.uid[i]);
-  if (o && o.tipo === 'fazer' && o.acao === s.pessoas.acao[i]) o.fez = true;
+  if (o && o.tipo === 'fazer' && o.obra === undefined && o.acao === s.pessoas.acao[i]) o.fez = true;
+}
+
+/** Quem recebeu a ordem de construir só cumpre quando a obra fica de pé. */
+export function obraDaOrdem(s: Simulacao, uid: number, tipo: number): void {
+  const o = s.ordens.get(uid);
+  if (o?.tipo === 'fazer' && o.obra === tipo) o.fez = true;
 }
 
 function caminharAoPovo(s: Simulacao, i: number, g: number): boolean {

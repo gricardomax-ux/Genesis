@@ -143,6 +143,9 @@ export class PessoasMesh {
   private relOrigem = 0;
   private relAlvos: { uid: number; cor: number }[] = [];
 
+  /** Altura do piso de uma casa sobre estacas em (x, z), ou -Infinity (posto por quem desenha as casas). */
+  pisoEm: (x: number, z: number) => number = () => -Infinity;
+
   constructor(
     capacidade: number,
     private readonly altura: (x: number, z: number) => number,
@@ -358,7 +361,7 @@ export class PessoasMesh {
       // Em cima da jangada, sobe e desce devagar com a água.
       const y = boia
         ? this.superficie(x, z) + CONVES + Math.sin(tempoSeg * 1.3 + i) * 0.03
-        : this.altura(x, z);
+        : Math.max(this.altura(x, z), this.pisoEm(x, z));
       this.posicoes[i * 3] = x;
       this.posicoes[i * 3 + 1] = y;
       this.posicoes[i * 3 + 2] = z;

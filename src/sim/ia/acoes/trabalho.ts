@@ -2,8 +2,12 @@
  * Trabalhar com material de verdade. A pessoa tem um objetivo (uma cabana, o fogo da noite, um
  * machado), vê o que falta, vai atrás e volta com aquilo nos braços; quem está por perto ajuda.
  */
-import { M, MATERIAIS, quantos, RECEITAS } from '../../../shared/materiais';
+import { Gesto, M, MATERIAIS, quantos } from '../../../shared/materiais';
+import { ehMoradia, temPlano } from '../../../shared/plano';
 import { C } from '../../cultura/crencas';
+import { PRECISA_CONSERTO, reformaDoPovo } from '../../desgaste';
+import { type Desejo, nomeDaNovidade, planoAmpliado } from '../../planejar';
+import { casaDaCama, lugarDaPorta } from './sobrevivencia';
 import { K } from '../../cultura/conhecimentos';
 import { experiencia } from '../../cultura/descobertas';
 import { TipoConstrucao } from '../../mundo/construcoes';
@@ -16,16 +20,20 @@ import {
   deposito,
   ehObra,
   entregar,
+  ehOpcional,
   escolherMaterial,
   etapaAtual,
   etapaDe,
   falta as faltaNaObra,
-  faltas,
+  aindaFalta,
   guardarCarga,
   materialDaEtapa,
   noAcampamento,
   obrasDoGrupo,
   ondeEntra,
+  reabrir,
+  receitaDe,
+  seguirSem,
   trabalhar,
   umaObra,
 } from '../../obras';
@@ -70,11 +78,10 @@ export function irGuardar(s: Simulacao, i: number): boolean {
 
 /** O material mais em conta para uma etapa: menos viagens e mais perto. Null se não há nenhum. */
 function melhorOpcao(s: Simulacao, i: number, obra: number, e: number): { m: number; a: Achado } | null {
-  const c = s.construcoes;
   const escolhido = materialDaEtapa(s, obra, e);
   let melhor: { m: number; a: Achado } | null = null;
   let menor = Infinity;
-  RECEITAS[c.aux[obra]][e].opcoes.forEach(([m, qtd], ordem) => {
+  receitaDe(s, obra)[e].opcoes.forEach(([m, qtd], ordem) => {
     if (escolhido >= 0 && m !== escolhido) return;
     const a = acharFonte(s, i, m);
     if (!a) return;
@@ -105,8 +112,7 @@ export function proximoPasso(s: Simulacao, i: number): boolean {
     irAObra(s, i, obra, Tarefa.Entregar);
     return true;
   }
-  const c = s.construcoes;
-  const receita = RECEITAS[c.aux[obra]];
+  const receita = receitaDe(s, obra);
   const maos = trabalhando(s, p.bando[i], obra);
   const pode = daParaTrabalhar(s, obra) && maos < MAOS;
   // Com o material ali, alguém tem de pôr as mãos na obra; os outros seguem trazendo.
@@ -125,7 +131,11 @@ export function proximoPasso(s: Simulacao, i: number): boolean {
       // Um machado resolve: primeiro a ferramenta, depois a árvore.
       if (precisaDeMachado(s, i, obra, e)) return s.iniciarAcao(i, Acao.FazerFerramenta);
       // Procurou em volta e não existe: essa parte sai sem.
-      if (e === agora && !pode && s.tempo - abertaEm(s, obra) > DESISTE) escolherMaterial(s, obra, e, -2);
+      if (ehOpcional(receita[e]) || (e === agora && !pode && s.tempo - abertaEm(s, obra) > DESISTE)) {
+        seguirSem(s, obra, e);
+        // O plano mudou: olha de novo o que falta.
+        return proximoPasso(s, i);
+      }
       continue;
     }
     if (m === -1) escolherMaterial(s, obra, e, o.m);
@@ -142,7 +152,7 @@ export function proximoPasso(s: Simulacao, i: number): boolean {
 
 function precisaDeMachado(s: Simulacao, i: number, obra: number, e: number): boolean {
   const p = s.pessoas;
-  const usaTronco = RECEITAS[s.construcoes.aux[obra]][e].opcoes.some(([m]) => m === M.Tronco);
+  const usaTronco = receitaDe(s, obra)[e].opcoes.some(([m]) => m === M.Tronco);
   return usaTronco && !p.ferramenta[i] && p.sabe(i, K.Ferramenta);
 }
 
@@ -218,13 +228,62 @@ function irMarcar(s: Simulacao, i: number, tipo: TipoConstrucao): boolean {
   return false;
 }
 
+/** Abaixo disto, `alvoRecurso` diz que construção pronta a pessoa vai mexer. */
+const REFORMA = -1000;
+
+/** Vai até uma construção pronta para consertar o telhado ou emendar um cômodo. */
+function irReformar(s: Simulacao, i: number, k: number): boolean {
+  s.pessoas.alvoRecurso[i] = REFORMA - k;
+  s.pessoas.tarefa[i] = Tarefa.Marcar;
+  irPara(s, i, ...lugarDaPorta(s, k), 1.4);
+  return true;
+}
+
+/** A casa que a pessoa fez, se couber mais um cômodo nela. */
+function casaParaAmpliar(s: Simulacao, i: number): number {
+  const p = s.pessoas;
+  const c = s.construcoes;
+  let minha = -1;
+  c.perto(s.grupos[p.bando[i]].x, s.grupos[p.bando[i]].z, 48, (k) => {
+    const meu = c.uid[k] === p.uid[i] || c.uid[k] === p.parceiro[i];
+    if (c.uid[k] && meu && c.grupo[k] === p.bando[i] && (minha < 0 || k < minha) && ehMoradia(c.tipo[k]))
+      minha = k;
+  });
+  return minha >= 0 && planoAmpliado(s, i, minha) ? minha : -1;
+}
+
+/** Chegou: abre a obra na construção pronta. Devolve a obra, ou -1. */
+function reformar(s: Simulacao, i: number, k: number): number {
+  const p = s.pessoas;
+  const c = s.construcoes;
+  if (!c.ativo[k] || c.grupo[k] !== p.bando[i] || !temPlano(c.tipo[k])) return -1;
+  // Ninguém tira o telhado de cima de quem dorme.
+  if (s.membros[p.bando[i]].some((j) => s.cama[j] >= 0 && casaDaCama(s.cama[j]) === k)) return -1;
+  const tipo = c.tipo[k];
+  if (c.dano[k] > PRECISA_CONSERTO) {
+    reabrir(s, k);
+    s.balao(p.uid[i], 'Este telhado não aguenta mais uma chuva. Quem me ajuda?');
+    p.registrar(i, `${s.dataCurta()}: começou a trocar o telhado d${aObra(tipo)}.`);
+    return k;
+  }
+  const maior = planoAmpliado(s, i, k);
+  if (!maior) return -1;
+  reabrir(s, k, maior);
+  s.balao(p.uid[i], 'Aqui cabe mais um cômodo. Vamos abrir a parede!');
+  p.registrar(i, `${s.dataCurta()}: começou a aumentar ${aObra(tipo)}.`);
+  return k;
+}
+
 /** Quantas obras um povo toca ao mesmo tempo. */
 const maxObras = (s: Simulacao, g: number) => 1 + Math.floor(s.membros[g].length / 22);
 
 /** Começa (ou continua) a obra de um tipo, venha de onde vier a vontade. */
-export function querObra(s: Simulacao, i: number, tipo: TipoConstrucao): boolean {
+export function querObra(s: Simulacao, i: number, tipo: TipoConstrucao, jeito?: Desejo): boolean {
   const p = s.pessoas;
-  const feita = obrasDoGrupo(s, p.bando[i]).find((k) => s.construcoes.aux[k] === tipo);
+  // Quem foi inspirado a fazer de um jeito começa a sua; senão, ajuda na que já existe.
+  const feita = obrasDoGrupo(s, p.bando[i]).find(
+    (k) => s.construcoes.aux[k] === tipo && (!jeito || s.construcoes.uid[k] === p.uid[i]),
+  );
   p.acao[i] = Acao.Construir;
   if (feita === undefined) return irMarcar(s, i, tipo);
   p.alvoRecurso[i] = feita;
@@ -245,7 +304,7 @@ export const construir: DefAcao = {
       p.idade[i] >= 12 && p.sabe(i, K.Abrigo) && obras.length < maxObras(s, p.bando[i])
         ? s.obraNecessaria(p.bando[i], i)
         : -1;
-    if (!obras.length && nova < 0) return IMPOSSIVEL;
+    if (!obras.length && nova < 0 && reformaDoPovo(s, p.bando[i]) < 0) return IMPOSSIVEL;
     // Obra começada chama: é de todos, e já dá para ver que vai ficar pronta.
     const ajuda = obras.length ? 0.16 + Math.min(4, c.acoes[Acao.Construir]) * 0.04 : 0;
     const minha = obras.some((k) => s.construcoes.uid[k] === p.uid[i]) ? 0.2 : 0;
@@ -265,7 +324,13 @@ export const construir: DefAcao = {
     const g = p.bando[i];
     const obras = obrasDoGrupo(s, g);
     if (obras.length < maxObras(s, g) && p.idade[i] >= 12 && p.sabe(i, K.Abrigo)) {
+      const velha = reformaDoPovo(s, g);
+      if (velha >= 0 && irReformar(s, i, velha)) return true;
       const tipo = s.obraNecessaria(g, i);
+      if (ehMoradia(tipo) && s.rng.chance(0.5)) {
+        const minha = casaParaAmpliar(s, i);
+        if (minha >= 0 && irReformar(s, i, minha)) return true;
+      }
       if (tipo >= 0 && irMarcar(s, i, tipo)) return true;
     }
     // Ajuda na que começou, na que está mais perto do fim, ou em qualquer outra em que caiba.
@@ -328,7 +393,8 @@ export const construir: DefAcao = {
         p.visual[i] = Visual.Agachado;
         p.timer[i] -= dt;
         if (p.timer[i] > 0) return;
-        const k = marcar(s, i, (-100 - obra) as TipoConstrucao);
+        const k =
+          obra <= REFORMA ? reformar(s, i, REFORMA - obra) : marcar(s, i, (-100 - obra) as TipoConstrucao);
         if (k < 0) return terminar(s, i);
         p.alvoRecurso[i] = k;
         chamarAjuda(s, i, k);
@@ -349,10 +415,13 @@ export const construir: DefAcao = {
   pensar: (s, i, indo) => {
     const p = s.pessoas;
     const obra = p.alvoRecurso[i];
+    if (p.tarefa[i] === Tarefa.Marcar && obra <= REFORMA)
+      return indo ? 'Aquela casa está pedindo cuidado.' : 'Dá para aproveitar quase tudo.';
     if (p.tarefa[i] === Tarefa.Marcar)
       return indo ? 'Quero achar um lugar bom para construir.' : 'Aqui. É aqui que vai ser.';
     if (!ehObra(s, obra)) return 'Vamos deixar isso guardado para depois.';
-    const o = aObra(s.construcoes.aux[obra]);
+    const c = s.construcoes;
+    const o = aObra(c.aux[obra]);
     const m = MATERIAIS[p.material[i]];
     const f = Math.ceil(
       ondeEntra(s, obra, p.material[i]) >= 0
@@ -371,9 +440,13 @@ export const construir: DefAcao = {
         return `Levando ${quantos(p.carga[i] ? p.carga[i] - 1 : p.material[i], p.cargaQtd[i] || 1)} para ${o}.`;
       case Tarefa.Trabalhar: {
         const et = etapaDe(s, obra);
-        const resto = faltas(s, obra, 1);
+        const resto = aindaFalta(s, obra, 1);
         const faz = et ? et.fazendo.charAt(0).toUpperCase() + et.fazendo.slice(1) : 'Trabalhando';
-        return resto && !indo ? `${faz}. Depois ainda faltam ${resto}.` : `${faz}.`;
+        const e = c.planoDe(obra)?.esteios ?? 0;
+        const feito = c.valor[obra] - etapaAtual(s, obra);
+        if (!indo && e > 3 && et?.gesto === Gesto.Fincar)
+          return `${faz}: ${Math.min(e, Math.floor(feito * e) + 1)} de ${e}.`;
+        return resto && !indo ? `${faz}. Depois ainda ${resto}.` : `${faz}.`;
       }
       default:
         return `Uma mão de cada um e ${o} fica pronta.`.replace(
@@ -399,9 +472,21 @@ function marcar(s: Simulacao, i: number, tipo: TipoConstrucao): number {
     : naCerca
       ? s.rng.entre(0, Math.PI * 2)
       : rumoAte(x, z, g.x, g.z) + s.rng.entre(-0.3, 0.3);
-  const k = abrirObra(s, tipo, x, z, p.bando[i], rot, p.uid[i]);
-  if (k >= 0) s.balao(p.uid[i], `Aqui vai ser ${umaObra(tipo)}. Quem me ajuda?`);
+  const jeito = s.ordens.get(p.uid[i])?.jeito;
+  const k = abrirObra(s, tipo, x, z, p.bando[i], rot, p.uid[i], 5, jeito?.tipo === tipo ? jeito : undefined);
+  if (k >= 0) s.balao(p.uid[i], anunciar(s, k, tipo));
   return k;
+}
+
+/** O que a pessoa diz ao marcar o chão: de onde veio a ideia, ou o que ela tem de nova. */
+function anunciar(s: Simulacao, k: number, tipo: TipoConstrucao): string {
+  const plano = s.construcoes.planos.get(k);
+  const uma = umaObra(tipo).split(' ')[0];
+  if (plano?.novidade) return `E se eu fizer ${uma} ${nomeDaNovidade(plano.novidade, tipo)}? Vou tentar!`;
+  const j = plano?.origem ? s.pessoas.indiceDoUid(plano.origem) : -1;
+  if (j >= 0)
+    return `Vai ser como ${/^a /.test(aObra(tipo)) ? 'a' : 'o'} de ${s.pessoas.nomes[j]}, mas do meu jeito. Quem me ajuda?`;
+  return `Aqui vai ser ${umaObra(tipo)}. Quem me ajuda?`;
 }
 
 export function terminouObra(s: Simulacao, i: number, k: number, tipo: TipoConstrucao): void {

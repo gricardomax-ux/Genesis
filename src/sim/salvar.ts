@@ -13,6 +13,10 @@ import { CampoTerra, ChaoTerra } from './mundo/terra-chao';
 import { type FotoNatureza, NaturezaTerra } from './mundo/terra-natureza';
 import type { Terra } from '../terra/dados';
 import { TipoConstrucao } from './mundo/construcoes';
+import { temPlano } from '../shared/plano';
+import { CAMA } from './ia/acoes/sobrevivencia';
+import { conferirObra } from './obras';
+import { planoAntigo } from './planejar';
 import { Fase } from './pessoas/pessoas';
 import { GRUPO_NOVO, mudarAcampamento } from './social/grupos';
 import { Simulacao } from './simulacao';
@@ -221,6 +225,22 @@ function abrirGente(s: Simulacao, foto: Foto): void {
   tirar(s as unknown as Obj, foto, POR_PESSOA);
 }
 
+/** Mundos de antes das peças: cada construção ganha um plano parecido com o que ela era. */
+function darPlanos(s: Simulacao): void {
+  const c = s.construcoes;
+  for (let i = 0; i < s.pessoas.usados; i++)
+    if (s.cama[i] >= 0) s.cama[i] = (s.cama[i] >> 3) * CAMA + (s.cama[i] & 7);
+  for (let k = 0; k < c.usados; k++) {
+    if (!c.ativo[k]) continue;
+    const tipo = c.oQueE(k);
+    if (!temPlano(tipo)) continue;
+    c.definirPlano(k, planoAntigo(tipo, c.x[k], c.z[k], c.acabamento[k]));
+    if (c.tipo[k] === TipoConstrucao.Obra) conferirObra(s, k);
+    // Para não caírem todas de velhas no mesmo dia.
+    else c.dano[k] = ((c.x[k] * 7 + c.z[k] * 13) % 1) ** 2 * 0.4;
+  }
+}
+
 /** Refaz o mundo salvo. A foto passa a pertencer à simulação (não reutilize o objeto). */
 export function restaurar(config: ConfigMundo, foto: Foto, terra?: Terra): Simulacao {
   const s = new Simulacao(config, terra);
@@ -234,12 +254,15 @@ export function restaurar(config: ConfigMundo, foto: Foto, terra?: Terra): Simul
     delete foto.recursos;
     foto.versaoTerreno = s.versaoTerreno;
   }
+  // Antes dos planos, a cama de cada um era contada de oito em oito.
+  const semPlanos = !(foto.construcoes as Obj).planos;
   abrirGente(s, foto);
   aplicar(s as unknown as Obj, foto);
   s.pessoas.refazerMapa();
   s.construcoes.refazerQuadrados();
   // Grupos de antes das aldeias não tinham esses campos.
   s.grupos.forEach((g, k) => (s.grupos[k] = { ...GRUPO_NOVO, ...g }));
+  if (semPlanos) darPlanos(s);
   if (antigo) acomodar(s);
   s.gradePessoas.reconstruir(s.pessoas.usados, s.pessoas.vivo, s.pessoas.x, s.pessoas.z);
   return s;

@@ -1,4 +1,5 @@
 import { dist, leste } from '../mundo/geo';
+import type { Modelo } from '../planejar';
 import type { Simulacao } from '../simulacao';
 import type { Campo } from '../mundo/campo-fluxo';
 import { C } from '../cultura/crencas';
@@ -39,6 +40,7 @@ export interface Grupo {
   errosVistos: Record<number, number>;
   /** Coisas que alguém daqui inventou e o jogo não conhece, com o que se viu. */
   inventos: string[];
+  modelos: Record<number, Modelo>;
 }
 
 /** Campos novos de um grupo, com o valor de quem nunca viveu nada disso (serve para mundos antigos). */
@@ -51,6 +53,8 @@ export const GRUPO_NOVO = {
   provas: [] as number[],
   errosVistos: {} as Record<number, number>,
   inventos: [] as string[],
+  /** Como este povo costuma fazer cada construção (chave: tipo). */
+  modelos: {} as Record<number, Modelo>,
 };
 
 /** Nome do grupo com o artigo certo ("do Bando de Ana", "da Família de Beto"). */
@@ -168,6 +172,7 @@ export function trocarDeGrupo(s: Simulacao, i: number, g: number): void {
   const [de, para] = [s.grupos[antigo], s.grupos[g]];
   if (de && para && de !== para && de.provas.length)
     para.provas = [...new Set([...para.provas, ...de.provas])];
+  if (de && para && de !== para) para.modelos = { ...de.modelos, ...para.modelos };
   if (de && para && de !== para)
     for (const [k, n] of Object.entries(de.errosVistos))
       if (n > (para.errosVistos[+k] ?? 0)) para.errosVistos = { ...para.errosVistos, [k]: n };

@@ -6,6 +6,7 @@ import { K } from '../../cultura/conhecimentos';
 import { C } from '../../cultura/crencas';
 import { Bioma } from '../../../shared/tipos';
 import { M } from '../../../shared/materiais';
+import { efeitosDe, ehMoradia, portaDo, vagaDo } from '../../../shared/plano';
 import { guardarCarga } from '../../obras';
 import { TipoConstrucao } from '../../mundo/construcoes';
 import { ANIMAIS, TipoAnimal } from '../../mundo/animais';
@@ -386,17 +387,37 @@ export const beber: DefAcao = {
       : 'Água fresca...',
 };
 
-/** A que distância do meio fica a porta de cada moradia. */
-export function distPorta(tipo: number): number {
-  return tipo === TipoConstrucao.Casa ? 3.6 : tipo === TipoConstrucao.Cabana ? 3 : 2.4;
+/** Quantas vagas cabem no número que guarda a cama de alguém (casa × CAMA + vaga). */
+export const CAMA = 32;
+export const casaDaCama = (cama: number): number => Math.floor(cama / CAMA);
+
+/** Ponto do lado de fora da porta da frente de uma construção. */
+export function lugarDaPorta(s: Simulacao, k: number): [number, number] {
+  const c = s.construcoes;
+  const p = c.planoDe(k);
+  return p ? noMapa(s, k, ...portaDo(p)) : [c.x[k], c.z[k]];
 }
 
-/** Vagas para dormir: abrigo de galhos 4, cabana 6, casa de barro 8. */
-const VAGAS: Partial<Record<TipoConstrucao, number>> = {
-  [TipoConstrucao.Abrigo]: 4,
-  [TipoConstrucao.Cabana]: 6,
-  [TipoConstrucao.Casa]: 8,
+/** Um ponto medido a partir do meio da construção (a porta fica para +z), no mapa. */
+function noMapa(s: Simulacao, k: number, x: number, z: number): [number, number] {
+  const c = s.construcoes;
+  const [sen, cos] = [Math.sin(c.rot[k]), Math.cos(c.rot[k])];
+  return [c.x[k] + (x * cos + z * sen) * leste(c.z[k]), c.z[k] - x * sen + z * cos];
+}
+
+const efeitosDaCasa = (s: Simulacao, k: number) => {
+  const c = s.construcoes;
+  const p = ehMoradia(c.tipo[k]) ? c.planoDe(k) : undefined;
+  return p && efeitosDe(p, c.tipo[k]);
 };
+
+/** Quanto a casa em que a pessoa dorme esquenta. Com o teto furado, bem menos. */
+export function calorDaCama(s: Simulacao, i: number): number {
+  const cama = s.cama[i];
+  const e = cama >= 0 ? efeitosDaCasa(s, casaDaCama(cama)) : undefined;
+  if (!e) return 0;
+  return e.calor * (1 - Math.min(0.6, Math.max(0, s.construcoes.dano[casaDaCama(cama)] - 1) * 0.5));
+}
 
 /** Vagas ocupadas (máscara de bits) de uma casa, por quem já está dormindo nela. */
 function ocupadas(s: Simulacao, i: number, casa: number): number {
@@ -404,13 +425,13 @@ function ocupadas(s: Simulacao, i: number, casa: number): number {
   let m = 0;
   for (const j of s.membros[p.bando[i]] ?? []) {
     if (j === i || p.acao[j] !== Acao.Dormir || s.cama[j] < 0) continue;
-    if (s.cama[j] >> 3 === casa) m |= 1 << (s.cama[j] & 7);
+    if (casaDaCama(s.cama[j]) === casa) m |= 1 << (s.cama[j] % CAMA);
   }
   return m;
 }
 
 function vagaLivre(s: Simulacao, i: number, casa: number): number {
-  const n = VAGAS[s.construcoes.tipo[casa] as TipoConstrucao] ?? 0;
+  const n = efeitosDaCasa(s, casa)?.vagas ?? 0;
   const m = ocupadas(s, i, casa);
   for (let v = 0; v < n; v++) if (!(m & (1 << v))) return v;
   return -1;
@@ -424,14 +445,14 @@ function casaDaFamilia(s: Simulacao, i: number): number {
     if (!u) continue;
     const j = p.indiceDoUid(u);
     if (j < 0 || p.bando[j] !== p.bando[i] || p.acao[j] !== Acao.Dormir || s.cama[j] < 0) continue;
-    return s.cama[j] >> 3;
+    return casaDaCama(s.cama[j]);
   }
   return -1;
 }
 
 /**
  * Escolhe uma vaga num abrigo do grupo: primeiro junto da família, depois a cabana
- * mais perto com lugar. Devolve casa * 8 + vaga, ou -1 se não houver lugar.
+ * mais perto com lugar. Devolve casa * CAMA + vaga, ou -1 se não houver lugar.
  */
 function escolherCama(s: Simulacao, i: number): number {
   const p = s.pessoas;
@@ -440,7 +461,7 @@ function escolherCama(s: Simulacao, i: number): number {
   const fam = casaDaFamilia(s, i);
   if (fam >= 0 && c.ativo[fam]) {
     const v = vagaLivre(s, i, fam);
-    if (v >= 0) return fam * 8 + v;
+    if (v >= 0) return fam * CAMA + v;
   }
   let melhor = -1;
   let melhorD = 45 * 45;
@@ -448,14 +469,15 @@ function escolherCama(s: Simulacao, i: number): number {
   c.perto(g.x, g.z, 83, (k, d2) => {
     if (c.grupo[k] !== p.bando[i]) return;
     const t = c.tipo[k];
-    if (!VAGAS[t as TipoConstrucao]) return;
+    const e = ehMoradia(t) ? efeitosDaCasa(s, k) : undefined;
+    if (!e) return;
     // As mais quentes contam como se estivessem mais perto.
-    const d = d2 * (t === TipoConstrucao.Casa ? 0.3 : t === TipoConstrucao.Cabana ? 0.5 : 1);
+    const d = d2 * Math.max(0.25, 1.45 - e.calor * 0.024) * (1 + Math.max(0, c.dano[k] - 1));
     if (d >= melhorD) return;
     const v = vagaLivre(s, i, k);
     if (v < 0) return;
     melhorD = d;
-    melhor = k * 8 + v;
+    melhor = k * CAMA + v;
   });
   return melhor;
 }
@@ -470,32 +492,19 @@ export function camaPerto(s: Simulacao, i: number, raio: number): number {
     const v = vagaLivre(s, i, k);
     if (v < 0) return;
     melhor = d2;
-    cama = k * 8 + v;
+    cama = k * CAMA + v;
   });
   return cama;
 }
 
-/** Lugar da vaga dentro da casa (em volta do centro, deitados lado a lado). */
+/** Lugar da vaga dentro da casa, e para que lado a pessoa deita. */
 function lugarDaVaga(s: Simulacao, cama: number): [number, number, number] {
   const c = s.construcoes;
-  const k = cama >> 3;
-  const v = cama & 7;
-  const n = VAGAS[c.tipo[k] as TipoConstrucao] ?? 4;
-  if (c.tipo[k] === TipoConstrucao.Casa) {
-    // Duas fileiras ao longo da casa, com um corredor no meio.
-    const lx = -2.25 + (v % 4) * 1.5;
-    const lz = v < 4 ? -1.15 : 1.15;
-    const [sen, cos] = [Math.sin(c.rot[k]), Math.cos(c.rot[k])];
-    return [
-      c.x[k] + (lx * cos + lz * sen) * leste(c.z[k]),
-      c.z[k] - lx * sen + lz * cos,
-      c.rot[k] + (v < 4 ? Math.PI : 0),
-    ];
-  }
-  // Deitados em estrela: pés junto da parede, cabeça para o meio.
-  const r = c.tipo[k] === TipoConstrucao.Cabana ? 1.9 : 1.45;
-  const a = c.rot[k] + Math.PI / n + (v / n) * Math.PI * 2;
-  return [c.x[k] + Math.sin(a) * r * leste(c.z[k]), c.z[k] + Math.cos(a) * r, a];
+  const k = casaDaCama(cama);
+  const p = c.planoDe(k);
+  if (!p) return [c.x[k], c.z[k], c.rot[k]];
+  const [x, z, giro] = vagaDo(p, c.tipo[k], cama % CAMA);
+  return [...noMapa(s, k, x, z), c.rot[k] + giro];
 }
 
 export const dormir: DefAcao = {
@@ -521,16 +530,7 @@ export const dormir: DefAcao = {
     if (cama >= 0) {
       // Vai até a porta e entra.
       s.cama[i] = cama;
-      const k = cama >> 3;
-      const c = s.construcoes;
-      const porta = distPorta(c.tipo[k]);
-      irPara(
-        s,
-        i,
-        c.x[k] + Math.sin(c.rot[k]) * porta * leste(c.z[k]),
-        c.z[k] + Math.cos(c.rot[k]) * porta,
-        1.2,
-      );
+      irPara(s, i, ...lugarDaPorta(s, casaDaCama(cama)), 1.2);
       return true;
     }
     // Sem lugar debaixo de um teto: dorme em volta do fogo, junto dos outros.
@@ -554,9 +554,9 @@ export const dormir: DefAcao = {
     const p = s.pessoas;
     const cama = s.cama[i];
     if (cama >= 0) {
-      const k = cama >> 3;
+      const k = casaDaCama(cama);
       // A casa pode ter sumido, ou alguém pode ter pegado a vaga antes.
-      if (!s.construcoes.ativo[k] || ocupadas(s, i, k) & (1 << (cama & 7))) {
+      if (!s.construcoes.ativo[k] || ocupadas(s, i, k) & (1 << (cama % CAMA))) {
         s.cama[i] = escolherCama(s, i);
         if (s.cama[i] >= 0) {
           const [x, z] = lugarDaVaga(s, s.cama[i]);
@@ -588,12 +588,8 @@ export const dormir: DefAcao = {
       if (p.calor[i] < 50) experiencia(s, i, K.Cabana, 0.015);
       // Sai pela porta.
       const cama = s.cama[i];
-      if (cama >= 0 && s.construcoes.ativo[cama >> 3]) {
-        const k = cama >> 3;
-        const c = s.construcoes;
-        const porta = distPorta(c.tipo[k]);
-        p.x[i] = c.x[k] + Math.sin(c.rot[k]) * porta * leste(c.z[k]);
-        p.z[i] = c.z[k] + Math.cos(c.rot[k]) * porta;
+      if (cama >= 0 && s.construcoes.ativo[casaDaCama(cama)]) {
+        [p.x[i], p.z[i]] = lugarDaPorta(s, casaDaCama(cama));
       }
       s.cama[i] = -1;
       terminar(s, i);
@@ -602,10 +598,10 @@ export const dormir: DefAcao = {
   pensar: (s, i, indo) => {
     if (!indo) return frase(s, i, ['Zzz...', 'Zzz... (sonhando)']);
     if (s.cama[i] >= 0) {
-      const t = s.construcoes.tipo[s.cama[i] >> 3];
+      const t = s.construcoes.tipo[casaDaCama(s.cama[i])];
       const onde =
         t === TipoConstrucao.Casa ? 'em casa' : t === TipoConstrucao.Cabana ? 'na cabana' : 'no abrigo';
-      if (casaDaFamilia(s, i) === s.cama[i] >> 3) return `Vou dormir ${onde}, junto da minha família.`;
+      if (casaDaFamilia(s, i) === casaDaCama(s.cama[i])) return `Vou dormir ${onde}, junto da minha família.`;
       return `${s.pessoas.sexo[i] === 0 ? 'Estou cansada' : 'Estou cansado'}. Vou me deitar ${onde}.`;
     }
     return s.pessoas.sexo[i] === 0
