@@ -7,6 +7,7 @@ import { TipoConstrucao } from '../../mundo/construcoes';
 import { TipoAnimal } from '../../mundo/animais';
 import { type DefAcao, falta, IMPOSSIVEL } from './tipos';
 import { podeTentar } from '../../cultura/descobertas';
+import { querObra } from './trabalho';
 import { irAoAnimal, irPara, Modo, terminar } from '../util';
 
 /** Quantas roças o grupo cuida: quanto mais gente, mais terra (uma aldeia planta bem mais). */
@@ -130,6 +131,10 @@ export const domesticar: DefAcao = {
   },
   iniciar: (s, i) => {
     const p = s.pessoas;
+    const g = s.grupos[p.bando[i]];
+    // Antes do bicho, o cercado: sem ele não há onde prender.
+    if (s.curralDoGrupo(p.bando[i], false) < 0 && dist(g.x, g.z, p.x[i], p.z[i]) < 300)
+      return querObra(s, i, TipoConstrucao.Curral);
     const a = s.animais.maisProximo(p.x[i], p.z[i], 300, (k) => s.animais.tipo[k] !== TipoAnimal.Mamute);
     if (a < 0) return false;
     p.timer[i] = 60;

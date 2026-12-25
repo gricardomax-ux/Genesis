@@ -1,5 +1,5 @@
 import { LARGURA } from '../../terra/dados';
-import { dist2, leste } from './geo';
+import { dist2, estreito, leste } from './geo';
 
 /** Construções que surgem conforme o que as pessoas fazem. */
 export const enum TipoConstrucao {
@@ -16,8 +16,16 @@ export const enum TipoConstrucao {
   Curral = 10,
   Casa = 11,
   Celeiro = 12,
+  /** Onde o povo junta madeira, pedra, peles... */
+  Deposito = 13,
+  /** Algo sendo construído (`aux` diz o quê). */
+  Obra = 14,
+  /** Árvore derrubada, esperando ser levada aos pedaços. */
+  ArvoreCaida = 15,
+  /** O que sobrou de um bicho abatido: pele e ossos. */
+  Carcaca = 16,
 }
-export const N_TIPOS_CONSTRUCAO = 13;
+export const N_TIPOS_CONSTRUCAO = 17;
 
 export const NOMES_CONSTRUCAO = [
   'fogueira',
@@ -33,10 +41,14 @@ export const NOMES_CONSTRUCAO = [
   'curral',
   'casa de barro',
   'celeiro',
+  'monte de materiais',
+  'obra',
+  'árvore caída',
+  'carcaça',
 ];
 
 /** Raio (m) do chão que cada tipo ocupa: tudo isso precisa ser terra seca. */
-export const RAIO_CONSTRUCAO = [1.6, 2.6, 3.4, 18.5, 1.4, 1.8, 1.8, 1, 1.3, 4.5, 5, 4.4, 2.4];
+export const RAIO_CONSTRUCAO = [1.6, 2.6, 3.4, 18.5, 1.4, 1.8, 1.8, 1, 1.3, 4.5, 5, 4.4, 2.4, 2.4, 0, 1, 1];
 /** O maior deles, para saber até onde procurar vizinhas. */
 export const MAIOR_RAIO = Math.max(...RAIO_CONSTRUCAO);
 /** Raio da cerca em volta do acampamento. */
@@ -48,8 +60,12 @@ export const ROCA_CHEIA = 300;
 const CAP = 6000;
 /** Quadrados da busca por perto (metros do mapa). */
 const CELULA = 64;
-/** Campos por construção enviados à tela: tipo, x, z, valor, rotação, grupo. */
-export const CAMPOS_CONSTRUCAO = 6;
+/** Campos por construção enviados à tela: tipo, x, z, valor, rotação, grupo, extra, acabamento. */
+export const CAMPOS_CONSTRUCAO = 8;
+/** Campos por monte de material: x, z, material, quantos. */
+export const CAMPOS_MONTE = 4;
+/** Uma árvore no chão apodrece em tantos segundos; a carcaça some antes. */
+const APODRECE = { [TipoConstrucao.ArvoreCaida]: 25 * 600, [TipoConstrucao.Carcaca]: 9 * 600 };
 
 /**
  * Lista de construções em arrays tipados. `valor` depende do tipo:
@@ -65,8 +81,15 @@ export class Construcoes {
   readonly rot = new Float32Array(CAP);
   /** uid relacionado (dono do corpo, autor da pintura...). */
   readonly uid = new Uint32Array(CAP);
-  /** Valor extra: roça = último cuidado (tempo); pilha = 1 se guardada em potes de cerâmica. */
+  /**
+   * Valor extra: roça = último cuidado (tempo); pilha = 1 se guardada em potes de cerâmica;
+   * obra = o que vai ser; árvore caída = que planta era; carcaça = que bicho.
+   */
   readonly aux = new Float32Array(CAP);
+  /** De que é feito o telhado: material + 1 (0 = como sempre foi). */
+  readonly acabamento = new Uint8Array(CAP);
+  /** Materiais guardados: num monte, quantos de cada; numa obra, o andamento (ver obras.ts). */
+  readonly itens = new Map<number, number[]>();
   usados = 0;
   /** Muda sempre que algo é criado ou removido (a tela só recebe a lista quando muda). */
   versao = 0;
@@ -91,6 +114,8 @@ export class Construcoes {
     this.rot[i] = rot;
     this.uid[i] = uid;
     this.aux[i] = 0;
+    this.acabamento[i] = 0;
+    this.itens.delete(i);
     this.versao++;
     return i;
   }
@@ -98,26 +123,52 @@ export class Construcoes {
   remover(i: number): void {
     if (!this.ativo[i]) return;
     this.ativo[i] = 0;
+    this.itens.delete(i);
     this.versao++;
   }
 
   // Quem está em cada quadrado do mapa: refeito quando algo muda. Campos com # ficam fora do mundo salvo.
   readonly #quadrados = new Map<number, number[]>();
+  /** O mesmo, separado por tipo: quase toda busca quer um tipo só. */
+  readonly #porTipo = new Map<number, number[]>();
   #feitoEm = -1;
+
+  /** Raio do chão que a construção i ocupa. */
+  raioDe(i: number): number {
+    return RAIO_CONSTRUCAO[this.tipo[i] === TipoConstrucao.Obra ? this.aux[i] : this.tipo[i]];
+  }
+
+  /** Quantos de um material há no monte, na árvore caída ou na carcaça i. */
+  quantos(i: number, m: number): number {
+    return i >= 0 ? (this.itens.get(i)?.[m] ?? 0) : 0;
+  }
+
+  /** Põe (ou tira, se negativo) um material. */
+  mexer(i: number, m: number, n: number, teto = 80): void {
+    let l = this.itens.get(i);
+    if (!l) this.itens.set(i, (l = []));
+    while (l.length <= m) l.push(0);
+    l[m] = Math.max(0, Math.min(teto, l[m] + n));
+  }
 
   /** Também é chamado depois de abrir um mundo salvo. */
   refazerQuadrados(): void {
     this.#feitoEm = this.versao;
     for (const l of this.#quadrados.values()) l.length = 0;
+    for (const l of this.#porTipo.values()) l.length = 0;
+    const por = (m: Map<number, number[]>, k: number, i: number) => {
+      const l = m.get(k);
+      if (l) l.push(i);
+      else m.set(k, [i]);
+    };
     for (let i = 0; i < this.usados; i++) {
       if (!this.ativo[i]) continue;
       const k = this.quadrado(Math.floor(this.x[i] / CELULA), Math.floor(this.z[i] / CELULA));
-      const l = this.#quadrados.get(k);
-      if (l) l.push(i);
-      else this.#quadrados.set(k, [i]);
+      por(this.#quadrados, k, i);
+      por(this.#porTipo, k * 32 + this.tipo[i], i);
     }
-    if (this.#quadrados.size > CAP)
-      for (const [k, l] of this.#quadrados) if (!l.length) this.#quadrados.delete(k);
+    for (const m of [this.#quadrados, this.#porTipo])
+      if (m.size > CAP) for (const [k, l] of m) if (!l.length) m.delete(k);
   }
 
   /** O mapa dá a volta de leste a oeste: as colunas também. */
@@ -152,9 +203,9 @@ export class Construcoes {
     filtro?: (i: number) => boolean,
   ): number {
     let melhor = -1;
-    let d2m = Infinity;
-    this.perto(x, z, raio, (i, d2) => {
-      if (this.tipo[i] !== tipo || (filtro && !filtro(i))) return;
+    let d2m = raio * raio;
+    this.doTipo(tipo, x, z, raio, (i, d2) => {
+      if (filtro && !filtro(i)) return;
       if (d2 < d2m || (d2 === d2m && i < melhor)) [d2m, melhor] = [d2, i];
     });
     return melhor;
@@ -162,10 +213,28 @@ export class Construcoes {
 
   contar(tipo: TipoConstrucao, x: number, z: number, raio: number): number {
     let n = 0;
-    this.perto(x, z, raio, (i) => {
-      if (this.tipo[i] === tipo) n++;
-    });
+    this.doTipo(tipo, x, z, raio, () => n++);
     return n;
+  }
+
+  /** Como `perto`, só para um tipo. */
+  doTipo(tipo: TipoConstrucao, x: number, z: number, raio: number, f: (i: number, d2: number) => void): void {
+    if (this.#feitoEm !== this.versao) this.refazerQuadrados();
+    const e = estreito(z);
+    const rx = raio / e;
+    const x1 = Math.floor((x + rx) / CELULA);
+    const z1 = Math.floor((z + raio) / CELULA);
+    for (let cz = Math.floor((z - raio) / CELULA); cz <= z1; cz++)
+      for (let cx = Math.floor((x - rx) / CELULA); cx <= x1; cx++) {
+        const l = this.#porTipo.get(this.quadrado(cx, cz) * 32 + tipo);
+        if (!l) continue;
+        for (let n = 0; n < l.length; n++) {
+          const i = l[n];
+          if (!this.ativo[i]) continue;
+          const d2 = dist2(this.x[i], this.z[i], x, z);
+          if (d2 < raio * raio) f(i, d2);
+        }
+      }
   }
 
   /** Passagem do tempo: lenha queima, corpos se decompõem, comida guardada estraga devagar (2% ao dia). */
@@ -182,6 +251,11 @@ export class Construcoes {
         case TipoConstrucao.Corpo:
           this.valor[i] -= dt;
           if (this.valor[i] <= 0) this.remover(i);
+          break;
+        case TipoConstrucao.ArvoreCaida:
+        case TipoConstrucao.Carcaca:
+          this.valor[i] += dt;
+          if (this.valor[i] > APODRECE[this.tipo[i] as keyof typeof APODRECE]) this.remover(i);
           break;
         case TipoConstrucao.Pilha:
           // Em potes de cerâmica a comida estraga bem mais devagar.
@@ -208,6 +282,8 @@ export class Construcoes {
       out[k++] = this.valor[i];
       out[k++] = this.rot[i];
       out[k++] = this.grupo[i];
+      out[k++] = this.aux[i];
+      out[k++] = this.acabamento[i];
     }
     return out;
   }

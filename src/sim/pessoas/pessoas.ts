@@ -52,8 +52,9 @@ export const enum Acao {
   Guerrear,
   Atacar,
   FazerPaz,
+  Juntar,
 }
-export const N_ACOES = 47;
+export const N_ACOES = 48;
 
 /** Fase da ação: indo até o lugar, fazendo a ação lá, ou livre para decidir. */
 export const enum Fase {
@@ -183,6 +184,10 @@ export class Pessoas {
   readonly carregando = new Float32Array(this.cap); // comida carregada (pontos de comida)
   readonly ferramenta = new Uint8Array(this.cap); // 0 nada, 1 ferramenta de pedra, 2 lança
 
+  /** Material nas mãos (material + 1; 0 = nada) e quantos. */
+  readonly carga = new Uint8Array(this.cap);
+  readonly cargaQtd = new Uint8Array(this.cap);
+
   // Mente.
   readonly tracos = new Float32Array(this.cap * N_TRACOS);
   readonly crencaId = new Int16Array(this.cap * MAX_CRENCAS).fill(-1);
@@ -217,6 +222,12 @@ export class Pessoas {
   readonly modo = new Uint8Array(this.cap);
   /** Raio de chegada ao alvo, em metros. */
   readonly raio = new Float32Array(this.cap);
+  /** O passo do trabalho em que está (ver enum Tarefa em ia/oficio.ts), o material e de onde ele vem. */
+  readonly tarefa = new Uint8Array(this.cap);
+  readonly material = new Uint8Array(this.cap);
+  readonly fonte = new Int32Array(this.cap).fill(-1);
+  readonly fonteX = new Float32Array(this.cap);
+  readonly fonteZ = new Float32Array(this.cap);
   readonly proximaDecisao = new Uint32Array(this.cap);
 
   // Dados frios.
@@ -275,6 +286,8 @@ export class Pessoas {
     this.medo[i] = this.raiva[i] = this.tristeza[i] = 0;
     this.carregando[i] = 0;
     this.ferramenta[i] = 0;
+    this.carga[i] = this.cargaQtd[i] = this.tarefa[i] = this.material[i] = 0;
+    this.fonte[i] = -1;
     this.crencaId.fill(-1, i * MAX_CRENCAS, (i + 1) * MAX_CRENCAS);
     this.crencaForca.fill(0, i * MAX_CRENCAS, (i + 1) * MAX_CRENCAS);
     this.conhece.fill(0, i * N_CONHECIMENTOS, (i + 1) * N_CONHECIMENTOS);

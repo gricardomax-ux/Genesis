@@ -12,6 +12,7 @@ import {
 } from '../src/sim/encarnar';
 import { ouvirResposta } from '../src/sim/encarnar-feitos';
 import { K } from '../src/sim/cultura/conhecimentos';
+import { M } from '../src/shared/materiais';
 import { TipoConstrucao } from '../src/sim/mundo/construcoes';
 import { dist } from '../src/sim/mundo/geo';
 import { Acao, Fase } from '../src/sim/pessoas/pessoas';
@@ -228,7 +229,7 @@ it('um mundo salvo no meio guarda em quem o jogador estava', () => {
 it('dá para entrar no corpo de uma criança e de um velho', () => {
   const s = new Simulacao(ilha);
   const p = s.pessoas;
-  for (const ok of [(v: number) => v < 6, (v: number) => v > 50]) {
+  for (const ok of [(v: number) => v > 3 && v < 8, (v: number) => v > 50]) {
     const i = p.idade.findIndex((v, k) => p.vivo[k] === 1 && ok(v));
     if (i < 0) continue;
     entrar(s, i);
@@ -314,7 +315,26 @@ describe('viver no corpo', () => {
     expect(n).toBeGreaterThan(2);
     const antes = s.construcoes.contar(TipoConstrucao.Abrigo, p.x[i], p.z[i], 12);
     agir(s, `construir:${TipoConstrucao.Abrigo}`);
-    expect(avisos(s, 25).join()).toMatch(/ergueu um abrigo/);
+    expect(avisos(s, 8).join()).toMatch(/Falta trazer 9 galhos/);
+    // Marcar o lugar não ergue nada: falta trazer e trabalhar.
+    expect(s.construcoes.contar(TipoConstrucao.Abrigo, p.x[i], p.z[i], 12)).toBe(antes);
+    expect(ids()).not.toContain('obra');
+    const obra = s.construcoes.maisProxima(TipoConstrucao.Obra, p.x[i], p.z[i], 12);
+    for (const [m, n] of [
+      [M.Galho, 9],
+      [M.Fibra, 2],
+      [M.Folha, 12],
+    ]) {
+      vida();
+      [p.carga[i], p.cargaQtd[i]] = [m + 1, n];
+      agir(s, 'entregar');
+      passar(s, 3);
+      expect(p.carga[i]).toBe(0);
+    }
+    vida();
+    agir(s, 'obra');
+    expect(avisos(s, 110).join()).toMatch(/ergueram um abrigo/);
+    expect(s.construcoes.tipo[obra]).toBe(TipoConstrucao.Abrigo);
     expect(s.construcoes.contar(TipoConstrucao.Abrigo, p.x[i], p.z[i], 12)).toBe(antes + 1);
     p.aprender(i, K.Fogo);
     p.rumo[i] += Math.PI;

@@ -406,6 +406,7 @@ export function acoesPossiveis(s: Simulacao): AcaoPossivel[] {
   return [
     ...lista().slice(0, 4),
     ...(ate ? [{ id: 'crescer', texto: `Crescer até os ${ate} anos` }] : []),
+    ...lista('juntar'),
     ...lista('construir'),
     ...lista('inventar'),
   ];

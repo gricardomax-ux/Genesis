@@ -1,9 +1,9 @@
 import { dist, dist2, leste } from '../../mundo/geo';
-import { nomeCom } from '../../social/grupos';
 import type { Simulacao } from '../../simulacao';
 import { Acao, Visual } from '../../pessoas/pessoas';
 import { T } from '../../pessoas/tracos';
 import { C } from '../../cultura/crencas';
+import { abrirObra, obrasDoTipo } from '../../obras';
 import { K } from '../../cultura/conhecimentos';
 import { TipoConstrucao } from '../../mundo/construcoes';
 import { type DefAcao, falta, frase, IMPOSSIVEL } from './tipos';
@@ -98,10 +98,20 @@ export const ritual: DefAcao = {
       juntos >= 2 &&
       s.membros[g.id].length >= 8 &&
       s.construcoes.maisProxima(TipoConstrucao.Totem, g.x, g.z, 60, (k) => s.construcoes.grupo[k] === g.id) <
-        0
+        0 &&
+      !obrasDoTipo(s, g.id, TipoConstrucao.Totem)
     ) {
-      const k = s.erguer(TipoConstrucao.Totem, g.x + 4, g.z + 4, g.id, 0, s.rng.entre(0, 6.28), p.uid[i]);
-      if (k >= 0) s.evento('outro', `${nomeCom(g, 'O')} ergueu um totem para os espíritos.`, [p.uid[i]]);
+      const k = abrirObra(
+        s,
+        TipoConstrucao.Totem,
+        g.x + 4,
+        g.z + 4,
+        g.id,
+        s.rng.entre(0, 6.28),
+        p.uid[i],
+        14,
+      );
+      if (k >= 0) s.balao(p.uid[i], 'Os espíritos merecem um lugar aqui. Vamos erguer um totem!');
     }
     terminar(s, i);
   },

@@ -3,6 +3,7 @@
  * valem as mesmas regras e sortes de todo mundo, e o que não se sabe só vem tentando.
  */
 import type { AcaoPossivel, PessoaPerto, RespostaConversa } from '../shared/encarnar';
+import { M, MATERIAIS, quantos } from '../shared/materiais';
 import { Bioma } from '../shared/tipos';
 import { C } from './cultura/crencas';
 import { CONHECIMENTOS, K, N_CONHECIMENTOS } from './cultura/conhecimentos';
@@ -11,10 +12,23 @@ import type { Encarnado } from './encarnar';
 import { ACOES } from './ia/acoes';
 import { corpoParaEnterrar } from './ia/acoes/cultura';
 import { motivosDeUniao } from './ia/acoes/grupo';
-import { nomeDaObra } from './ia/acoes/sobrevivencia';
+import { terminouObra } from './ia/acoes/trabalho';
+import { chegarNaFonte, colher, materialNoLugar, olharParaObra, Tarefa } from './ia/oficio';
 import { alvoValido, envolver, fazerAqui, irAoAnimal, irAPessoa, terminar } from './ia/util';
 import { RAIO_CONSTRUCAO, TipoConstrucao } from './mundo/construcoes';
 import { dist, leste, rumoAte } from './mundo/geo';
+import {
+  abrirObra,
+  daParaTrabalhar,
+  deposito,
+  ehObra,
+  entregar,
+  faltas,
+  guardarCarga,
+  ondeEntra,
+  trabalhar,
+  umaObra,
+} from './obras';
 import { Acao, Fase, Visual } from './pessoas/pessoas';
 import { T } from './pessoas/tracos';
 import type { Simulacao } from './simulacao';
@@ -73,6 +87,49 @@ function fogueiraAoLado(s: Simulacao, i: number): number {
   return s.construcoes.maisProxima(TipoConstrucao.Fogueira, s.pessoas.x[i], s.pessoas.z[i], 6);
 }
 
+/** A obra do povo ao alcance das mãos, ou -1. */
+function obraAoLado(s: Simulacao, i: number): number {
+  const p = s.pessoas;
+  const c = s.construcoes;
+  let melhor = -1;
+  let menor = 3;
+  c.doTipo(TipoConstrucao.Obra, p.x[i], p.z[i], 24, (k) => {
+    if (c.grupo[k] !== p.bando[i]) return;
+    const d = Math.abs(dist(c.x[k], c.z[k], p.x[i], p.z[i]) - c.raioDe(k));
+    const dentro = c.aux[k] !== TipoConstrucao.Cerca && dist(c.x[k], c.z[k], p.x[i], p.z[i]) < c.raioDe(k);
+    if ((dentro ? 0 : d) < menor) [melhor, menor] = [k, dentro ? 0 : d];
+  });
+  return melhor;
+}
+
+/** O que dá para pegar daqui, e o que fazer com o que já está nos braços. */
+function comMateriais(
+  s: Simulacao,
+  i: number,
+  beira: boolean,
+  por: (id: string, texto: string, nota: number, menu?: AcaoPossivel['menu']) => void,
+): void {
+  const p = s.pessoas;
+  const obra = obraAoLado(s, i);
+  if (p.carga[i]) {
+    const m = p.carga[i] - 1;
+    if (obra >= 0 && ondeEntra(s, obra, m) >= 0) por('entregar', `Pôr ${MATERIAIS[m].varios} na obra`, 90);
+    const g = s.grupos[p.bando[i]];
+    if (g && dist(g.x, g.z, p.x[i], p.z[i]) < 45) por('largar', 'Guardar no monte', 64);
+    else por('largar', 'Largar no chão', 20);
+  }
+  if (obra >= 0 && daParaTrabalhar(s, obra)) por('obra', 'Trabalhar na obra', 82);
+  for (let m = 0; m < MATERIAIS.length; m++) {
+    if (p.carga[i] && (p.carga[i] !== m + 1 || p.cargaQtd[i] >= MATERIAIS[m].leva)) continue;
+    const a = materialNoLugar(s, i, m, beira);
+    if (!a) continue;
+    if (a.tarefa === Tarefa.Derrubar) por('juntar:0', 'Derrubar a árvore', 50);
+    else por(`juntar:${m}`, maiuscula(MATERIAIS[m].varios), 0, 'juntar');
+  }
+}
+
+const maiuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+
 /** Ofícios possíveis aqui e agora. `noite` e `beira` já vistos por quem chama. */
 export function oficios(
   s: Simulacao,
@@ -109,6 +166,7 @@ export function oficios(
     por('plantar', 'Cuidar da roça', 48);
   if (bicho >= 0 && pode(Acao.Domesticar) && podeTentar(s, i, K.Domesticacao))
     por('domar', 'Domar bicho', 44);
+  if (p.idade[i] >= ACOES[Acao.Juntar].idadeMin) comMateriais(s, i, beira, por);
   if (pode(Acao.Construir))
     for (const [tipo, k, nome] of OBRAS) if (p.sabe(i, k)) por(`construir:${tipo}`, nome, 0, 'construir');
   if (p.idade[i] >= 8) {
@@ -183,9 +241,11 @@ export function comecarOficio(s: Simulacao, i: number, e: Encarnado, id: string)
       return true;
     case 'lenha':
       tarefa(Acao.FazerFogo, 8);
+      p.tarefa[i] = Tarefa.Entregar;
       return true;
     case 'ferramenta':
       comecar(Acao.FazerFerramenta);
+      p.tarefa[i] = Tarefa.Trabalhar;
       fazerAqui(s, i, 15);
       return true;
     case 'enterrar':
@@ -199,13 +259,41 @@ export function comecarOficio(s: Simulacao, i: number, e: Encarnado, id: string)
       return true;
     case 'construir': {
       const tipo = numero(id) as TipoConstrucao;
-      if (naFrente(s, i, tipo)) tarefa(Acao.Construir, tipo >= TipoConstrucao.Casa ? 40 : 20);
-      else e.aviso = 'Aqui não dá: o chão é torto, molhado ou já tem algo.';
+      if (naFrente(s, i, tipo)) {
+        tarefa(Acao.Construir, 6);
+        p.tarefa[i] = Tarefa.Marcar;
+      } else e.aviso = 'Aqui não dá: o chão é torto, molhado ou já tem algo.';
       return true;
     }
     case 'inventar':
       tarefa(Acao.FazerFerramenta, 10);
+      p.tarefa[i] = Tarefa.Trabalhar;
       return true;
+    case 'entregar':
+    case 'largar':
+      tarefa(Acao.Construir, 2);
+      p.alvoRecurso[i] = obraAoLado(s, i);
+      p.tarefa[i] = Tarefa.Entregar;
+      return true;
+    case 'obra':
+      tarefa(Acao.Construir, 14);
+      p.alvoRecurso[i] = obraAoLado(s, i);
+      p.tarefa[i] = Tarefa.Trabalhar;
+      olharParaObra(s, i, p.alvoRecurso[i]);
+      return true;
+    case 'juntar': {
+      const m = numero(id);
+      const a = materialNoLugar(s, i, m, !!s.beiraDaAgua(p.x[i], p.z[i]));
+      if (!a) return true;
+      tarefa(Acao.Juntar, 0);
+      p.tarefa[i] = a.tarefa;
+      p.material[i] = m;
+      p.fonte[i] = a.k;
+      p.fonteX[i] = a.x;
+      p.fonteZ[i] = a.z;
+      if (!chegarNaFonte(s, i)) terminar(s, i);
+      return true;
+    }
     default:
       return false;
   }
@@ -226,6 +314,34 @@ export function fazerTarefa(s: Simulacao, i: number, e: Encarnado, dt: number): 
       return;
     }
     p.timer[i] = Math.min(p.timer[i], 3);
+  }
+  if (e.tarefa.startsWith('juntar:')) {
+    const tinha = p.carga[i] ? p.cargaQtd[i] : 0;
+    const r = colher(s, i, dt);
+    if (r === 'fazendo') return;
+    if (r === 'pronto') {
+      p.cargaQtd[i] = Math.min(MATERIAIS[p.material[i]].leva * 2, p.cargaQtd[i] + tinha);
+      e.aviso = `Você está com ${quantos(p.material[i], p.cargaQtd[i])}.`;
+    } else e.aviso = 'Não sobrou nada aqui.';
+    return terminar(s, i);
+  }
+  if (e.tarefa === 'obra') {
+    const k = p.alvoRecurso[i];
+    if (!ehObra(s, k)) {
+      // Quem ajudava deu o último toque.
+      if (k >= 0 && s.construcoes.ativo[k] && s.construcoes.tipo[k] <= TipoConstrucao.Celeiro)
+        e.aviso = `Pronto: vocês ergueram ${umaObra(s.construcoes.tipo[k])}.`;
+      return terminar(s, i);
+    }
+    const tipo = s.construcoes.aux[k] as TipoConstrucao;
+    const r = trabalhar(s, k, dt * (p.ferramenta[i] ? 1.1 : 0.85));
+    if (r === 'segue') return;
+    if (r === 'pronta') {
+      terminouObra(s, i, k, tipo);
+      p.status[i] = Math.min(100, p.status[i] + 6);
+      e.aviso = `Pronto: vocês ergueram ${umaObra(tipo)}.`;
+    } else e.aviso = `Falta material: ${faltas(s, k)}.`;
+    return terminar(s, i);
   }
   p.timer[i] -= dt;
   if (p.timer[i] > 0) return;
@@ -252,23 +368,38 @@ function terminarTarefa(s: Simulacao, i: number, e: Encarnado): void {
         c.versao++;
         e.aviso = 'O fogo pegou.';
       }
-      c.valor[f] = Math.min(900, c.valor[f] + 320);
+      const lenha = p.carga[i] === M.Galho + 1 ? p.cargaQtd[i] : 0;
+      if (lenha) p.carga[i] = p.cargaQtd[i] = 0;
+      c.valor[f] = Math.min(900, c.valor[f] + Math.max(200, lenha * 85));
       return;
     }
     case 'construir': {
       const obra = numero(e.tarefa) as TipoConstrucao;
       const lugar = naFrente(s, i, obra);
       const k = lugar
-        ? s.erguer(obra, ...lugar, p.bando[i], 0, rumoAte(...lugar, p.x[i], p.z[i]), p.uid[i], 3)
+        ? abrirObra(s, obra, ...lugar, p.bando[i], rumoAte(...lugar, p.x[i], p.z[i]), p.uid[i], 3)
         : -1;
       if (k < 0) {
         e.aviso = 'A obra não deu certo aqui.';
         return;
       }
-      s.obraPronta(k);
-      p.status[i] = Math.min(100, p.status[i] + 6);
-      p.registrar(i, `${s.dataCurta()}: construiu ${nomeDaObra(obra)}.`);
-      e.aviso = `Pronto: você ergueu ${nomeDaObra(obra)}.`;
+      p.registrar(i, `${s.dataCurta()}: começou ${umaObra(obra)}.`);
+      e.aviso = `Lugar marcado. Falta trazer ${faltas(s, k)}.`;
+      return;
+    }
+    case 'entregar': {
+      const k = p.alvoRecurso[i];
+      if (!p.carga[i] || !ehObra(s, k)) return;
+      p.cargaQtd[i] = entregar(s, k, p.carga[i] - 1, p.cargaQtd[i]);
+      if (!p.cargaQtd[i]) p.carga[i] = 0;
+      const resto = faltas(s, k);
+      e.aviso = resto ? `Ainda falta ${resto}.` : 'Já tem tudo. Agora é trabalhar.';
+      return;
+    }
+    case 'largar': {
+      const g = s.grupos[p.bando[i]];
+      if (g && dist(g.x, g.z, p.x[i], p.z[i]) < 45 && deposito(s, p.bando[i], true) >= 0) guardarCarga(s, i);
+      else p.carga[i] = p.cargaQtd[i] = 0;
       return;
     }
     case 'inventar': {

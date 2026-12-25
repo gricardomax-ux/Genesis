@@ -147,7 +147,7 @@ describe('ordens de Deus', () => {
       (k) => p.idade[k] > 18 && p.idade[k] < 40 && dist(p.x[k], p.z[k], p.x[i], p.z[i]) > 150,
     )!;
     falar(s, i, { tipo: 'ir_ate_alguem' }, { alvo_nome: String(p.uid[j]) });
-    andar(s, 1.5);
+    andar(s, 2.5);
     expect(p.historico[i].some((h) => /chegou até/.test(h))).toBe(true);
   });
 

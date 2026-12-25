@@ -7,6 +7,7 @@ import * as gr from './grupo';
 import * as cu from './cultura';
 import * as ne from './neolitico';
 import * as al from './aldeia';
+import * as tr from './trabalho';
 
 /** Registro de todas as ações, indexado pelo enum Acao. */
 export const ACOES: DefAcao[] = new Array<DefAcao>(N_ACOES);
@@ -19,9 +20,9 @@ ACOES[Acao.Dormir] = sv.dormir;
 ACOES[Acao.Coletar] = sv.coletar;
 ACOES[Acao.Cacar] = sv.cacar;
 ACOES[Acao.Pescar] = sv.pescar;
-ACOES[Acao.FazerFogo] = sv.fazerFogo;
-ACOES[Acao.FazerFerramenta] = sv.fazerFerramenta;
-ACOES[Acao.Construir] = sv.construir;
+ACOES[Acao.FazerFogo] = tr.fazerFogo;
+ACOES[Acao.FazerFerramenta] = tr.fazerFerramenta;
+ACOES[Acao.Construir] = tr.construir;
 ACOES[Acao.GuardarComida] = sv.guardarComida;
 ACOES[Acao.Aquecer] = sv.aquecer;
 ACOES[Acao.DividirComida] = so.dividirComida;
@@ -57,5 +58,6 @@ ACOES[Acao.Trocar] = al.trocar;
 ACOES[Acao.Guerrear] = al.guerrear;
 ACOES[Acao.Atacar] = al.atacar;
 ACOES[Acao.FazerPaz] = al.fazerPaz;
+ACOES[Acao.Juntar] = tr.juntar;
 
 for (let a = 0; a < N_ACOES; a++) if (!ACOES[a]) throw new Error(`Ação ${a} sem definição`);

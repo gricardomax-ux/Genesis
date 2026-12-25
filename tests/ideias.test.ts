@@ -158,6 +158,7 @@ describe('ideias na simulação', () => {
     const ideia = buscar1('temer fogo');
     let antes = 0;
     let depois = 0;
+    let vivos = 0;
     for (const semente of ['espalha', 'espalha2', 'espalha3', 'espalha4']) {
       const s = new Simulacao(cfg(semente));
       const p = s.pessoas;
@@ -181,9 +182,14 @@ describe('ideias na simulação', () => {
       };
       antes += contar();
       for (let k = 0; k < Math.round((20 * SEGUNDOS_POR_DIA) / 1); k++) s.passo(10);
-      expect(p.pesoAcao[i * N_ACOES + Acao.FazerFogo]).toBeLessThan(0);
+      // O mais velho da família pode ter morrido nesses dias.
+      if (p.vivo[i] && p.uid[i] === uid) {
+        vivos++;
+        expect(p.pesoAcao[i * N_ACOES + Acao.FazerFogo]).toBeLessThan(0);
+      }
       depois += contar();
     }
+    expect(vivos).toBeGreaterThan(0);
     expect(depois).toBeGreaterThan(antes);
   });
 

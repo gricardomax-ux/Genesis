@@ -37,6 +37,8 @@ export interface FotoNatureza {
 }
 
 const chaveDe = (i: number, j: number) => (j + 1000) * 100000 + i + 50000;
+/** Identidade de cada planta: o quadrado dela e o lugar na lista dele. */
+export const chaveDaPlanta = (i: number, j: number, n: number) => chaveDe(i, j) * 128 + n;
 const deChave = (c: number): [number, number] => [(c % 100000) - 50000, Math.floor(c / 100000) - 1000];
 
 /** Lista de números que cresce sozinha. */
@@ -76,6 +78,40 @@ export class NaturezaTerra {
     this.fator = 0.6 + abundancia * 0.8;
   }
 
+  /** Árvore que já está no chão (ou só começou a rebrotar). */
+  cortada: (chave: number) => boolean = () => false;
+  readonly #plantas = new Map<number, Float32Array>();
+
+  private plantasEm(i: number, j: number): Float32Array {
+    const c = chaveDe(i, j);
+    let l = this.#plantas.get(c);
+    if (!l) {
+      if (this.#plantas.size > 3000) this.#plantas.clear();
+      this.#plantas.set(c, (l = sortearPlantas(this.terra, i, j)));
+    }
+    return l;
+  }
+
+  /** Chama `f` para cada planta dos quadrados que encostam no círculo: a lista, onde ela começa e a chave. */
+  cadaPlanta(
+    x: number,
+    z: number,
+    raio: number,
+    f: (l: Float32Array, k: number, chave: number) => void,
+  ): void {
+    const rx = raio * leste(z);
+    const lim = ALTURA / 2 / LADO;
+    const j1 = Math.min(lim - 1, Math.floor((z + raio) / LADO));
+    for (let j = Math.max(-lim, Math.floor((z - raio) / LADO)); j <= j1; j++) {
+      const larg = larguraQuadro(j);
+      const i1 = Math.floor((x + rx) / larg);
+      for (let i = Math.floor((x - rx) / larg); i <= i1; i++) {
+        const l = this.plantasEm(i, j);
+        for (let k = 0; k < l.length; k += CAMPOS_PLANTA) f(l, k, chaveDaPlanta(i, j, k / CAMPOS_PLANTA));
+      }
+    }
+  }
+
   /** Chama `f` para cada quadrado que encosta no círculo, criando os que faltam. */
   private cada(x: number, z: number, raio: number, f: (q: Quadro) => void): void {
     const lim = ALTURA / 2 / LADO;
@@ -93,7 +129,7 @@ export class NaturezaTerra {
     const chave = chaveDe(i, j);
     const pronto = this.quadros.get(chave);
     if (pronto) return pronto;
-    const s = sortearPlantas(this.terra, i, j);
+    const s = this.plantasEm(i, j);
     const larg = larguraQuadro(j);
     const [cx, cz] = [(i + 0.5) * larg, (j + 0.5) * LADO];
     const q: Quadro = {
@@ -159,14 +195,14 @@ export class NaturezaTerra {
   };
 
   readonly gradePedras = {
-    maisProximo: (x: number, z: number, raio: number): number => {
+    maisProximo: (x: number, z: number, raio: number, filtro?: (i: number) => boolean): number => {
       let melhor = -1;
       let d2m = raio * raio;
       this.cada(x, z, raio, (q) => {
         const p = this.cenario.pedras;
         for (let i = q.pa; i < q.pb; i++) {
           const d2 = dist2(p[i * 4], p[i * 4 + 1], x, z);
-          if (d2 < d2m) [melhor, d2m] = [i, d2];
+          if (d2 < d2m && (!filtro || filtro(i))) [melhor, d2m] = [i, d2];
         }
       });
       return melhor;
@@ -260,19 +296,11 @@ export class NaturezaTerra {
   arvorePerto(x: number, z: number, raio: number): [number, number] | null {
     let r: [number, number] | null = null;
     let d2m = raio * raio;
-    const j1 = Math.floor((z + raio) / LADO);
-    const rx = raio * leste(z);
-    for (let j = Math.floor((z - raio) / LADO); j <= j1; j++) {
-      const larg = larguraQuadro(j);
-      for (let i = Math.floor((x - rx) / larg); i <= Math.floor((x + rx) / larg); i++) {
-        const s = sortearPlantas(this.terra, i, j);
-        for (let k = 0; k < s.length; k += CAMPOS_PLANTA) {
-          if (s[k + 5] > Planta.Acacia) continue;
-          const d2 = dist2(s[k], s[k + 2], x, z);
-          if (d2 < d2m) [r, d2m] = [[s[k], s[k + 2]], d2];
-        }
-      }
-    }
+    this.cadaPlanta(x, z, raio, (l, k, chave) => {
+      if (l[k + 5] > Planta.Acacia) return;
+      const d2 = dist2(l[k], l[k + 2], x, z);
+      if (d2 < d2m && !this.cortada(chave)) [r, d2m] = [[l[k], l[k + 2]], d2];
+    });
     return r;
   }
 

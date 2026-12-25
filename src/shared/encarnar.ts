@@ -4,7 +4,7 @@ export interface AcaoPossivel {
   id: string;
   texto: string;
   /** Fica dentro deste menu, e não direto na tela. */
-  menu?: 'construir' | 'inventar';
+  menu?: 'construir' | 'juntar' | 'inventar';
 }
 
 /** Quem está ao alcance da pessoa encarnada. */

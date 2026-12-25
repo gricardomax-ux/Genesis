@@ -20,4 +20,19 @@ export const enum Anim {
   Socar = 14,
   Ninar = 15,
   PedraNaMao = 16,
+  /** Golpes de machado num tronco. */
+  Derrubar = 17,
+  /** Andando com material nos braços ou no ombro (o quadro diz qual). */
+  Levar = 18,
+  /** Agachado, passando cipó e trançando varas. */
+  Trancar = 19,
+  /** Alisando barro ou tinta na parede. */
+  Barrear = 20,
+  /** De braços para cima, pondo palha no telhado. */
+  Cobrir = 21,
+  /** Talhando a madeira com uma lasca. */
+  Entalhar = 22,
 }
+
+/** No quadro, o gesto vem somado a LEVANDO × (material nas mãos + 1). */
+export const LEVANDO = 32;

@@ -20,7 +20,7 @@ import { Rng } from '../shared/rng';
 import { dataDoTempo, SEGUNDOS_POR_ANO, SEGUNDOS_POR_DIA } from '../shared/calendario';
 import type { ConfigMundo, DadosCenario, DadosTerreno } from '../shared/tipos';
 import type { DescobertaVista, DetalhesPessoa, EventoVisto, RelacaoVista } from '../shared/protocolo';
-import { Anim } from '../shared/anim';
+import { Anim, LEVANDO } from '../shared/anim';
 import {
   CAMPOS_APARENCIA,
   CAMPOS_QUADRO,
@@ -73,6 +73,9 @@ import {
   recontarMembros,
   saoAliados,
 } from './social/grupos';
+import { dePe, rebrotar } from './mundo/arvores';
+import { guardarNoMonte, montes, obrasDoTipo } from './obras';
+import { M } from '../shared/materiais';
 import { Clima, crescimento, frioDoTempo } from './mundo/clima';
 import { ClimaTerra, neva } from './mundo/clima-terra';
 import { abrigado, cairRaio, passoClima, sofrerPraga } from './deus';
@@ -82,6 +85,7 @@ import { ACOES } from './ia/acoes';
 import { conduzir, type Encarnado, morrerEncarnado, vivePorSi } from './encarnar';
 import type { MorteNoCorpo } from '../shared/encarnar';
 import { marcarFeita, type Ordem, ordemVista, passoOrdens, seguirOrdem } from './ia/ordens';
+import { animDoTrabalho, materialNasMaos } from './ia/oficio';
 import { Modo, alvoValido, fazerAqui, irAPessoa, terminar } from './ia/util';
 import {
   FALAS_IDEIA,
@@ -260,6 +264,12 @@ export class Simulacao {
   /** Versão do terreno em que este mundo vive (ver `restaurar`). */
   versaoTerreno = 2;
   leituras: LeituraDoPovo[] = [];
+  /** Árvores cortadas: identidade → quando. Rebrotam em alguns anos (ver mundo/arvores.ts). */
+  readonly derrubadas = new Map<number, number>();
+  /** Materiais que um povo procurou e não achou (povo * 32 + material → até quando nem tenta). */
+  readonly semFonte = new Map<number, number>();
+  /** Última vez que alguém de cada povo disse em voz alta o que falta na obra. */
+  readonly ultimoAviso = new Map<number, number>();
   /** A pessoa em cujo corpo o jogador está. */
   encarnado: Encarnado | null = null;
   /** Ela acabou de morrer (ainda não enviado à tela). */
@@ -303,6 +313,8 @@ export class Simulacao {
   /** Onde a câmera está e até onde ela vê gente (null = ninguém está olhando). Não faz parte do mundo salvo. */
   olhar: { x: number; z: number; raio: number } | null = null;
   private ritmoDeLonge = 1;
+  /** Passando anos de uma vez. */
+  private pulando = false;
   private dtAnimais = 0;
   private dtConstrucoes = 0;
   private readonly calorAlvo = new Float32Array(this.pessoas.cap).fill(70);
@@ -340,6 +352,7 @@ export class Simulacao {
       if (!terra) throw new Error('Faltou o mapa da Terra.');
       const globo = (this.globo = new ChaoTerra(terra));
       const natureza = (this.natureza = new NaturezaTerra(terra, config.abundancia));
+      natureza.cortada = (chave) => dePe(this, chave) < 0.3;
       this.terreno = SEM_TERRENO;
       this.cenario = natureza.cenario;
       this.nav = globo;
@@ -748,6 +761,7 @@ export class Simulacao {
     usarGeometria(this.globo ? RAIO_TERRA : 0);
     const dt = TICK_DT * escala;
     const antes = this.tempo;
+    this.pulando = escala >= 10;
     this.intervaloDecisao = Math.max(2, Math.ceil(TICKS_ENTRE_DECISOES / escala));
     this.tick++;
     this.tempo += dt;
@@ -755,13 +769,14 @@ export class Simulacao {
     if (escala >= 4 || this.tick % 3 === 0) this.gradePessoas.reconstruir(p.usados, p.vivo, p.x, p.z);
 
     this.dtAnimais += dt;
-    if (this.tick % 5 === 0) {
+    if (this.tick % (this.pulando ? 10 : 5) === 0) {
       this.animais.atualizar(this.dtAnimais, this.gradePessoas, p.x, p.z);
       this.dtAnimais = 0;
     }
     this.dtConstrucoes += dt;
-    if (Math.floor(this.tempo) !== Math.floor(antes)) {
-      this.atualizarRelogio();
+    const passada = this.pulando ? 4 : 1;
+    if (Math.floor(this.tempo) !== Math.floor(antes)) this.atualizarRelogio();
+    if (Math.floor(this.tempo / passada) !== Math.floor(antes / passada)) {
       this.recursos.crescer(
         (this.tempo - this.ultimoCrescimento) / SEGUNDOS_POR_DIA,
         this.globo ? this.relogio.estacao : this.estacao,
@@ -787,8 +802,9 @@ export class Simulacao {
       if (k > 1 && (this.tick + i) % k !== 0) continue;
       this.situar(p.x[i], p.z[i]);
       this.necessidadesRapidas(i, porDia * k, dt * k);
-      if ((this.tick + i) % 10 === 0) {
-        this.necessidadesLentas(i, porDia * 10);
+      const lento = this.pulando ? 20 : 10;
+      if ((this.tick + i) % lento === 0) {
+        this.necessidadesLentas(i, porDia * lento);
         if (!p.vivo[i]) continue;
       }
       this.executar(i, dt * k);
@@ -807,12 +823,25 @@ export class Simulacao {
 
   /** De quantos em quantos ticks a pessoa i é cuidada agora. */
   private ritmo(i: number): number {
+    if (this.pulando) return this.ritmoNoPulo(i);
     const k = this.ritmoDeLonge;
     if (k === 1) return 1;
     const { x, z, raio } = this.olhar!;
     const p = this.pessoas;
     if (this.encarnado?.uid === p.uid[i]) return 1;
     return Math.abs(p.z[i] - z) < raio && Math.abs(dx(p.x[i], p.z[i], x, z)) < raio ? 1 : k;
+  }
+
+  /**
+   * Pulando anos, cada um é visitado só quando algo pode mudar: quem dorme, a cada 10 s; quem
+   * trabalha parado ou anda, a cada 5. Briga e fuga continuam segundo a segundo.
+   */
+  private ritmoNoPulo(i: number): number {
+    const p = this.pessoas;
+    const fase = p.fase[i];
+    const a = p.acao[i];
+    if (fase === Fase.Livre || CORRENDO.has(a) || this.encarnado?.uid === p.uid[i]) return 1;
+    return a === Acao.Dormir ? 10 : 5;
   }
 
   /** Para o que se avalia só de vez em quando: verdadeiro em 1 de cada `n` vezes da pessoa i. */
@@ -992,10 +1021,20 @@ export class Simulacao {
         return;
       }
     }
-    if (p.fase[i] === Fase.Indo) this.mover(i, dt);
-    else if (p.fase[i] === Fase.Fazendo) {
+    if (p.fase[i] === Fase.Indo) {
+      // Pelos caminhos curvos, passos curtos; em linha reta, um só.
+      const n = dt > 2.5 && p.modo[i] !== Modo.Ponto ? 2 : 1;
+      for (let k = 0; k < n && p.fase[i] === Fase.Indo; k++) this.mover(i, dt / n);
+    } else if (p.fase[i] === Fase.Fazendo) {
       if (this.ordens.size) marcarFeita(this, i);
-      ACOES[p.acao[i]].fazer(this, i, dt);
+      if (!this.pulando) return ACOES[p.acao[i]].fazer(this, i, dt);
+      // Um passo longo vale vários curtos: cada etapa do trabalho termina na hora certa.
+      for (let resta = dt; resta > 1e-3 && p.vivo[i] && p.fase[i] === Fase.Fazendo;) {
+        const t = p.timer[i];
+        const q = p.acao[i] === Acao.Dormir ? resta : Math.min(resta, t > 0.05 && t < 1e5 ? t : 1);
+        ACOES[p.acao[i]].fazer(this, i, q);
+        resta -= q;
+      }
     }
   }
 
@@ -1007,7 +1046,17 @@ export class Simulacao {
     // Na terra batida se anda mais rápido.
     p.velocidade[i] =
       this.velocidadeBase(i) * (correndo ? 1.7 : 1) * (1 + 0.25 * this.trilhas.desgaste(x, z));
-    if (this.nav.fatorVelocidade(x, z) === 1) this.trilhas.pisar(x, z, dt);
+    if (this.nav.fatorVelocidade(x, z) === 1) {
+      // Num passo longo, a trilha fica marcada no caminho todo.
+      const n = dt > 1.5 ? 3 : 1;
+      const v = (p.velocidade[i] * dt) / n;
+      for (let k = 0; k < n; k++)
+        this.trilhas.pisar(
+          x + Math.sin(p.rumo[i]) * v * k * leste(z),
+          z + Math.cos(p.rumo[i]) * v * k,
+          dt / n,
+        );
+    }
     let r: ResultadoPasso;
     switch (p.modo[i]) {
       case Modo.CampoAgua:
@@ -1239,9 +1288,12 @@ export class Simulacao {
     const grupo = this.grupos[g];
     const p = this.pessoas;
     const c = this.construcoes;
-    const abrigos = c.contar(TipoConstrucao.Abrigo, grupo.x, grupo.z, 40);
-    const cabanas = c.contar(TipoConstrucao.Cabana, grupo.x, grupo.z, 40);
-    const casas = c.contar(TipoConstrucao.Casa, grupo.x, grupo.z, 48);
+    // O que já está sendo erguido conta como feito: ninguém começa outra igual.
+    const ha = (t: TipoConstrucao, raio: number) =>
+      c.contar(t, grupo.x, grupo.z, raio) + obrasDoTipo(this, g, t);
+    const abrigos = ha(TipoConstrucao.Abrigo, 40);
+    const cabanas = ha(TipoConstrucao.Cabana, 40);
+    const casas = ha(TipoConstrucao.Casa, 48);
     const vagas = abrigos * 4 + cabanas * 6 + casas * 8;
     const gente = this.membros[g].length;
     // Casa firme só faz sentido para quem fica: tem roça ou criação e já está ali há um tempo.
@@ -1252,17 +1304,13 @@ export class Simulacao {
     if (vagas < gente && abrigos + cabanas < 14) {
       return p.sabe(i, K.Cabana) ? TipoConstrucao.Cabana : TipoConstrucao.Abrigo;
     }
-    if (
-      fixo &&
-      p.sabe(i, K.Celeiro) &&
-      c.contar(TipoConstrucao.Celeiro, grupo.x, grupo.z, 48) < (gente > 45 ? 2 : 1)
-    )
+    if (fixo && p.sabe(i, K.Celeiro) && ha(TipoConstrucao.Celeiro, 48) < (gente > 45 ? 2 : 1))
       return TipoConstrucao.Celeiro;
     // Cerca: porque a terra tem dono, ou porque já vieram atacar.
     const atacado = this.tempo - grupo.ataqueSofrido < 2 * SEGUNDOS_POR_ANO;
     if (
       (atacado || p.crenca(i, C.NaturezaTemDono) > 0.4) &&
-      c.contar(TipoConstrucao.Cerca, grupo.x, grupo.z, 20) === 0 &&
+      ha(TipoConstrucao.Cerca, 20) === 0 &&
       this.chaoSeco(grupo.x, grupo.z, RAIO_CONSTRUCAO[TipoConstrucao.Cerca])
     )
       return TipoConstrucao.Cerca;
@@ -1278,7 +1326,9 @@ export class Simulacao {
     c.perto(x, z, raio + MAIOR_RAIO, (k, d2) => {
       const t = c.tipo[k];
       if (t === TipoConstrucao.Corpo || t === TipoConstrucao.Cerca) return;
-      if (Math.sqrt(d2) < (raio + RAIO_CONSTRUCAO[t]) * 0.95) livre = false;
+      if (t === TipoConstrucao.ArvoreCaida || t === TipoConstrucao.Carcaca) return;
+      if (t === TipoConstrucao.Obra && c.aux[k] === TipoConstrucao.Cerca) return;
+      if (Math.sqrt(d2) < (raio + c.raioDe(k)) * 0.95) livre = false;
     });
     return livre;
   }
@@ -1289,6 +1339,8 @@ export class Simulacao {
     const g = c.grupo[k];
     const doGrupo = (q: number) => c.grupo[q] === g && q !== k;
     const grupo = this.grupos[g];
+    if (c.tipo[k] === TipoConstrucao.Totem)
+      this.evento('outro', `${nomeCom(grupo, 'O')} ergueu um totem para os espíritos.`, [c.uid[k]]);
     if (c.tipo[k] === TipoConstrucao.Celeiro) {
       const pilha = c.maisProxima(TipoConstrucao.Pilha, grupo.x, grupo.z, 48, doGrupo);
       if (pilha >= 0) {
@@ -1623,7 +1675,8 @@ export class Simulacao {
     if (this.natureza) return this.natureza.arvorePerto(x, z, raio);
     const a = this.cenario.arvores;
     for (let k = 0; k < a.length; k += 4) {
-      if (Math.abs(a[k] - x) < raio && dist(a[k], a[k + 1], x, z) <= raio) return [a[k], a[k + 1]];
+      if (Math.abs(a[k] - x) < raio && dist(a[k], a[k + 1], x, z) <= raio && dePe(this, k / 4) > 0.3)
+        return [a[k], a[k + 1]];
     }
     return null;
   }
@@ -2030,6 +2083,7 @@ export class Simulacao {
     this.rotinaNeolitica();
     this.situarEmCasa();
     this.ruinas();
+    rebrotar(this);
     this.trilhas.diario();
     recontarMembros(this);
     for (const g of this.grupos) {
@@ -2064,7 +2118,9 @@ export class Simulacao {
         t === TipoConstrucao.Pintura ||
         t === TipoConstrucao.Corpo ||
         t === TipoConstrucao.Roca ||
-        t === TipoConstrucao.Curral
+        t === TipoConstrucao.Curral ||
+        t === TipoConstrucao.ArvoreCaida ||
+        t === TipoConstrucao.Carcaca
       )
         continue;
       const g = this.grupos[c.grupo[k]];
@@ -2122,6 +2178,7 @@ export class Simulacao {
           // Abate parte da criação e o resto procria.
           const pilha = this.pilhaDoGrupo(g, true);
           if (pilha >= 0) c.valor[pilha] += Math.floor(c.valor[k] / 2) * 6;
+          if (this.rng.chance(c.valor[k] * 0.04)) guardarNoMonte(this, g, M.Pele, 1);
           if (this.rng.chance(0.15) && c.valor[k] < 12) c.valor[k] += 1;
         }
       } else if (t === TipoConstrucao.Pilha) {
@@ -2196,7 +2253,11 @@ export class Simulacao {
       out[o + 1] = p.z[i];
       out[o + 2] = p.rumo[i];
       out[o + 3] = p.vivo[i] ? p.visual[i] : -1;
-      out[o + 4] = p.vivo[i] ? this.animDe(i) : 0;
+      if (p.vivo[i]) {
+        // O gesto e, junto, o material nas mãos (ver shared/anim.ts).
+        const a = this.animDe(i);
+        out[o + 4] = a + LEVANDO * materialNasMaos(this, i, a);
+      }
     }
     // Líderes levam a cor do povo, para serem achados de longe.
     for (const g of this.grupos) {
@@ -2210,6 +2271,11 @@ export class Simulacao {
     return out;
   }
 
+  /** Montes de material no chão, para a tela. */
+  montes(): Float32Array {
+    return montes(this);
+  }
+
   /** O que a pessoa está fazendo com as mãos, para a tela animar. */
   private animDe(i: number): Anim {
     const p = this.pessoas;
@@ -2221,17 +2287,16 @@ export class Simulacao {
       case Acao.Pescar:
         return fazendo ? Anim.Pescar : Anim.Nada;
       case Acao.FazerFerramenta:
-        return fazendo ? Anim.Lascar : Anim.Nada;
       case Acao.FazerFogo:
-        return fazendo ? Anim.AcenderFogo : Anim.Nada;
+      case Acao.Construir:
+      case Acao.Juntar:
+        return animDoTrabalho(this, i);
       case Acao.Cacar:
         return p.ferramenta[i] === 2 ? Anim.Lanca : Anim.PedraNaMao;
       case Acao.Coletar:
       case Acao.Forragear:
         if (fazendo) return Anim.Colher;
         break;
-      case Acao.Construir:
-        return fazendo ? Anim.Martelar : p.carregando[i] > 0 ? Anim.Carregar : Anim.Nada;
       case Acao.Conversar:
       case Acao.Ensinar:
       case Acao.Liderar:
@@ -2267,6 +2332,8 @@ export class Simulacao {
       case Acao.CuidarFilho:
         return fazendo ? Anim.Ninar : Anim.Nada;
     }
+    // Andando com madeira, pedra ou o que for.
+    if (p.carga[i] && !fazendo) return Anim.Levar;
     // Voltando para o acampamento com comida nos braços.
     if (!fazendo && p.carregando[i] > 15) return Anim.Carregar;
     return Anim.Nada;

@@ -5,6 +5,8 @@ import { T } from '../../pessoas/tracos';
 import { K } from '../../cultura/conhecimentos';
 import { C } from '../../cultura/crencas';
 import { Bioma } from '../../../shared/tipos';
+import { M } from '../../../shared/materiais';
+import { guardarCarga } from '../../obras';
 import { TipoConstrucao } from '../../mundo/construcoes';
 import { ANIMAIS, TipoAnimal } from '../../mundo/animais';
 import { FORRAGEIO_ESTACAO } from '../../mundo/recursos';
@@ -510,7 +512,9 @@ export const dormir: DefAcao = {
     const p = s.pessoas;
     const g = s.grupos[p.bando[i]];
     s.cama[i] = -1;
-    const perto = dist(g.x, g.z, p.x[i], p.z[i]) < 600;
+    // Quem está de viagem até alguém dorme onde a noite o pegar, e não volta para casa.
+    const viajando = s.ordens.get(p.uid[i])?.tipo === 'ir';
+    const perto = dist(g.x, g.z, p.x[i], p.z[i]) < (viajando ? 60 : 600);
     const cama = perto ? escolherCama(s, i) : -1;
     if (cama >= 0) {
       // Vai até a porta e entra.
@@ -564,6 +568,9 @@ export const dormir: DefAcao = {
         p.rumo[i] = rumo;
       }
     }
+    // Ninguém dorme abraçado num tronco.
+    const g = s.grupos[p.bando[i]];
+    if (p.carga[i] && g && dist(g.x, g.z, p.x[i], p.z[i]) < 45) guardarCarga(s, i);
     fazerAqui(s, i, 0);
     p.visual[i] = Visual.Dormindo;
   },
@@ -686,6 +693,28 @@ export const coletar: DefAcao = {
         : 'Mais uma... e mais uma...',
 };
 
+/** Pele e ossos que cada bicho deixa. */
+const RESTOS = [
+  [2, 2],
+  [2, 3],
+  [8, 14],
+];
+
+/** O bicho abatido fica no chão. Quem o derrubou já tira uma pele, se tiver as mãos livres. */
+function deixarCarcaca(s: Simulacao, i: number, a: number): void {
+  const p = s.pessoas;
+  const c = s.construcoes;
+  const { x, z, rumo, tipo } = s.animais;
+  const k = c.criar(TipoConstrucao.Carcaca, x[a], z[a], -1, 0, rumo[a]);
+  if (k < 0) return;
+  c.aux[k] = tipo[a];
+  const [pele, osso] = RESTOS[tipo[a]];
+  const leva = p.carga[i] || p.ferramenta[i] === 0 ? 0 : Math.min(2, pele);
+  if (leva) [p.carga[i], p.cargaQtd[i]] = [M.Pele + 1, leva];
+  c.mexer(k, M.Pele, pele - leva);
+  c.mexer(k, M.Osso, osso);
+}
+
 export const cacar: DefAcao = {
   nome: ['Caçando', 'Caçando'],
   idadeMin: 13,
@@ -757,6 +786,7 @@ export const cacar: DefAcao = {
     }
     if (s.rng.chance(chance)) {
       s.animais.matar(a);
+      deixarCarcaca(s, i, a);
       const todos = [i, ...ajudantes];
       const parte = def.carne / todos.length;
       for (const j of todos) {
@@ -825,182 +855,6 @@ export const pescar: DefAcao = {
   pensar: (_s, _i, indo) => (indo ? 'Vou tentar pegar uns peixes.' : 'Paciência... o peixe vem.'),
 };
 
-export const fazerFogo: DefAcao = {
-  nome: ['Indo acender o fogo', 'Cuidando do fogo'],
-  idadeMin: 10,
-  pontuar: (s, i) => {
-    const p = s.pessoas;
-    if (!p.sabe(i, K.Fogo)) return IMPOSSIVEL;
-    const g = s.grupos[p.bando[i]];
-    if (dist(g.x, g.z, p.x[i], p.z[i]) > 250) return IMPOSSIVEL;
-    const f = s.fogueiraDoGrupo(p.bando[i]);
-    if (f >= 0 && s.construcoes.valor[f] > 200) return IMPOSSIVEL;
-    const anoitecendo = s.hora > 17 || s.hora < 6;
-    return (
-      (anoitecendo ? 0.55 : 0.12) +
-      falta(p.calor[i]) * 0.7 +
-      p.crenca(i, C.FogoSagrado) * 0.3 +
-      p.traco(i, T.Conscienciosidade) * 0.2 +
-      (s.estacao === 'Inverno' ? 0.2 : 0)
-    );
-  },
-  iniciar: (s, i) => {
-    const p = s.pessoas;
-    const g = s.grupos[p.bando[i]];
-    const f = s.fogueiraDoGrupo(p.bando[i], true);
-    const x = f >= 0 ? s.construcoes.x[f] : g.x;
-    const z = f >= 0 ? s.construcoes.z[f] : g.z;
-    irPara(s, i, x + 1.5, z + 1.5, 2);
-    return true;
-  },
-  chegar: (s, i) => fazerAqui(s, i, 10),
-  fazer: (s, i, dt) => {
-    const p = s.pessoas;
-    p.visual[i] = Visual.Agachado;
-    p.timer[i] -= dt;
-    if (p.timer[i] > 0) return;
-    const g = s.grupos[p.bando[i]];
-    let f = s.fogueiraDoGrupo(p.bando[i], true);
-    if (f < 0) f = s.erguer(TipoConstrucao.Fogueira, g.x, g.z, p.bando[i], 0);
-    if (f >= 0) {
-      const apagada = s.construcoes.valor[f] <= 0;
-      s.construcoes.valor[f] = Math.min(900, s.construcoes.valor[f] + 320);
-      if (apagada) s.construcoes.versao++;
-    }
-    p.status[i] = Math.min(100, p.status[i] + 3);
-    // Fogueira perto do rio: o barro em volta endurece.
-    if (s.campoAgua.distanciaEm(p.x[i], p.z[i]) < 60) experiencia(s, i, K.Ceramica, 0.02);
-    terminar(s, i);
-  },
-  pensar: (s, i, indo) =>
-    indo
-      ? 'A noite vem aí. Precisamos de fogo.'
-      : s.pessoas.crenca(i, C.FogoSagrado) > 0.4
-        ? 'O fogo sagrado não pode apagar.'
-        : 'Mais lenha no fogo.',
-};
-
-export const fazerFerramenta: DefAcao = {
-  nome: ['Indo buscar pedras', 'Lascando pedra'],
-  idadeMin: 10,
-  pontuar: (s, i) => {
-    const p = s.pessoas;
-    if (!p.sabe(i, K.Ferramenta) || s.ehNoite) return IMPOSSIVEL;
-    const meta = p.sabe(i, K.Lanca) ? 2 : 1;
-    if (p.ferramenta[i] >= meta) return IMPOSSIVEL;
-    return 0.3 + p.traco(i, T.Conscienciosidade) * 0.2 + p.traco(i, T.Coragem) * 0.1;
-  },
-  iniciar: (s, i) => {
-    const p = s.pessoas;
-    const k = s.gradePedras.maisProximo(p.x[i], p.z[i], 350);
-    if (k < 0) {
-      fazerAqui(s, i, 20); // usa pedras do chão mesmo
-      return true;
-    }
-    irPara(s, i, s.cenario.pedras[k * 4] + 1.5, s.cenario.pedras[k * 4 + 1] + 1.5, 2.5);
-    return true;
-  },
-  chegar: (s, i) => fazerAqui(s, i, 15),
-  fazer: (s, i, dt) => {
-    const p = s.pessoas;
-    p.visual[i] = Visual.Agachado;
-    p.timer[i] -= dt;
-    if (p.timer[i] > 0) return;
-    p.ferramenta[i] = p.sabe(i, K.Lanca) ? 2 : 1;
-    experiencia(s, i, K.Fogo, 0.04); // pedra batendo em pedra solta faísca
-    terminar(s, i);
-  },
-  pensar: (s, i, indo) =>
-    indo
-      ? 'Preciso de uma pedra boa para lascar.'
-      : s.pessoas.sabe(i, K.Lanca)
-        ? 'Uma ponta afiada para a lança...'
-        : 'Bate, bate... quase afiada.',
-};
-
-export const nomeDaObra = (t: number): string =>
-  t === TipoConstrucao.Casa
-    ? 'uma casa de barro'
-    : t === TipoConstrucao.Celeiro
-      ? 'um celeiro'
-      : t === TipoConstrucao.Cabana
-        ? 'uma cabana'
-        : t === TipoConstrucao.Cerca
-          ? 'uma cerca'
-          : 'um abrigo';
-
-export const construir: DefAcao = {
-  nome: ['Indo construir', 'Construindo'],
-  idadeMin: 12,
-  imitavel: true,
-  pontuar: (s, i) => {
-    const p = s.pessoas;
-    if (!p.sabe(i, K.Abrigo) || s.ehNoite) return IMPOSSIVEL;
-    const g = s.grupos[p.bando[i]];
-    if (dist(g.x, g.z, p.x[i], p.z[i]) > 300) return IMPOSSIVEL;
-    const obra = s.obraNecessaria(p.bando[i], i);
-    if (obra < 0) return IMPOSSIVEL;
-    return (
-      0.25 +
-      p.traco(i, T.Conscienciosidade) * 0.35 +
-      falta(p.calor[i]) * 0.3 +
-      (s.estacao === 'Outono' ? 0.2 : 0) -
-      p.traco(i, T.Preguica) * 0.3
-    );
-  },
-  iniciar: (s, i) => {
-    const p = s.pessoas;
-    const g = s.grupos[p.bando[i]];
-    const obra = s.obraNecessaria(p.bando[i], i);
-    if (obra < 0) return false;
-    p.alvoRecurso[i] = obra;
-    if (obra === TipoConstrucao.Cerca) {
-      irPara(s, i, g.x, g.z, 1.5);
-      return true;
-    }
-    // Procura um lugar plano e livre perto do acampamento (ninguém constrói pendurado num barranco).
-    for (let t = 0; t < 14; t++) {
-      const raio = s.rng.entre(9, 16 + t * 2);
-      const a = s.rng.entre(0, Math.PI * 2);
-      const x = g.x + Math.sin(a) * raio * leste(g.z);
-      const z = g.z + Math.cos(a) * raio;
-      if (!s.nav.passavel(x, z) || !s.planoEm(x, z, 2.5) || !s.cabe(obra, x, z, g)) continue;
-      irPara(s, i, x, z, 1.5);
-      return true;
-    }
-    return false;
-  },
-  chegar: (s, i) => fazerAqui(s, i, s.pessoas.alvoRecurso[i] >= TipoConstrucao.Casa ? 50 : 25),
-  fazer: (s, i, dt) => {
-    const p = s.pessoas;
-    p.visual[i] = Visual.Agachado;
-    p.timer[i] -= dt;
-    if (p.timer[i] > 0) return;
-    const tipo = p.alvoRecurso[i] as TipoConstrucao;
-    const g = s.grupos[p.bando[i]];
-    if (s.obraNecessaria(p.bando[i], i) === tipo) {
-      const x = tipo === TipoConstrucao.Cerca ? g.x : p.x[i];
-      const z = tipo === TipoConstrucao.Cerca ? g.z : p.z[i];
-      // Casas e celeiros ficam de frente para o meio do acampamento.
-      const rot =
-        tipo >= TipoConstrucao.Casa
-          ? rumoAte(x, z, g.x, g.z) + s.rng.entre(-0.2, 0.2)
-          : s.rng.entre(0, Math.PI * 2);
-      const k = s.erguer(tipo, x, z, p.bando[i], 0, rot, p.uid[i], 5);
-      if (k < 0) return terminar(s, i);
-      s.obraPronta(k);
-      p.status[i] = Math.min(100, p.status[i] + 6);
-      p.registrar(i, `${s.dataCurta()}: construiu ${nomeDaObra(tipo)}.`);
-    }
-    terminar(s, i);
-  },
-  pensar: (s, i, indo) => {
-    const t = s.pessoas.alvoRecurso[i];
-    const o = t === TipoConstrucao.Cerca ? 'uma cerca: isso aqui é nosso' : nomeDaObra(t);
-    return indo ? `Vamos precisar de ${o}.` : `Erguendo ${o}...`;
-  },
-};
-
 export const guardarComida: DefAcao = {
   nome: ['Levando comida para a pilha', 'Guardando comida'],
   idadeMin: 6,
@@ -1032,6 +886,7 @@ export const guardarComida: DefAcao = {
     p.visual[i] = Visual.Agachado;
     p.timer[i] -= dt;
     if (p.timer[i] > 0) return;
+    guardarCarga(s, i);
     const pilha = s.pilhaDoGrupo(p.bando[i], true);
     if (pilha >= 0) {
       const v = Math.max(0, p.carregando[i] - 10);

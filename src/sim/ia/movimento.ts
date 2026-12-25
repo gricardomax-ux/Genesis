@@ -94,7 +94,8 @@ export function passo(
   const avanco = Math.min(d, p.velocidade[i] * fator * dt);
   const nx = x + Math.sin(angulo) * avanco * leste(z);
   const nz = z + Math.cos(angulo) * avanco;
-  if (nav.passavel(nx, nz) || !nav.passavel(x, z)) {
+  const livre = nav.passavel(nx, nz) && (avanco < 6 || nav.passavel((x + nx) / 2, (z + nz) / 2));
+  if (livre || !nav.passavel(x, z)) {
     p.x[i] = nx;
     p.z[i] = nz;
   }

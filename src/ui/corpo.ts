@@ -27,7 +27,7 @@ const POUCO = 25;
 /** Fração do raio do direcional a partir da qual a pessoa corre. */
 const CORRE = 0.88;
 
-const MENUS = { construir: 'Construir…', inventar: 'Tentar algo novo…' } as const;
+const MENUS = { juntar: 'Juntar…', construir: 'Construir…', inventar: 'Tentar algo novo…' } as const;
 type Menu = '' | 'pessoa' | keyof typeof MENUS;
 
 const escapar = (s: string) =>

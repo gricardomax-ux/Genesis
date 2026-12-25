@@ -3,7 +3,7 @@ import { gerarTerreno } from '../src/sim/mundo/terreno';
 import { Simulacao } from '../src/sim/simulacao';
 import { usarPoder } from '../src/sim/deus';
 import { fotografar, restaurar } from '../src/sim/salvar';
-import { RAIO_CONSTRUCAO, TipoConstrucao } from '../src/sim/mundo/construcoes';
+import { TipoConstrucao } from '../src/sim/mundo/construcoes';
 import { acimaDaAgua, molhado } from '../src/shared/terreno-util';
 import type { ConfigMundo, TipoTerreno } from '../src/shared/tipos';
 
@@ -15,13 +15,21 @@ const config = (tipoTerreno: TipoTerreno, semente: string): ConfigMundo => ({
   populacao: 200,
 });
 
+/** O que cai onde cair: gente, bicho, árvore; e o que se pinta na caverna. */
+const NATURAIS = [
+  TipoConstrucao.Corpo,
+  TipoConstrucao.Pintura,
+  TipoConstrucao.ArvoreCaida,
+  TipoConstrucao.Carcaca,
+];
+
 /** Construções (fora corpos e pinturas) com alguma parte da base na água. */
 function naAgua(s: Simulacao): string[] {
   const c = s.construcoes;
   const ruins: string[] = [];
   for (let k = 0; k < c.usados; k++) {
-    if (!c.ativo[k] || c.tipo[k] === TipoConstrucao.Corpo || c.tipo[k] === TipoConstrucao.Pintura) continue;
-    const r = RAIO_CONSTRUCAO[c.tipo[k]];
+    if (!c.ativo[k] || NATURAIS.includes(c.tipo[k])) continue;
+    const r = c.raioDe(k);
     for (let a = 0; a < 24; a++) {
       const x = c.x[k] + Math.sin((a / 24) * Math.PI * 2) * r;
       const z = c.z[k] + Math.cos((a / 24) * Math.PI * 2) * r;

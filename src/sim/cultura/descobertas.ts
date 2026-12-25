@@ -3,6 +3,7 @@ import type { Simulacao } from '../simulacao';
 import { Acao, Fase } from '../pessoas/pessoas';
 import { T } from '../pessoas/tracos';
 import { CONHECIMENTOS, K, N_CONHECIMENTOS } from './conhecimentos';
+import { ehObra } from '../obras';
 import { TipoConstrucao } from '../mundo/construcoes';
 import { SEGUNDOS_POR_ANO } from '../../shared/calendario';
 
@@ -164,7 +165,8 @@ export function conhecimentoVisivel(s: Simulacao, j: number): number {
     case Acao.Pescar:
       return p.sabe(j, K.Pesca) ? K.Pesca : -1;
     case Acao.Construir:
-      switch (p.alvoRecurso[j]) {
+      if (!ehObra(s, p.alvoRecurso[j])) return -1;
+      switch (s.construcoes.aux[p.alvoRecurso[j]]) {
         case TipoConstrucao.Cabana:
           return K.Cabana;
         case TipoConstrucao.Casa:

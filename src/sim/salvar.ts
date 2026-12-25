@@ -12,7 +12,7 @@ import { Navegacao } from './mundo/navegacao';
 import { CampoTerra, ChaoTerra } from './mundo/terra-chao';
 import { type FotoNatureza, NaturezaTerra } from './mundo/terra-natureza';
 import type { Terra } from '../terra/dados';
-import { RAIO_CONSTRUCAO, TipoConstrucao } from './mundo/construcoes';
+import { TipoConstrucao } from './mundo/construcoes';
 import { Fase } from './pessoas/pessoas';
 import { GRUPO_NOVO, mudarAcampamento } from './social/grupos';
 import { Simulacao } from './simulacao';
@@ -35,6 +35,7 @@ const FORA = new Set([
   'bufTemp',
   'olhar',
   'ritmoDeLonge',
+  'pulando',
   'contexto',
   'marcados',
   'baloes',
@@ -171,7 +172,7 @@ function acomodar(s: Simulacao): void {
       c.remover(k);
       continue;
     }
-    const l = s.lugarSeco(c.x[k], c.z[k], RAIO_CONSTRUCAO[tipo], tipo === TipoConstrucao.Cerca ? 0 : 60);
+    const l = s.lugarSeco(c.x[k], c.z[k], c.raioDe(k), tipo === TipoConstrucao.Cerca ? 0 : 60);
     if (l) [c.x[k], c.z[k]] = l;
     else c.remover(k);
   }
