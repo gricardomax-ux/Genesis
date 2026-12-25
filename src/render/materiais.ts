@@ -521,7 +521,7 @@ function criarPilha(): THREE.DataArrayTexture {
   t.magFilter = THREE.LinearFilter;
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.generateMipmaps = true;
-  t.anisotropy = 4;
+  t.anisotropy = 2;
   t.needsUpdate = true;
   return t;
 }
@@ -531,6 +531,7 @@ export const PILHA = { value: criarPilha() };
 export const GLSL_MATERIAIS = `
 uniform mediump sampler2DArray uPilha;
 vec4 lerMaterial(vec2 uv, float camada) { return texture(uPilha, vec3(uv, camada)); }
+vec4 lerMaterialEm(vec2 uv, float camada, vec2 dx, vec2 dy) { return textureGrad(uPilha, vec3(uv, camada), dx, dy); }
 vec3 tingir(vec3 cor, vec4 t) {
   return cor * (t.r * 2.0) * mix(vec3(0.90, 1.0, 1.10), vec3(1.10, 1.0, 0.86), t.g);
 }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { DETALHE, passarPeneiras } from './peneira';
 
 /** Configura renderizador, cena, luzes e resolução adaptativa. */
 export class Cena {
@@ -13,6 +14,9 @@ export class Cena {
   private pixelRatioMax: number;
   private amostrasFps: number[] = [];
   private ultimoAjuste = 0;
+  /** Quando a qualidade subiu pela última vez, e até quando não vale tentar de novo. */
+  private subiu = -1e9;
+  private naoSubir = 0;
   /** Fração da altura da tela para "subir" a imagem (quando um painel cobre a parte de baixo). */
   private deslocamento = 0;
   private deslocamentoAlvo = 0;
@@ -34,6 +38,8 @@ export class Cena {
 
     const ceu = new THREE.Color('#a9d3ea');
     this.cena.background = ceu;
+    // Quem põe tudo no lugar é `renderizar`, antes da peneira.
+    this.cena.matrixWorldAutoUpdate = false;
     this.cena.fog = new THREE.Fog(ceu, 700, 2600);
 
     this.camera = new THREE.PerspectiveCamera(55, 1, 1, 6000);
@@ -91,20 +97,36 @@ export class Cena {
   }
 
   /**
-   * Resolução adaptativa: se a média de fps cair abaixo de 28, reduz o pixel ratio;
-   * se ficar folgada (acima de 55), aumenta de volta.
+   * Qualidade adaptativa: longe dos 60 quadros por segundo, corta primeiro o detalhe do que está mais
+   * longe e um pouco da nitidez, depois o resto. Com folga, devolve aos poucos.
    */
   ajustarResolucao(fps: number, agora: number): void {
     this.amostrasFps.push(fps);
-    if (this.amostrasFps.length > 60) this.amostrasFps.shift();
-    if (agora - this.ultimoAjuste < 2000 || this.amostrasFps.length < 60) return;
+    if (this.amostrasFps.length > 40) this.amostrasFps.shift();
+    if (agora - this.ultimoAjuste < 1500 || this.amostrasFps.length < 40) return;
     const media = this.amostrasFps.reduce((a, b) => a + b, 0) / this.amostrasFps.length;
-    let novo = this.pixelRatio;
-    if (media < 28) novo = Math.max(0.6, this.pixelRatio - 0.2);
-    else if (media > 55) novo = Math.min(this.pixelRatioMax, this.pixelRatio + 0.1);
-    if (Math.abs(novo - this.pixelRatio) > 0.01) {
-      this.pixelRatio = novo;
-      this.renderer.setPixelRatio(novo);
+    let nitidez = this.pixelRatio;
+    let detalhe = DETALHE.valor;
+    if (media < 50) {
+      const passo = media < 30 ? 0.25 : 0.12;
+      if (detalhe > 0.45) detalhe = Math.max(0.4, detalhe - passo);
+      if (nitidez > 1) nitidez = Math.max(1, nitidez - passo);
+      else if (detalhe <= 0.45 && media < 40) nitidez = Math.max(0.6, nitidez - passo);
+      // Subiu e não aguentou: fica como estava por um bom tempo, em vez de ir e voltar.
+      if (agora - this.subiu < 8000) this.naoSubir = agora + 90000;
+    } else if (media > 57 && agora > this.naoSubir) {
+      if (nitidez < Math.min(1, this.pixelRatioMax)) nitidez = Math.min(1, nitidez + 0.1);
+      else if (detalhe < 1) detalhe = Math.min(1, detalhe + 0.1);
+      else nitidez = Math.min(this.pixelRatioMax, nitidez + 0.1);
+      this.subiu = agora;
+    }
+    if (detalhe !== DETALHE.valor) {
+      DETALHE.valor = detalhe;
+      this.amostrasFps = [];
+    }
+    if (Math.abs(nitidez - this.pixelRatio) > 0.01) {
+      this.pixelRatio = nitidez;
+      this.renderer.setPixelRatio(nitidez);
       this.redimensionar();
       this.amostrasFps = [];
     }
@@ -112,6 +134,9 @@ export class Cena {
   }
 
   renderizar(): void {
+    this.cena.updateMatrixWorld();
+    this.camera.updateMatrixWorld();
+    passarPeneiras(this.cena, this.camera);
     this.renderer.render(this.cena, this.camera);
   }
 }

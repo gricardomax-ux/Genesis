@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { indexar, simplificar } from './malha-leve';
+import { DETALHE } from './peneira';
 import { geometriaPessoa, materialPessoa } from './corpo';
 import { Anim, LEVANDO, NA_JANGADA } from '../shared/anim';
 import { CALADO_JANGADA, geoJangada } from './obras-geo';
@@ -19,7 +21,9 @@ const ACENDER_FOGO = 3;
 const DIST_PONTO = 260;
 
 /** Até esta distância (m) a pessoa é desenhada com o corpo detalhado. */
-const DIST_DETALHE = 48;
+const DIST_DETALHE = 32;
+/** Até esta, com corpo leve; dali em diante, só o vulto. */
+const DIST_LEVE = 58;
 
 /** Um nível de detalhe: a malha instanciada e o que muda de pessoa para pessoa. */
 class Lote {
@@ -36,6 +40,7 @@ class Lote {
         THREE.DynamicDrawUsage,
       ) as THREE.InstancedBufferAttribute;
     this.attrs = { iPele: a(3), iRoupa: a(3), iCabelo: a(3), iAnim: a(4), iCorpo: a(4), iPovo: a(3) };
+    geo = indexar(geo);
     for (const [k, v] of Object.entries(this.attrs)) geo.setAttribute(k, v);
     this.mesh = new THREE.InstancedMesh(geo, mat, cap);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -106,6 +111,7 @@ export class PessoasMesh {
   readonly grupo = new THREE.Group();
   private perto: Lote;
   private longe: Lote;
+  private readonly vulto: Lote;
   private pontos: THREE.Points;
   /** Marcador dos líderes (cor do povo): ponto grande de longe, losango sobre a cabeça de perto. */
   private lideres: THREE.Points;
@@ -155,7 +161,9 @@ export class PessoasMesh {
     this.cap = capacidade;
     const mat = materialPessoa(this.uTempo);
     this.perto = new Lote(geometriaPessoa(true), mat, capacidade);
-    this.longe = new Lote(geometriaPessoa(false), mat, capacidade);
+    const leve = geometriaPessoa(false);
+    this.longe = new Lote(leve, mat, capacidade);
+    this.vulto = new Lote(simplificar(leve, 0.075, ['peca']), mat, capacidade);
 
     const geoPontos = new THREE.BufferGeometry();
     geoPontos.setAttribute(
@@ -234,6 +242,7 @@ export class PessoasMesh {
     this.grupo.add(
       this.perto.mesh,
       this.longe.mesh,
+      this.vulto.mesh,
       this.jangadas,
       this.sombras,
       this.pontos,
@@ -330,7 +339,7 @@ export class PessoasMesh {
     const posPontos = this.pontos.geometry.getAttribute('position') as THREE.BufferAttribute;
     const corPontos = this.pontos.geometry.getAttribute('color') as THREE.BufferAttribute;
     let nMesh = 0;
-    this.perto.n = this.longe.n = 0;
+    this.perto.n = this.longe.n = this.vulto.n = 0;
     let nPontos = 0;
     let nLideres = 0;
     const posLider = this.lideres.geometry.getAttribute('position') as THREE.BufferAttribute;
@@ -418,7 +427,12 @@ export class PessoasMesh {
         );
       }
       m.compose(pos, q, esc);
-      const lote = d2 < DIST_DETALHE * DIST_DETALHE ? this.perto : this.longe;
+      const lote =
+        d2 < (DIST_DETALHE * DETALHE.valor) ** 2
+          ? this.perto
+          : d2 < (DIST_LEVE * DETALHE.valor) ** 2
+            ? this.longe
+            : this.vulto;
       const k = lote.n++;
       const at = lote.attrs;
       const ap = this.aparencia;
@@ -457,6 +471,7 @@ export class PessoasMesh {
     }
     this.perto.enviar();
     this.longe.enviar();
+    this.vulto.enviar();
     this.jangadas.instanceMatrix.needsUpdate = true;
     this.sombras.count = nMesh;
     this.sombras.instanceMatrix.needsUpdate = true;

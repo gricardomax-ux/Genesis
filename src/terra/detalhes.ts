@@ -7,6 +7,7 @@ import {
   pintar,
   type PontoNaRocha,
 } from '../render/cenario-mesh';
+import { peneirar } from '../render/peneira';
 import { materialNatural } from '../render/texturas';
 import type { Ancora } from './ancora';
 import type { Terra } from './dados';
@@ -82,7 +83,7 @@ export class DetalhesTerra {
     for (const m of [...this.frutas, this.cavernas]) {
       m.count = 0;
       m.frustumCulled = false;
-      this.grupo.add(m);
+      this.grupo.add(peneirar(m));
     }
   }
 

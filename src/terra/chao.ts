@@ -110,6 +110,8 @@ export class ChaoTerra {
   private fila: { chave: string; area: Area; urgencia: number }[] = [];
   /** Câmera no globo, e onde ela está no mapa. */
   private readonly cam = new THREE.Vector3();
+  /** Onde ela estava na última divisão do chão. */
+  private readonly visto = new THREE.Vector3(1e9, 0, 0);
   private camX = 0;
   private camZ = 0;
   /** Ângulo, visto do centro da Terra, até onde algo ainda aparece. */
@@ -131,11 +133,25 @@ export class ChaoTerra {
    * `ms`: quanto tempo pode gastar criando pedaços neste quadro.
    */
   atualizar(camera: THREE.Vector3, alvo: THREE.Matrix4, ms: number): void {
+    const c = this.cam.copy(camera).applyMatrix4(alvo);
+    const r = c.length();
+    // Câmera quase parada e tudo pronto: a divisão do chão continua a mesma.
+    if (this.fila.length || c.distanceTo(this.visto) > Math.max(0.3, (r - RAIO) * 0.004)) {
+      this.visto.copy(c);
+      this.repartir(c, r, ms);
+    }
+    const daqui = alvo.clone().invert();
+    for (const p of this.pedacos.values()) {
+      if (!p.mesh.visible) continue;
+      p.mesh.matrix.multiplyMatrices(daqui, p.lugar);
+      p.mesh.matrixWorldNeedsUpdate = true;
+    }
+  }
+
+  private repartir(c: THREE.Vector3, r: number, ms: number): void {
     this.quadro++;
     this.fila = [];
     for (const p of this.pedacos.values()) p.mesh.visible = false;
-    const c = this.cam.copy(camera).applyMatrix4(alvo);
-    const r = c.length();
     this.camX = Math.atan2(c.x, c.z) * RAIO;
     this.camZ = -Math.asin(c.y / r) * RAIO;
     this.alcance = Math.acos(Math.min(1, RAIO / r)) + Math.acos(RAIO / (RAIO + PICO));
@@ -145,12 +161,6 @@ export class ChaoTerra {
     for (const f of this.fila) {
       this.criar(f.chave, f.area);
       if (performance.now() > fim) break;
-    }
-    const daqui = alvo.clone().invert();
-    for (const p of this.pedacos.values()) {
-      if (!p.mesh.visible) continue;
-      p.mesh.matrix.multiplyMatrices(daqui, p.lugar);
-      p.mesh.matrixWorldNeedsUpdate = true;
     }
     if (this.pedacos.size > GUARDADOS) this.limpar();
   }
@@ -199,6 +209,8 @@ export class ChaoTerra {
     if (this.pedacos.has(chave)) return;
     const mesh = new THREE.Mesh(malhaPedaco(this.terra, ...area), this.material);
     mesh.visible = false;
+    // Depois das casas, plantas e pessoas: o chão que elas tapam nem é pintado.
+    mesh.renderOrder = 1;
     mesh.matrixAutoUpdate = false;
     this.grupo.add(mesh);
     const lugar = referencia(area[0], area[1], 0, new THREE.Matrix4());

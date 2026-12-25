@@ -119,6 +119,7 @@ No Android, abra o link no Chrome e use **⋮ → Adicionar à tela inicial** (o
   - O jogador não constrói, só inspira, até no jeito: "faça uma casa de pedra com duas portas". A ordem só se cumpre quando a obra fica de pé.
   - Tocar numa construção mostra quem fez, de quem copiou, o que mudou e de que peças é feita. De longe as peças viram formas simples.
   - A receita fica em `shared/plano.ts`, a escolha em `sim/planejar.ts`, o desgaste em `sim/desgaste.ts` e o desenho em `render/pecas-mesh.ts`. Jangada e forno ainda têm receita fixa.
+- **Desempenho.** Só vai para a placa de vídeo o que a câmera vê (`render/peneira.ts`), com uma forma simples para o que está longe, e cada ponto das malhas é calculado uma vez só (`render/malha-leve.ts`). Se o fps cai de 50, o jogo corta sozinho um pouco de detalhe e de nitidez, e devolve quando há folga.
 
 ## Como rodar
 

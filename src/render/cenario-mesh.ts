@@ -5,6 +5,8 @@ import { tubo } from './formas';
 import { Tx, vestir } from './materiais';
 import { materialNatural } from './texturas';
 import { Rocha, rochaEm } from '../shared/materiais';
+import { simplificar } from './malha-leve';
+import { peneirar, verGuardadas } from './peneira';
 import { alturaEm } from '../shared/terreno-util';
 
 /**
@@ -282,6 +284,7 @@ export function acharRocha(
   dir: THREE.Vector3,
 ): PontoNaRocha | null {
   const raio = new THREE.Raycaster(origem, dir.clone().normalize(), 0, 8);
+  verGuardadas(raio);
   const hit = raio.intersectObject(cavernas, false)[0];
   if (!hit || !hit.face || hit.instanceId === undefined) return null;
   const m = new THREE.Matrix4();
@@ -355,7 +358,7 @@ export class CenarioMesh {
         if (tipo === 1) this.matrizesFrutas.push(m.clone());
       }
       inst.computeBoundingSphere();
-      this.grupo.add(inst);
+      this.grupo.add(peneirar(inst, { longe: simplificar(geo, 0.6), ate: 70 }));
     });
 
     // Frutas das árvores frutíferas (material sem tom de estação: frutas continuam vermelhas).
@@ -364,13 +367,13 @@ export class CenarioMesh {
       this.frutas = new THREE.InstancedMesh(geometriaFrutas(), matFruta, this.nFrutiferas);
       this.matrizesFrutas.forEach((mm, i) => this.frutas!.setMatrixAt(i, mm));
       this.frutas.computeBoundingSphere();
-      this.grupo.add(this.frutas);
+      this.grupo.add(peneirar(this.frutas));
     }
 
     this.tocos = new THREE.InstancedMesh(geometriaToco(), mat, MAX_TOCOS);
     this.tocos.count = 0;
     this.tocos.frustumCulled = false;
-    this.grupo.add(this.tocos);
+    this.grupo.add(peneirar(this.tocos));
 
     // Pedras.
     const nPedras = c.pedras.length / 4;
@@ -390,7 +393,7 @@ export class CenarioMesh {
         inst.setColorAt(i, corDaPedra(x, z, (i * 0.618) % 1, cor));
       }
       inst.computeBoundingSphere();
-      this.grupo.add(inst);
+      this.grupo.add(peneirar(inst));
     }
 
     // Cavernas: um morro de pedra com a boca escura virada para a entrada.
@@ -446,7 +449,7 @@ export class CenarioMesh {
       }
       inst.computeBoundingSphere();
       this.arbustos = inst;
-      this.grupo.add(inst);
+      this.grupo.add(peneirar(inst, { longe: simplificar(geo, 0.4), ate: 50 }));
     }
   }
 

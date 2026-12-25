@@ -1294,6 +1294,7 @@ if (debug) {
   Object.assign(window, {
     genesisDebug: {
       planeta: () => planeta,
+      cena: () => cena,
       /** Chamadas e triângulos do último quadro. */
       peso: () => ({ ...cena.renderer.info.render }),
       /** Seleciona a pessoa do espaço i e aproxima a câmera dela. */

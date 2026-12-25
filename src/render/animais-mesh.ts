@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { simplificar } from './malha-leve';
+import { peneirar } from './peneira';
 import { MAX_ANIMAIS } from '../sim/mundo/animais';
 import { bola, constante, corDe, juntar, moldar, tubo, type Anel } from './formas';
 import { GLSL_MATERIAIS, PILHA, Tx, vestir } from './materiais';
@@ -559,7 +561,7 @@ export class AnimaisMesh {
       const inst = new THREE.InstancedMesh(g, mat, NA_TELA);
       inst.count = 0;
       inst.frustumCulled = false;
-      this.grupo.add(inst);
+      this.grupo.add(peneirar(inst, { longe: simplificar(g, 0.14, ['membro']), ate: 45, folga: 0.5 }));
       return inst;
     });
   }

@@ -11,6 +11,8 @@ import {
   tronco,
 } from '../render/cenario-mesh';
 import { Tx } from '../render/materiais';
+import { simplificar } from '../render/malha-leve';
+import { peneirar } from '../render/peneira';
 import { materialNatural } from '../render/texturas';
 import type { Terra } from './dados';
 import { encolhe, noGlobo, referencia } from './esfera';
@@ -143,7 +145,8 @@ export class MatoTerra {
       m.setColorAt(0, new THREE.Color());
       m.frustumCulled = false;
       m.count = 0;
-      this.grupo.add(m);
+      const longe = k === Planta.Pedra ? undefined : simplificar(g, k === Planta.Arbusto ? 0.4 : 0.6);
+      this.grupo.add(peneirar(m, { longe, ate: 65 }));
       return m;
     });
   }

@@ -11,6 +11,8 @@ import {
   TUFOS_COPA,
 } from './montes-geo';
 import { CALADO_JANGADA, geoForno, geoJangada } from './obras-geo';
+import { simplificar } from './malha-leve';
+import { peneirar } from './peneira';
 import { galho, inclinacao, pedra, sorte } from './pecas';
 import { Forma, PADRAO, type Plano } from '../shared/plano';
 import { type Casa, PecasMesh } from './pecas-mesh';
@@ -234,9 +236,9 @@ function geoTumulo(): THREE.BufferGeometry {
   return juntar(l);
 }
 
-function geoRoca(): THREE.BufferGeometry {
+function geoRoca(longe = false): THREE.BufferGeometry {
   // Terra revirada em sulcos.
-  const solo = new THREE.PlaneGeometry(6.2, 4.7, 30, 30);
+  const solo = new THREE.PlaneGeometry(6.2, 4.7, longe ? 6 : 30, longe ? 13 : 30);
   solo.rotateX(-Math.PI / 2);
   moldar(solo, (v) => {
     const borda = Math.min(1, (3.1 - Math.abs(v.x)) * 2.5, (2.35 - Math.abs(v.z)) * 2.5);
@@ -340,6 +342,29 @@ function texturaBrilho(): THREE.Texture {
   return new THREE.CanvasTexture(c);
 }
 
+/** As mesmas plantas vistas de longe: cada pé é uma lâmina com a espiga na ponta. */
+function geoPlantasLonge(): THREE.BufferGeometry {
+  const l: THREE.BufferGeometry[] = [];
+  for (let f = 0; f < 4; f++)
+    for (let c = 0; c < 13; c++) {
+      const n = f * 13 + c;
+      const x = -2.7 + c * 0.44 + sorte(n) * 0.16;
+      const z = -1.6 + f * 1.07 + (sorte(n + 60) - 0.5) * 0.2;
+      for (const [y, alto, largo, cor] of [
+        [0.42, 0.85, 0.12, '#8d9a42'],
+        [0.95, 0.24, 0.26, '#d3b254'],
+      ] as const)
+        l.push(
+          pintar(
+            new THREE.PlaneGeometry(largo, alto).rotateY(sorte(n + 9) * 3).translate(x, y, z),
+            cor,
+            Tx.Palha,
+          ),
+        );
+    }
+  return juntar(l);
+}
+
 /** Uma árvore no chão, ou a caminho dele. */
 interface Caida {
   x: number;
@@ -355,6 +380,16 @@ interface Caida {
   nCopa: number;
 }
 const LADO = new THREE.Vector3(1, 0, 0);
+
+/** De longe, a mesma forma com menos pontos, conforme o tamanho dela. */
+function deLonge(g: THREE.BufferGeometry): { longe?: THREE.BufferGeometry; ate?: number } {
+  const n = g.getAttribute('position')?.count ?? 0;
+  if (n < 180) return {};
+  g.computeBoundingSphere();
+  const raio = g.boundingSphere!.radius;
+  const longe = simplificar(g, raio * 0.09, g.getAttribute('fase') ? ['fase'] : []);
+  return { longe, ate: 14 + raio * 9 };
+}
 
 /** Guarda, por instância, a altura do chão em nove pontos (ver moldarNoChao). */
 function comFilas(m: THREE.InstancedMesh): void {
@@ -483,11 +518,16 @@ export class ConstrucoesMesh {
       inst.count = 0;
       inst.frustumCulled = false;
       this.malhas.push(inst);
-      this.grupo.add(inst);
+      if (t !== ROCA) this.grupo.add(peneirar(inst, deLonge(inst.geometry)));
     }
     this.plantas = new THREE.InstancedMesh(geoPlantas(), matRoca, CAP);
     comFilas(this.malhas[ROCA]);
     comFilas(this.plantas);
+    this.plantas.count = 0;
+    this.grupo.add(
+      peneirar(this.malhas[ROCA], { longe: geoRoca(true), ate: 40, folga: 3 }),
+      peneirar(this.plantas, { longe: geoPlantasLonge(), ate: 28, folga: 3 }),
+    );
     this.montes = geometriasMontes().map((g) => comAndamento(new THREE.InstancedMesh(g, matObra, CAP)));
     this.troncos = comAndamento(new THREE.InstancedMesh(geoTroncoCaido(), matObra, CAP));
     this.copas = (['folha', 'pinho', 'palma'] as const).map((t) =>
@@ -498,7 +538,6 @@ export class ConstrucoesMesh {
     this.mouroes = new THREE.InstancedMesh(galho([0, 0, 0], [0, 1, 0], 0.08, '#75543a', 1), mat, 5000);
     this.varas = new THREE.InstancedMesh(galho([0, 0, 0], [1, 0, 0], 0.04, '#7d5d3d', 2), mat, 9000);
     for (const m of [
-      this.plantas,
       this.bichos,
       this.mouroes,
       this.varas,
@@ -509,7 +548,7 @@ export class ConstrucoesMesh {
     ]) {
       m.count = 0;
       m.frustumCulled = false;
-      this.grupo.add(m);
+      this.grupo.add(peneirar(m, deLonge(m.geometry)));
     }
     this.grupo.add(this.pecas.grupo);
     this.chamas = new THREE.InstancedMesh(geoChama(), materialChama(), CAP);
@@ -930,7 +969,7 @@ export class ConstrucoesMesh {
    * As fogueiras perto da câmera soltam fumaça (pontos somados em `fumaca`).
    */
   atualizar(tempo: number, noite: number, camera: THREE.Camera, fumaca: number[]): void {
-    this.pecas.atualizar(camera.position, noite, fumaca);
+    this.pecas.atualizar(camera, noite, fumaca);
     if (this.caindo.size) {
       const agora = performance.now();
       let mexeu = false;

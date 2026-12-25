@@ -22,16 +22,16 @@ import {
   Telhado,
   TINTAS,
 } from '../shared/plano';
+import { indexar } from './malha-leve';
 import { Tx } from './materiais';
 import { sorte } from './pecas';
 import { geometriasDasPecas } from './pecas-geo';
+import { DETALHE, Olhar } from './peneira';
 import { materialNatural } from './texturas';
 
 /** Até onde (m) as construções aparecem com todas as peças, e quantas ao mesmo tempo. */
-const PERTO = 75;
-const MAX_DETALHE = 18;
-/** A câmera precisa andar isto (m) para a lista de detalhadas ser refeita. */
-const PASSO = 5;
+const PERTO = 65;
+const MAX_DETALHE = 14;
 
 /** Uma construção na cena. */
 export interface Casa {
@@ -58,7 +58,7 @@ class Lote {
   n = 0;
 
   constructor(geo: THREE.BufferGeometry, mat: THREE.Material) {
-    this.malha = new THREE.InstancedMesh(geo, mat, 0);
+    this.malha = new THREE.InstancedMesh(indexar(geo), mat, 0);
     this.malha.frustumCulled = false;
     this.crescer(32);
   }
@@ -148,7 +148,9 @@ export class PecasMesh {
   readonly grupo = new THREE.Group();
   private readonly lotes: Lote[];
   private casas: Casa[] = [];
-  private readonly olho = new THREE.Vector3(1e9, 0, 0);
+  /** As prontas que ficam sobre estacas. */
+  private altas: Casa[] = [];
+  private readonly olho = new Olhar();
   private mudou = false;
   /** Contas já feitas, por plano: só refaz a construção que mudou. */
   private guardadas = new Map<string, Map<Pc, Copias>>();
@@ -173,13 +175,13 @@ export class PecasMesh {
 
   receber(casas: Casa[]): void {
     this.casas = casas;
+    this.altas = casas.filter((c) => c.plano.piso >= 0.3 && c.feito >= 90);
     this.mudou = true;
   }
 
   /** Altura do piso de quem está dentro de uma casa sobre estacas, em (x, z). */
   pisoEm(x: number, z: number): number {
-    for (const c of this.casas) {
-      if (c.plano.piso < 0.3 || c.feito < 90) continue;
+    for (const c of this.altas) {
       const [dx, dz] = [x - c.x, z - c.z];
       if (Math.abs(dx) > 7 || Math.abs(dz) > 7) continue;
       const [sen, cos] = [Math.sin(c.rot), Math.cos(c.rot)];
@@ -210,7 +212,8 @@ export class PecasMesh {
     return menor < 400 ? melhor : -1;
   }
 
-  atualizar(camera: THREE.Vector3, noite: number, fumaca: number[]): void {
+  atualizar(quem: THREE.Camera, noite: number, fumaca: number[]): void {
+    const camera = quem.position;
     for (const c of this.casas) {
       const p = c.plano;
       if (!p.fogo || c.feito < 90 || noite < 0.25 || fumaca.length > 80) continue;
@@ -220,16 +223,21 @@ export class PecasMesh {
       const y = c.y + (p.fogo === Fogo.Chamine ? alturaDaChamine(p) : cumeDo(p));
       fumaca.push(c.x + bx * cos + bz * sen, y + 0.1, c.z - bx * sen + bz * cos);
     }
-    if (!this.mudou && this.olho.distanceToSquared(camera) < PASSO * PASSO) return;
+    quem.updateMatrixWorld();
+    if (!this.olho.mudou(quem, this.grupo.matrixWorld, this.mudou)) return;
     this.mudou = false;
-    this.olho.copy(camera);
-    const dist = (c: Casa) =>
-      Math.hypot(c.x - camera.x, c.y - camera.y, c.z - camera.z) - raioDoPlano(c.plano);
-    const ordem = this.casas.map((c) => ({ c, d: dist(c) })).sort((a, b) => a.d - b.d);
+    const ordem: { c: Casa; d: number }[] = [];
+    for (const c of this.casas) {
+      const alto = cumeDo(c.plano) / 2;
+      const raio = raioDoPlano(c.plano);
+      const d = this.olho.ve(c.x, c.y + alto, c.z, Math.hypot(raio, alto) + 1);
+      if (d >= 0) ordem.push({ c, d: d - raio });
+    }
+    ordem.sort((a, b) => a.d - b.d);
     for (const l of this.lotes) l.n = 0;
     const agora = new Map<string, Map<Pc, Copias>>();
     ordem.forEach(({ c, d }, k) => {
-      const longe = d > PERTO || k >= MAX_DETALHE;
+      const longe = d > PERTO * DETALHE.valor || k >= MAX_DETALHE * DETALHE.valor;
       const nome = chave(c, longe) + c.plano.semente;
       const antiga = this.guardadas.get(nome);
       const g = antiga && planoDas.get(antiga) === c.plano ? antiga : this.montar(c, longe);

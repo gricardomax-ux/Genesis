@@ -173,6 +173,8 @@ export function materialTerra(
         // troca numa linha irregular para não se notar.
         float etapa = floor(-log2(estreito) + 0.5 + (texture2D(uRuido, vMapa / 1250.0).r - 0.5) * 0.3);
         vec2 pm = vec2(vMapa.x * exp2(-min(etapa, 5.0)), vMapa.y);
+        // Dentro de um desvio a placa não sabe o tamanho do pixel: as medidas saem antes.
+        vec2 pmx = dFdx(pm), pmy = dFdy(pm);
         float longe = length(vViewPosition);
         float perto = 1.0 - smoothstep(60.0, 420.0, longe);
         float medio = 1.0 - smoothstep(400.0, 2600.0, longe);
@@ -185,21 +187,28 @@ export function materialTerra(
         float agua = 1.0 - smoothstep(-borda, borda, beira);
         vec4 foto = texture2D(uCor, uvm);
 
+        vec3 chao = vec3(0.0);
+        vec3 nChao = vec3(0.0, 1.0, 0.0);
+        vec4 tMat = vec4(0.5);
+        float maritimo = smoothstep(0.02, 0.12, foto.a);
+        vec2 relevoAqui = texture2D(uRelevo, uvm).rg;
+        // Cada ponto só paga pelo que é: a conta da terra não roda na água, nem a da água na terra.
+        if (agua < 1.0) {
         // A inclinação vem do relevo real; de perto, também dos morrinhos da malha.
-        vec2 inc = (texture2D(uRelevo, uvm).rg * 255.0 - 128.0) / 60.0;
+        vec2 inc = (relevoAqui * 255.0 - 128.0) / 60.0;
         inc.x /= max(estreito, 0.15);
         vec3 nLonge = normalize(vec3(-inc.x * 1.5, 1.0, -inc.y * 1.5));
-        vec3 nChao = normalize(mix(nLonge, normalize(vChao), 1.0 - smoothstep(250.0, 900.0, longe)));
+        nChao = normalize(mix(nLonge, normalize(vChao), 1.0 - smoothstep(250.0, 900.0, longe)));
 
-        vec3 chao = pow(foto.rgb, vec3(0.86)) * 1.55;
+        chao = pow(foto.rgb, vec3(0.86)) * 1.55;
         float verde = smoothstep(0.0, 0.10, chao.g - max(chao.r, chao.b));
         vec3 tom = mix(vec3(0.74, 0.86, 0.72), vec3(1.2, 1.1, 0.88), smoothstep(0.3, 0.7, larga * 0.5 + media * 0.5));
         chao *= mix(vec3(1.0), mix(vec3(0.88 + 0.24 * media), tom, verde), medio);
         chao *= 1.0 + (grao - 0.5) * mix(0.45, 0.75, verde) * mix(0.0, 1.0, max(perto, medio * 0.35));
         // No zoom médio, manchas de terreno que a foto não alcança.
         // Duas escalas grandes, giradas entre si, para a repetição não aparecer.
-        float m1 = texture2D(uRuido, mat2(0.81, 0.59, -0.59, 0.81) * pm / 2300.0).r;
-        float m2 = texture2D(uRuido, mat2(0.36, -0.93, 0.93, 0.36) * pm / 870.0 + 0.21).r;
+        float m1 = textureGrad(uRuido, mat2(0.81, 0.59, -0.59, 0.81) * pm / 2300.0, pmx / 2300.0, pmy / 2300.0).r;
+        float m2 = textureGrad(uRuido, mat2(0.36, -0.93, 0.93, 0.36) * pm / 870.0 + 0.21, pmx / 870.0, pmy / 870.0).r;
         chao *= 1.0 + ((m1 - 0.5) * 0.55 + (m2 - 0.5) * 0.45) * (1.0 - smoothstep(2500.0, 9000.0, longe));
         // De que é feito este ponto do chão: a troca é irregular, sem linha de emenda.
         float troca = (grao - 0.5) * 0.7;
@@ -215,38 +224,47 @@ export function materialTerra(
         // Onde muita gente pisa, o capim dá lugar a terra batida.
         vec2 tj = (vMapa - uJanela.xy) * uJanela.z;
         if (uJanela.z > 0.0 && min(tj.x, tj.y) > 0.0 && max(tj.x, tj.y) < 1.0) {
-          float gasto = texture2D(uTrilha, tj).r;
+          float gasto = textureLod(uTrilha, tj, 0.0).r;
           gasto = smoothstep(0.12, 0.75, gasto + (media - 0.5) * 0.35 + (grao - 0.5) * 0.25) * step(0.03, gasto);
           chao = mix(chao, vec3(0.36, 0.25, 0.155) * (0.92 + media * 0.2), gasto * 0.85 * (1.0 - gelo * 0.5));
           if (gasto + troca > 0.45) camada = ${Tx.Terra}.0;
         }
         // Praia só no mar; na água doce, margem de terra úmida.
-        float maritimo = smoothstep(0.02, 0.12, foto.a);
         float areia = smoothstep(5.5, 2.0, beira + (media - 0.5) * 2.0) * medio;
         chao = mix(chao, mix(chao * 0.62, vec3(0.70, 0.58, 0.36), maritimo * (1.0 - gelo)), areia * 0.85);
         if (areia + troca > 0.5) camada = maritimo > 0.5 ? ${Tx.Areia}.0 : ${Tx.Terra}.0;
-        vec4 tMat = lerMaterial(pm / ${volta(40000)}, camada);
-        chao = mix(chao, tingir(chao, tMat), perto * 0.9);
+        if (perto > 0.0) {
+          tMat = lerMaterialEm(pm / ${volta(40000)}, camada, pmx / ${volta(40000)}, pmy / ${volta(40000)});
+          chao = mix(chao, tingir(chao, tMat), perto * 0.9);
+        }
         chao *= mix(0.66, 1.0, smoothstep(0.0, 1.4, beira));
+        }
 
         // Água: rasa e clara na beira, funda e escura longe; espuma onde encosta na praia.
+        vec3 mar = vec3(0.0);
+        float espuma = 0.0;
+        if (agua > 0.0) {
         float prof = max(smoothstep(0.0, -26.0, beira) * 0.35, (foto.a - 0.157) / 0.843);
-        vec3 mar = mix(vec3(0.075, 0.33, 0.36), vec3(0.012, 0.085, 0.18), smoothstep(0.0, 0.45, prof));
+        mar = mix(vec3(0.075, 0.33, 0.36), vec3(0.012, 0.085, 0.18), smoothstep(0.0, 0.45, prof));
         mar = mix(mar, vec3(0.005, 0.032, 0.09), smoothstep(0.45, 1.0, prof));
         mar = mix(vec3(0.022, 0.095, 0.115), mar, maritimo);
         float faixa = -beira + media * 1.4 + sin(uTempo * 0.7 + media * 9.0) * 0.35;
-        float espuma = smoothstep(2.0, 0.8, faixa) * (0.4 + 0.6 * texture2D(uRuido, pm / ${volta(16000)} + uTempo * 0.02).g) * maritimo * medio;
+        espuma = smoothstep(2.0, 0.8, faixa) * (0.4 + 0.6 * textureGrad(uRuido, pm / ${volta(16000)} + uTempo * 0.02, pmx / ${volta(16000)}, pmy / ${volta(16000)}).g) * maritimo * medio;
         mar = mix(mar, vec3(0.9), espuma);
+        }
         diffuseColor.rgb = mix(chao, mar, agua);`,
       )
       .replace(
         '#include <normal_fragment_begin>',
         `        vec2 mi = (tMat.ba * 2.0 - 1.0) * 0.75 * perto;
         nChao = normalize(nChao + vec3(mi.x, 0.0, mi.y));
-        float o1 = texture2D(uRuido, ${girada(34, 0.5)} + uTempo * vec2(0.011, 0.007)).r;
-        float o2 = texture2D(uRuido, ${girada(13, 1.9)} - uTempo * vec2(0.013, 0.019)).r;
-        float o3 = texture2D(uRuido, ${girada(190, 1.1)} + uTempo * 0.002).r;
-        vec2 on = vec2(o1 - o2, o2 - o3) * mix(0.32, 0.0, smoothstep(80.0, 1600.0, longe));
+        vec2 on = vec2(0.0);
+        if (agua > 0.0 && longe < 1600.0) {
+          float o1 = textureGrad(uRuido, ${girada(34, 0.5)} + uTempo * vec2(0.011, 0.007), pmx / 34.0, pmy / 34.0).r;
+          float o2 = textureGrad(uRuido, ${girada(13, 1.9)} - uTempo * vec2(0.013, 0.019), pmx / 13.0, pmy / 13.0).r;
+          float o3 = textureGrad(uRuido, ${girada(190, 1.1)} + uTempo * 0.002, pmx / 190.0, pmy / 190.0).r;
+          on = vec2(o1 - o2, o2 - o3) * mix(0.32, 0.0, smoothstep(80.0, 1600.0, longe));
+        }
         vec3 nAgua = normalize(vec3(on.x, 1.0, on.y));
         vec3 nLugar = mix(nChao, nAgua, agua);
         vec3 normal = normalize((viewMatrix * vec4(leste * nLugar.x + cima * nLugar.y + sul * nLugar.z, 0.0)).xyz);
