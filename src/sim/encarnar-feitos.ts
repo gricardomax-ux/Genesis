@@ -393,7 +393,9 @@ function terminarTarefa(s: Simulacao, i: number, e: Encarnado): void {
       p.cargaQtd[i] = entregar(s, k, p.carga[i] - 1, p.cargaQtd[i]);
       if (!p.cargaQtd[i]) p.carga[i] = 0;
       const resto = faltas(s, k);
-      e.aviso = resto ? `Ainda falta ${resto}.` : 'Já tem tudo. Agora é trabalhar.';
+      e.aviso = resto
+        ? `Ainda ${/^1 /.test(resto) ? 'falta' : 'faltam'} ${resto}.`
+        : 'Já tem tudo. Agora é trabalhar.';
       return;
     }
     case 'largar': {

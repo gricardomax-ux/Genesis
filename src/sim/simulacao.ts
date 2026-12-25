@@ -73,7 +73,7 @@ import {
   recontarMembros,
   saoAliados,
 } from './social/grupos';
-import { dePe, rebrotar } from './mundo/arvores';
+import { dePe, rebrotar, temObstaculo } from './mundo/arvores';
 import { guardarNoMonte, montes, obrasDoTipo } from './obras';
 import { M } from '../shared/materiais';
 import { Clima, crescimento, frioDoTempo } from './mundo/clima';
@@ -192,6 +192,14 @@ const BONUS_OBJETIVO: Float32Array[] = [
 });
 
 /** Lugar do mapa antigo num mundo que é a Terra. */
+/** Construções que ficam: não cabem em cima de árvore, de pedra grande nem na boca de uma caverna. */
+const FIRMES = new Set([
+  TipoConstrucao.Abrigo,
+  TipoConstrucao.Cabana,
+  TipoConstrucao.Casa,
+  TipoConstrucao.Celeiro,
+  TipoConstrucao.Totem,
+]);
 const SEM_TERRENO: DadosTerreno = {
   n: 2,
   tamanho: 1,
@@ -1230,7 +1238,13 @@ export class Simulacao {
       (c) => this.construcoes.grupo[c] === g,
     );
     if (k >= 0 || !criar) return k;
-    return this.erguer(TipoConstrucao.Pilha, grupo.x + 3, grupo.z - 3, g, 0);
+    // Num canto livre em volta do fogo, sem ficar em cima dos materiais.
+    let [x, z] = [grupo.x + 3, grupo.z - 3];
+    for (let n = 0; n < 16 && !this.cabe(TipoConstrucao.Pilha, x, z); n++) {
+      const a = 2.4 * n;
+      [x, z] = [grupo.x + Math.sin(a) * (4 + n * 0.4), grupo.z + Math.cos(a) * (4 + n * 0.4)];
+    }
+    return this.erguer(TipoConstrucao.Pilha, x, z, g, 0);
   }
 
   /** Pilha de outro grupo (não aliado) por perto, com comida. */
@@ -1317,11 +1331,23 @@ export class Simulacao {
     return -1;
   }
 
+  /** O morro de uma caverna (que fica atrás da boca) ou a passagem na frente dela. */
+  private naCaverna(x: number, z: number, raio: number): boolean {
+    this.natureza?.buscarCavernas(x, z, 60);
+    const c = this.cavernas;
+    for (let k = 0; k < c.length; k += 3) {
+      const [cx, cz] = [c[k] - Math.sin(c[k + 2]) * 4, c[k + 1] - Math.cos(c[k + 2]) * 4];
+      if (dist(x, z, cx, cz) < raio + 9) return true;
+    }
+    return false;
+  }
+
   /** Há espaço para uma obra desse tipo aqui, sem encostar nas outras nem cair na linha da cerca? */
   cabe(tipo: TipoConstrucao, x: number, z: number, grupo?: { x: number; z: number }): boolean {
     const c = this.construcoes;
     const raio = RAIO_CONSTRUCAO[tipo];
     if (grupo && Math.abs(dist(x, z, grupo.x, grupo.z) - RAIO_CERCA) < raio + 0.5) return false;
+    if (FIRMES.has(tipo) && (temObstaculo(this, x, z, raio) || this.naCaverna(x, z, raio))) return false;
     let livre = true;
     c.perto(x, z, raio + MAIOR_RAIO, (k, d2) => {
       const t = c.tipo[k];

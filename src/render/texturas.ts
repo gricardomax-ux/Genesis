@@ -264,6 +264,13 @@ export function materialAgua(
   return mat;
 }
 
+/** GLSL que levanta cada ponto até o chão, medido em nove lugares embaixo da peça. */
+export const acompanharChao = (m: { meiaLargura: number; meiaFundura: number }) =>
+  `vec2 lugar = clamp(position.xz / vec2(${m.meiaLargura.toFixed(2)}, ${m.meiaFundura.toFixed(2)}), -1.0, 1.0);
+          vec3 fila = lugar.y < 0.0 ? mix(chaoB, chaoA, -lugar.y) : mix(chaoB, chaoC, lugar.y);
+          float chao = lugar.x < 0.0 ? mix(fila.y, fila.x, -lugar.x) : mix(fila.y, fila.z, lugar.x);
+          transformed.y += chao / length(instanceMatrix[1].xyz);`;
+
 /** Como a peça se comporta além de mostrar o seu material. */
 interface Jeito {
   /** Segue o relevo do chão. */
@@ -341,14 +348,7 @@ ${obra ? GLSL_OBRA : ''}`,
           transformed.z += cos(uTempo * 0.8 + fase * 1.3) * vento * 0.7;`
               : ''
           }
-          ${
-            moldado
-              ? `vec2 lugar = clamp(position.xz / vec2(${moldado.meiaLargura.toFixed(2)}, ${moldado.meiaFundura.toFixed(2)}), -1.0, 1.0);
-          vec3 fila = lugar.y < 0.0 ? mix(chaoB, chaoA, -lugar.y) : mix(chaoB, chaoC, lugar.y);
-          float chao = lugar.x < 0.0 ? mix(fila.y, fila.x, -lugar.x) : mix(fila.y, fila.z, lugar.x);
-          transformed.y += chao / length(instanceMatrix[1].xyz);`
-              : ''
-          }
+          ${moldado ? acompanharChao(moldado) : ''}
         #endif`,
       );
     s.vertexShader = s.vertexShader.replace(

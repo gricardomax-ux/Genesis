@@ -4,6 +4,7 @@
  * materiais do acampamento.
  */
 import { M, MATERIAIS, quantos, RECEITAS, type Etapa } from '../shared/materiais';
+import { limparLugar } from './mundo/arvores';
 import { NOMES_CONSTRUCAO, RAIO_CONSTRUCAO, TipoConstrucao } from './mundo/construcoes';
 import { dist, leste } from './mundo/geo';
 import type { Simulacao } from './simulacao';
@@ -42,6 +43,7 @@ export function abrirObra(
   const k = s.erguer(tipo, ...lugar, g, 0, rot, uid, 0);
   if (k < 0) return -1;
   const c = s.construcoes;
+  if (!cerca) limparLugar(s, ...lugar, RAIO_CONSTRUCAO[tipo]);
   c.tipo[k] = TipoConstrucao.Obra;
   c.aux[k] = tipo;
   const n = RECEITAS[tipo].length;

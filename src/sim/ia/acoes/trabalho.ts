@@ -199,8 +199,8 @@ function irMarcar(s: Simulacao, i: number, tipo: TipoConstrucao): boolean {
     irPara(s, i, g.x, g.z, 1.5);
     return true;
   }
-  for (let t = 0; t < 16; t++) {
-    const raio = s.rng.entre(9, 16 + t * 2) + (tipo === TipoConstrucao.Curral ? 12 : 0);
+  for (let t = 0; t < 24; t++) {
+    const raio = s.rng.entre(9, 16 + t * 1.6) + (tipo === TipoConstrucao.Curral ? 12 : 0);
     const a = s.rng.entre(0, Math.PI * 2);
     const x = g.x + Math.sin(a) * raio * leste(g.z);
     const z = g.z + Math.cos(a) * raio;

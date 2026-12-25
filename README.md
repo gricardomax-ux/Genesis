@@ -96,6 +96,14 @@ No Android, abra o link no Chrome e use **⋮ → Adicionar à tela inicial** (o
   - "Falar com as suas palavras" abre uma conversa livre: a IA responde pela pessoa, e a resposta muda o que ela sente, lembra e faz. Usa o mesmo servidor das frases livres. São enviados a frase, a conversa recente e a descrição dos dois.
   - Dá para nascer: no painel de uma grávida ou ao morrer. "Crescer" passa os anos da infância até os 4, 8, 12 e 16. O que se faz no corpo fica em `sim/encarnar-feitos.ts`.
 
+- **Atualização: recursos de verdade, planejamento e texturas novas.** Nada mais surge do nada.
+  - Doze materiais: tronco, galho, casca, folha, palha, cipó, pedra, pedra de lascar, barro, pele, osso e ocre. Cada um sai de um lugar (o barro da beira da água, a pele do bicho caçado, o tronco da árvore derrubada) e tem limite do que se carrega. A lista e as receitas ficam em `shared/materiais.ts`.
+  - A árvore leva golpes, cai, vira toras e galhos e deixa um toco, que rebrota ao longo de seis anos.
+  - Construir é trabalho: alguém marca o lugar, chama ajuda, o povo vê o que falta, busca, entrega e trabalha etapa por etapa (`sim/obras.ts` e `sim/ia/oficio.ts`). O telhado muda conforme o que há por perto: palha, folha, casca, pele ou galhos.
+  - Na tela, a obra aparece peça por peça, com os materiais empilhados ao lado e a carga nas mãos, no ombro ou no cesto de quem leva (`render/obras-geo.ts` e `render/montes-geo.ts`).
+  - Dezoito texturas com relevo, feitas por código (`render/materiais.ts`), usadas em tudo: chão, plantas, bichos, roupas, ferramentas e construções.
+  - Passar um ano ficou cerca de 40% mais rápido.
+
 ## Como rodar
 
 ```bash

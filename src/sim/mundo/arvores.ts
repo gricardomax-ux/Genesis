@@ -73,6 +73,43 @@ export const ehArvore = (p: Planta) => p <= Planta.Acacia;
 export const ehMata = (p: Planta) => p <= Planta.Acacia || p === Planta.Arbusto;
 export const temFolhaLarga = (p: Planta) => p === Planta.Copada || p === Planta.Palmeira;
 
+/** Broto menor que isto se arranca com a mão. */
+const BROTO = 0.3;
+
+/** Há árvore, pé de fruta ou pedra grande no caminho de uma construção? */
+export function temObstaculo(s: Simulacao, x: number, z: number, raio: number): boolean {
+  let ha = false;
+  if (s.natureza)
+    s.natureza.cadaPlanta(x, z, raio + 1, (l, k, chave) => {
+      const planta = l[k + 5];
+      if (ha || (planta === Planta.Arbusto && !daFruta(planta, l[k + 6]))) return;
+      const largo = planta === Planta.Pedra ? l[k + 3] * 0.8 : 0.3;
+      if (dist2(l[k], l[k + 2], x, z) > (raio + largo) ** 2) return;
+      ha = planta === Planta.Pedra || dePe(s, chave) >= BROTO;
+    });
+  else {
+    const a = s.cenario.arvores;
+    for (let k = 0; k < a.length && !ha; k += 4)
+      ha = dist2(a[k], a[k + 1], x, z) < raio * raio && dePe(s, k / 4) >= BROTO;
+  }
+  return ha;
+}
+
+/** Limpa o chão da obra: moitas, brotos e raízes dali não voltam a crescer. */
+export function limparLugar(s: Simulacao, x: number, z: number, raio: number): void {
+  const nunca = s.tempo + 1000 * SEGUNDOS_POR_ANO;
+  if (s.natureza)
+    s.natureza.cadaPlanta(x, z, raio, (l, k, chave) => {
+      if (l[k + 5] <= Planta.Arbusto && dist2(l[k], l[k + 2], x, z) < raio * raio)
+        s.derrubadas.set(chave, nunca);
+    });
+  else {
+    const a = s.cenario.arvores;
+    for (const k of [...s.derrubadas.keys()])
+      if (dist2(a[k * 4], a[k * 4 + 1], x, z) < raio * raio) s.derrubadas.set(k, nunca);
+  }
+}
+
 /** Tocos e brotos em volta do ponto, para a tela: [chave, tamanho]. */
 export function tocosPerto(s: Simulacao, x: number, z: number, raio: number): Float64Array {
   const out: number[] = [];

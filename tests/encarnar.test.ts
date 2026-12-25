@@ -313,6 +313,8 @@ describe('viver no corpo', () => {
     }
     expect(p.sabe(i, K.Abrigo)).toBe(true);
     expect(n).toBeGreaterThan(2);
+    // Sem ninguém para ajudar, tudo depende de quem está no corpo.
+    for (const q of s.membros[p.bando[i]]) if (q !== i) p.idade[q] = 4;
     const antes = s.construcoes.contar(TipoConstrucao.Abrigo, p.x[i], p.z[i], 12);
     agir(s, `construir:${TipoConstrucao.Abrigo}`);
     expect(avisos(s, 8).join()).toMatch(/Falta trazer 9 galhos/);
@@ -368,7 +370,11 @@ describe('viver no corpo', () => {
     s.encarnado!.alvo = p.uid[j];
     const saude = p.saude[j];
     agir(s, 'p:brigar');
-    passar(s, 12);
+    // A outra pessoa pode fugir correndo: aqui ela está encurralada.
+    for (let t = 0; t < 12; t++) {
+      [p.x[j], p.z[j]] = [p.x[i] + 1, p.z[i]];
+      passar(s, 1);
+    }
     expect(p.saude[j]).toBeLessThan(saude);
   });
 

@@ -225,7 +225,7 @@ export class MatoTerra {
         const some = Math.min(1, (ALCANCE - d) / 130);
         if (some <= 0 || this.ocupado(lista[k], lista[k + 2])) continue;
         const pe = this.tocos.size ? this.tocos.get(chaveDaPlanta(qi, qj, k / CAMPOS_PLANTA)) : undefined;
-        if (pe !== undefined && pe < 0.45 && n[TOCO] < MAXIMO[TOCO]) {
+        if (pe !== undefined && pe < 0.45 && lista[k + 5] <= Planta.Acacia && n[TOCO] < MAXIMO[TOCO]) {
           const g = lista[k + 3];
           noGlobo(lista[k], lista[k + 2], lista[k + 1], p).applyMatrix4(paraDentro);
           m.compose(p, q.setFromAxisAngle(cima, lista[k + 4]), e.set(g, g, g));

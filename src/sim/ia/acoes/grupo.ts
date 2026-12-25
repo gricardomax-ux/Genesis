@@ -347,7 +347,7 @@ export const expulsar: DefAcao = {
         if (lugar)
           destino = criarGrupo(
             s,
-            `Exilados de ${antigo.nome.replace(/^(Bando|Família) de /, '')}`,
+            `Bando exilado de ${antigo.nome.replace(/^(Bando|Família)( exilado)? de /, '')}`,
             lugar[0],
             lugar[1],
           );

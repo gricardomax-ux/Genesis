@@ -378,12 +378,12 @@ const RECEITAS: ((r: Rng) => Camada)[] = [
   (r) => {
     const { borda, qual } = celulas(r, 14, 14);
     const g = nuvem(r, 10, 10, 4);
-    const alto = mapa((k) => passa(0, 0.45, borda[k]) * (0.05 + qual[k] ** 2 * 0.45) + g[k] * 0.75);
+    const alto = mapa((k) => passa(0, 0.45, borda[k]) * (0.05 + qual[k] ** 4 * 0.28) + g[k] * 0.85);
     return {
       alto,
-      luz: (k) => 0.16 + alto[k] * 0.36 + (qual[k] > 0.93 ? 0.16 : 0),
+      luz: (k) => 0.16 + alto[k] * 0.36 + (qual[k] > 0.97 ? 0.08 : 0),
       tom: (k) => 0.3 + g[k] * 0.5,
-      forca: 4.5,
+      forca: 3.2,
     };
   },
   // Corda de cipó: fios torcidos na diagonal.

@@ -200,7 +200,8 @@ export const brigar: DefAcao = {
   chegar: (s, i) => {
     const p = s.pessoas;
     const primeira = p.alvoRecurso[i] === 10; // não é só uma retomada depois de o outro se afastar
-    fazerAqui(s, i, 1.5);
+    // Quem alcança o fugitivo já chega batendo.
+    fazerAqui(s, i, primeira ? 1.5 : 0.4);
     if (primeira) p.alvoRecurso[i] = 8;
     const j = alvoValido(s, i);
     if (j >= 0 && primeira) {

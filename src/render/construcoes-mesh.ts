@@ -12,7 +12,7 @@ import {
 } from './montes-geo';
 import { geoAbrigo, geoCabana, geoCasa, geoCeleiro, geoTotem } from './obras-geo';
 import { galho, pedra, sorte } from './pecas';
-import { AMBIENTE, materialNatural, RUIDO } from './texturas';
+import { acompanharChao, AMBIENTE, materialNatural, RUIDO } from './texturas';
 import { pintar } from './cenario-mesh';
 
 const CAP = 400;
@@ -40,6 +40,8 @@ const QUEDA = 2.4;
 /** Construções baixas, que se deitam na inclinação do terreno (pilha, corpo, túmulo, roça, curral). */
 const DEITADAS = new Set([6, 7, 8]);
 /** Metade da largura e da fundura de uma roça (m). */
+/** O clarão do fogo também acompanha o terreno. */
+const MEIA_LUZ = { meiaLargura: 5, meiaFundura: 5 };
 const MEIA_ROCA = { meiaLargura: 3.1, meiaFundura: 2.35 };
 
 function geoFogueira(): THREE.BufferGeometry {
@@ -354,6 +356,12 @@ interface Caida {
 }
 const LADO = new THREE.Vector3(1, 0, 0);
 
+/** Guarda, por instância, a altura do chão em nove pontos (ver moldarNoChao). */
+function comFilas(m: THREE.InstancedMesh): void {
+  for (const nome of FILAS)
+    m.geometry.setAttribute(nome, new THREE.InstancedBufferAttribute(new Float32Array(CAP * 3), 3));
+}
+
 /** Cada instância diz até que peça chegou e de que é a cobertura (ver `obra` em materialNatural). */
 function comAndamento(m: THREE.InstancedMesh): THREE.InstancedMesh {
   m.geometry.setAttribute('iObra', new THREE.InstancedBufferAttribute(new Float32Array(CAP * 2), 2));
@@ -453,9 +461,8 @@ export class ConstrucoesMesh {
       this.grupo.add(inst);
     }
     this.plantas = new THREE.InstancedMesh(geoPlantas(), matRoca, CAP);
-    for (const m of [this.malhas[ROCA], this.plantas])
-      for (const nome of FILAS)
-        m.geometry.setAttribute(nome, new THREE.InstancedBufferAttribute(new Float32Array(CAP * 3), 3));
+    comFilas(this.malhas[ROCA]);
+    comFilas(this.plantas);
     this.montes = geometriasMontes().map((g) => comAndamento(new THREE.InstancedMesh(g, matObra, CAP)));
     this.troncos = comAndamento(new THREE.InstancedMesh(geoTroncoCaido(), matObra, CAP));
     this.copas = (['folha', 'pinho', 'palma'] as const).map((t) =>
@@ -484,7 +491,7 @@ export class ConstrucoesMesh {
     this.chamas.count = 0;
     this.chamas.frustumCulled = false;
     this.luzChao = new THREE.InstancedMesh(
-      new THREE.PlaneGeometry(13, 13).rotateX(-Math.PI / 2),
+      new THREE.PlaneGeometry(13, 13, 8, 8).rotateX(-Math.PI / 2),
       new THREE.MeshBasicMaterial({
         map: texturaBrilho(),
         color: '#ff9a4a',
@@ -498,6 +505,12 @@ export class ConstrucoesMesh {
       }),
       CAP,
     );
+    comFilas(this.luzChao);
+    (this.luzChao.material as THREE.Material).onBeforeCompile = (s) => {
+      s.vertexShader = s.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute vec3 chaoA, chaoB, chaoC;')
+        .replace('#include <begin_vertex>', `#include <begin_vertex>\n${acompanharChao(MEIA_LUZ)}`);
+    };
     this.luzChao.count = 0;
     this.luzChao.frustumCulled = false;
     this.grupo.add(this.chamas, this.luzChao);
@@ -658,13 +671,10 @@ export class ConstrucoesMesh {
       }
       if (tipo === FOGUEIRA && valor > 0 && this.posChamas.length < CAP) {
         posBrilho.setXYZ(this.posChamas.length, x, y + 1, z);
+        this.moldarNoChao(this.luzChao, this.posChamas.length, x, y, z, 0, MEIA_LUZ);
         this.luzChao.setMatrixAt(
           this.posChamas.length,
-          this.m.compose(
-            this.p.set(x, this.altura(x, z) + 0.12, z),
-            this.inclinacao(x, z),
-            this.s.set(1, 1, 1),
-          ),
+          this.m.compose(this.p.set(x, y + 0.2, z), this.q.identity(), this.s.set(1, 1, 1)),
         );
         this.posChamas.push(new THREE.Vector3(x, y, z));
       }
@@ -676,7 +686,7 @@ export class ConstrucoesMesh {
     });
     for (const m of [this.troncos, ...this.copas]) enviarAndamento(m);
     for (const m of this.mortos) m.instanceMatrix.needsUpdate = true;
-    for (const m of [this.malhas[ROCA], this.plantas])
+    for (const m of [this.malhas[ROCA], this.plantas, this.luzChao])
       for (const nome of FILAS) m.geometry.getAttribute(nome).needsUpdate = true;
     this.plantas.count = nPlantas;
     this.plantas.instanceMatrix.needsUpdate = true;
@@ -696,12 +706,13 @@ export class ConstrucoesMesh {
     y: number,
     z: number,
     rot: number,
+    meia = MEIA_ROCA,
   ): void {
     const [sen, cos] = [Math.sin(rot), Math.cos(rot)];
     FILAS.forEach((nome, f) => {
-      const v = (f - 1) * MEIA_ROCA.meiaFundura;
+      const v = (f - 1) * meia.meiaFundura;
       const h = [-1, 0, 1].map((c) => {
-        const u = c * MEIA_ROCA.meiaLargura;
+        const u = c * meia.meiaLargura;
         return this.altura(x + u * cos + v * sen, z - u * sen + v * cos) - y;
       });
       (m.geometry.getAttribute(nome) as THREE.InstancedBufferAttribute).setXYZ(n, h[0], h[1], h[2]);
