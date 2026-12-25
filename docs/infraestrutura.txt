@@ -1,0 +1,246 @@
+# == Família | para que serve | o que acontece sem ela
+# nível. Lugar < o que precisa para levantar (* = outro lugar) | gente para funcionar | onde pode ficar | o que se faz ali
+== Tirar da terra: pedra, barro e sal | Dá pedra, argila, areia, cal e sal | Não há casa firme, forno nem vidro
+1. Chão onde se cata | 1 | qualquer lugar | pedra, pedra lascável, argila, areia, sal, ocre, quartzo, magnetita, enxofre, salitre, betume, petróleo bruto, ouro nativo, cobre nativo, pedra verde, pedra preciosa
+1. Barreiro < ferramenta de pedra; cesto | 3 | barranco de argila | caulim
+2. Pedreira de mão < ferramenta de pedra; corda; rampa e rolos | 8 | morro de pedra | calcário, mármore, granito, gesso
+2. Salina < cesto; ferramenta de pedra | 5 | beira do mar | sal de cozinha
+3. Pedreira com guindaste < guindaste; ferro; *Estrada de pedra | 20 | morro de pedra |
+4. Pedreira com explosivo < explosivo de mina; *Linha de trem a vapor / caminhão | 30 | morro de pedra | fosfato, potássio, fluorita
+== Minas | Tiram o minério de metal e o carvão mineral | Metal só o que se acha solto no chão, e acaba rápido
+1. Cova rasa < ferramenta de pedra; cesto | 4 | pedra colorida à vista | mineração
+2. Poço de mina < mineração; corda; *Clareira de corte | 10 | jazida | minério de ferro, minério de estanho, minério de chumbo, minério de prata, minério de zinco, minério de mercúrio, carvão mineral, grafite, diamante
+3. Mina com galerias escoradas < bronze / ferro; carpintaria; lamparina; polia | 40 | jazida | manganês
+4. Mina com bomba e trilho < bomba a vapor; trilho; *Mina com galerias escoradas | 150 | jazida funda | níquel, cobalto, cromo, tungstênio, bauxita, platina
+5. Mina moderna < explosivo de mina; broca de mineração; caminhão; *Rede de postes e subestação | 300 | jazida funda | urânio, lítio, titânio, terras raras, ponta de diamante
+== Madeira e papel | Dá lenha, viga, tábua e papel | Sem viga não há telhado, barco, mina nem ponte
+1. Mata de catar galho | 1 | mata | madeira, galho, folha, fibra vegetal, resina, casca de salgueiro, seringueira, casca de curtir, peneira
+1. Clareira de corte < machado | 4 | mata |
+2. Serraria de mão < serra; *Clareira de corte | 6 | perto da mata | tábua
+3. Serraria a água < roda-d'água; serra; engrenagem | 10 | rio | 
+3. Oficina de papel < peneira; *Roda-d'água no rio / *Poço de água; tecido | 8 | água limpa | papel, casca escrita
+4. Fábrica de papel < máquina a vapor; laminação; *Oficina de papel | 80 | rio e estrada |
+== Carvão e lenha | Dá o calor que o forno pede | O fogo comum não derrete minério
+1. Monte de lenha < *Mata de catar galho | 1 | acampamento | fogo, tocha, cinza
+2. Carvoaria < fogo; *Clareira de corte | 5 | mata, longe das casas | carvão
+4. Coqueria < tijolo refratário / tijolo; carvão mineral; *Poço de mina | 60 | perto da mina de carvão | coque, gás de carvão, alcatrão
+== Petróleo e gás | Dá combustível, plástico e asfalto | Não há carro, avião nem plástico
+4. Campo de poços < broca de mineração; cano de metal; máquina a vapor | 50 | onde o óleo aflora | poço de petróleo, gás natural
+4. Refinaria < destilação; caldeira; química; *Campo de poços; *Tanques de combustível | 200 | porto ou ferrovia | refino de petróleo, querosene, gasolina, diesel, óleo de motor
+4. Tanques de combustível < chapa de aço; rebite / solda elétrica | 10 | junto da refinaria e do porto |
+5. Cano de longa distância < cano de metal; solda elétrica; motor a diesel; *Refinaria | 40 | do poço até a cidade |
+5. Plataforma no mar < viga de aço; solda elétrica; helicóptero; *Porto a vapor | 150 | mar raso com óleo |
+== Fornos de metal | Transformam minério em metal, e metal em barra | O minério é só pedra colorida
+1. Fogueira de bater metal < fogo; martelo | 2 | acampamento | cobre martelado, ouro trabalhado
+2. Forno de cobre < forno; carvão; *Carvoaria | 4 | perto da mina e da mata | cobre, estanho, chumbo, mercúrio, molde
+2. Casa de fundição < forno quente; molde; *Forno de cobre; *Depósito do povo | 8 | vila com caminho até a mina | fundição, bronze, prata, latão, caldeirão, cilindro de metal
+3. Forno de ferro < forno quente; *Carvoaria; *Poço de mina | 10 | entre a mina e a mata | ferro
+3. Ferraria da vila < bigorna; fole; ferro; *Forno de ferro | 4 | vila ou beira de estrada | ferraria, aço de ferreiro, arame, prego, ferradura, foice, arado de ferro, cano de metal, rebite, portão, fechadura, mola, freio, estribo, armadura, espada
+4. Alto-forno da cidade < tijolo refratário / tijolo; fole; ferro; *Roda-d'água no rio / *Casa de máquinas a vapor; *Mina com galerias escoradas; *Galpão | 60 | rio ou ferrovia, perto do carvão | alto-forno, ferro fundido, trilho
+4. Usina de aço < sopro de ar no ferro; *Alto-forno da cidade; *Linha de carroças em trilho / *Porto de pedra | 300 | ferrovia ou porto, com carvão e água | sopro de ar no ferro, aço
+4. Laminação de chapas e vigas < laminação; *Alto-forno da cidade; *Casa de máquinas a vapor; *Galpão | 120 | ao lado da usina de aço | laminação, chapa de aço, viga de aço, cabo de aço, folha de flandres
+5. Fábrica de alumínio < alumínio; *Usina de força a carvão / *Barragem com usina; *Porto a vapor | 250 | perto de muita energia | 
+5. Fornos elétricos < forno elétrico; *Rede de postes e subestação; *Usina de aço | 150 | cidade industrial | forno elétrico, aço inox, aço de ferramenta, metal de avião, metal resistente ao calor, titânio limpo, ímã forte, alumínio
+== Barro, vidro e cimento | Dá pote, tijolo, vidro e concreto | Só há casa de galho e barro
+1. Fogueira de queimar pote < fogo; argila | 1 | acampamento | cerâmica, pote de barro, forno, tijolo cru
+2. Olaria < forno; *Barreiro; *Carvoaria | 5 | perto do barro | tijolo, telha, torno de oleiro, forno quente, tijolo refratário, azulejo
+2. Forno de cal < forno; calcário; *Pedreira de mão | 4 | perto da pedreira | cal, argamassa, cimento antigo
+3. Vidraria < vidro; forno quente; *Olaria; *Carvoaria | 8 | perto de areia e lenha | vidro soprado, garrafa de vidro, vidro transparente, vidro plano, vitral, espelho
+3. Forno de vidro antigo < forno quente; cal; cinza | 3 | perto de areia e lenha | vidro
+3. Casa de porcelana < porcelana; *Olaria | 15 | perto do caulim |
+3. Forno de porcelana < forno quente; caulim | 6 | perto do caulim | porcelana
+4. Fábrica de cimento < cimento moderno; *Pedreira com guindaste / *Pedreira com explosivo; *Casa de máquinas a vapor | 120 | pedreira com ferrovia | concreto, concreto armado
+4. Forno de cimento < cal; forno quente; carvão mineral; *Forno de cal | 15 | pedreira | cimento moderno
+== Oficinas de mão | Fazem o objeto do dia a dia | Cada um só tem o que sabe fazer sozinho
+1. Canto de trabalho | 1 | sombra ou beira do fogo | ferramenta de pedra, pedra polida, corda, cola, lança, machado, arco e flecha, armadilha, anzol, rede de pesca, lamparina, vela, agulha, pilão, broca de arco, cesto, couro, fuso, fio, roupa de pele, botão, costura, faca, fole, martelo, alavanca, eixo, trenó, tronco cavado, jangada, remo, canoa, escudo, colar, cama, boneco e brinquedo, jogo de tabuleiro, bola, lã, sabão, sapato, tinta de planta, tinta mineral, pintura, flauta e tambor, corneta, estátua, cosmético, rampa e rolos, tinta de escrever, pena de escrever
+2. Oficina de carpinteiro < machado; pedra polida / serra; *Clareira de corte | 3 | vila | carpintaria, serra, roda, roda com raios, carroça, canga, arado de madeira, mesa e cadeira, armário, engrenagem, polia, esquadro, nível d'água, balança, régua de desenho, prensa, instrumento musical, sela, arreio, besta, catapulta, carro de guerra, vela de barco, leme, roda de fiar, carimbo de madeira, relógio d'água, pipa, bigorna
+3. Oficina de peças finas < latão; ferraria; geometria; *Ferraria da vila | 5 | cidade | parafuso, torno de metal, régua fina, relógio mecânico, peso e escapamento, relógio de pêndulo, relógio de bolso, relógio de navio, bússola, astrolábio, lente, óculos, luneta, telescópio, microscópio, termômetro, barômetro, joia, agulha de aço, periscópio, estetoscópio, carta de baralho, lápis, piano, pistão, bomba d'água, prótese, máquina de calcular, guarda-chuva, balão, planador, correia
+== Fio, couro e roupa | Vestem o povo e dão correia, vela e saco | Todos passam o tempo costurando pele
+1. Varal de peles < corda; pele | 1 | acampamento |
+2. Curtume < casca de curtir; pote de barro; *Varal de peles | 4 | água, longe das casas pelo cheiro |
+2. Casa de tear < fio; carpintaria; *Curral / *Roça | 3 | vila | tear, tecido, tecido colorido, roupa de tecido, tapete, seda
+4. Tecelagem a água ou a vapor < tear mecânico; *Roda-d'água no rio / *Casa de máquinas a vapor; *Galpão | 100 | rio ou cidade |
+5. Fábrica de roupa < máquina de costura; *Tecelagem a água ou a vapor; *Rede de postes e subestação / *Casa de máquinas a vapor | 200 | cidade | roupa de fábrica, tênis, zíper
+== Fábricas de máquinas | Fazem as máquinas que fazem o resto | Cada peça sai diferente e nada pode ser consertado
+3. Casa do inventor < ferraria; engrenagem; *Ferraria da vila; *Oficina de carpinteiro | 3 | cidade | caldeira, válvula de segurança, bomba a vapor, tear mecânico, descaroçador de algodão, cartão perfurado, moinho de vento, guindaste, moenda, vácuo e pressão
+4. Oficina mecânica < torno de metal; parafuso; *Casa do inventor; *Alto-forno da cidade | 20 | cidade | máquina a vapor, hélice, caixa de marcha, corrente de elos, rolamento, estampagem de metal, bicicleta, máquina de costura, máquina de escrever, carburador, motor a gás, instrumentos de voo, giroscópio, broca de mineração, compressor, controle de voo, túnel de vento, peça igual à outra, elevador, solda
+4. Fábrica de máquinas < máquina a vapor; peça igual à outra; *Usina de aço; *Oficina mecânica; *Linha de trem a vapor / *Porto de pedra | 250 | ferrovia | fábrica, turbina a vapor, trator, colheitadeira, fogão, ferro de passar, motor a gasolina, motor a diesel, solda elétrica
+5. Fábrica com linha de montagem < linha de montagem; *Fábrica de máquinas; *Rede de postes e subestação; *Rodovia de asfalto / *Linha de trem a vapor | 1000 | ferrovia ou rodovia, com muita gente por perto | carro popular, moto, ônibus, caminhão, geladeira, máquina de lavar, ar-condicionado, ferramenta elétrica, escapamento limpo, brinquedo de plástico, micro-ondas
+4. Barracão de montagem < máquina a vapor; *Oficina mecânica; *Galpão | 40 | cidade | linha de montagem, carro
+6. Fábrica com robôs < robô de fábrica; *Fábrica com linha de montagem; *Fábrica de chips | 400 | rodovia | carro elétrico, robô, impressora 3D, drone
+== Química e remédio | Dá ácido, adubo, borracha, plástico e remédio | Não há explosivo de mina, bateria, filme nem chip
+1. Fogareiro de ervas < fogo; ervas | 1 | acampamento | remédio de ervas, curativo, gesso no osso quebrado
+2. Banca do alquimista < forno; pote de barro; *Olaria | 2 | vila grande | destilação, alquimia, álcool, bebida destilada, perfume, pólvora, fogos de artifício, tinta de impressão
+3. Laboratório < química; garrafa de vidro; balança; *Vidraria | 6 | cidade | soda, fósforo de riscar, eletricidade parada, pilha, corrente elétrica, fotografia, ácido nítrico, tabela dos elementos, química orgânica, cloro, amônia, gás carbônico, borracha crua, borracha vulcanizada, vacina, seringa, anestesia, remédio contra malária, remédio para dor, remédio forte para dor, tinta química, separação de terras raras, plástico, radioatividade, defensivo agrícola, explosivo de mina
+3. Casa de ácido < alquimia; garrafa de vidro; *Vidraria | 4 | longe das casas | ácido sulfúrico, química
+4. Fábrica química < ácido sulfúrico; *Coqueria; *Casa de máquinas a vapor; *Linha de trem a vapor / *Porto de pedra | 200 | rio e ferrovia, longe da cidade | adubo químico, adubo do ar, detergente, tinta de parede, pneu, gás de refrigeração, arma química, ácido fluorídrico, fibra sintética
+5. Fábrica de plástico < plástico; *Refinaria; *Rede de postes e subestação | 300 | ao lado da refinaria | embalagem plástica, náilon, espuma, fibra de carbono, ar líquido
+5. Fábrica de remédio < teoria dos germes; geladeira; química orgânica; *Estação de tratamento de água; *Rede de postes e subestação | 250 | cidade | antibiótico, anticoncepcional, remédio feito por genes
+== Elétrica e eletrônica | Dá motor, luz, rádio e computador | O mundo escurece ao pôr do sol e a notícia viaja a cavalo
+3. Bancada de eletricidade < corrente elétrica; arame; *Laboratório | 3 | cidade | arame encapado, bobina, faísca elétrica, eletroímã, gerador, eletrodo, motor elétrico, telégrafo, transformador, lâmpada, telefone, antena, rádio, bateria, vela de ignição, gravador de som, microfone, alto-falante
+4. Fábrica de lâmpadas e motores < lâmpada; motor elétrico; *Vidraria; *Laminação de chapas e vigas | 200 | cidade com energia | válvula eletrônica, amplificador, tela de tubo, disco de música, guitarra elétrica, câmera de TV, filme de cinema
+5. Fábrica de rádio e televisão < válvula eletrônica; *Fábrica de lâmpadas e motores; *Rede de postes e subestação | 300 | cidade | televisão, radar, placa de circuito, memória magnética, teclado
+5. Fábrica de silício < silício puro; *Fornos elétricos; *Fábrica química | 150 | perto de muita energia e água | painel solar
+6. Sala limpa de chips < sala limpa; silício puro; ácido fluorídrico; *Fábrica de silício; *Estação de tratamento de água | 200 | cidade com energia que não falha | chip
+6. Fábrica de chips < chip; *Sala limpa de chips; *Aeroporto | 800 | cidade com energia que não falha | sensor, LED, eletrônica de potência
+6. Fábrica de bateria < bateria de lítio; *Mina moderna; *Fábrica química | 400 | porto ou rodovia |
+6. Montagem de eletrônicos < *Fábrica de chips; *Fábrica de plástico; *Porto de contêiner | 1000 | porto ou aeroporto | computador pessoal, videogame, celular, tela plana, câmera digital, smartphone, marca-passo, bateria de lítio
+== Barcos, aviões e foguetes | Montam o que é grande demais para uma oficina | Ninguém atravessa o mar nem voa
+2. Praia de fazer barco < tábua; corda; *Oficina de carpinteiro | 6 | praia ou margem | barco a vela
+3. Estaleiro de madeira < barco a vela; guindaste; *Serraria de mão; *Ferraria da vila; *Cais de madeira | 60 | porto | navio de carga, navio de alto-mar
+4. Estaleiro de aço < viga de aço; guindaste; *Laminação de chapas e vigas; *Porto de pedra | 600 | porto com ferrovia | navio a vapor, navio de aço, submarino, contêiner
+4. Fábrica de locomotivas < máquina a vapor; *Usina de aço / *Alto-forno da cidade; *Oficina mecânica | 200 | ferrovia | trem a vapor, trem elétrico
+4. Galpão do aviador < planador; *Oficina mecânica; *Campo de pouso | 6 | campo plano | avião
+5. Fábrica de avião < avião; *Fornos elétricos; *Fábrica de lâmpadas e motores; *Campo de pouso | 800 | ao lado de um aeroporto | avião de metal, turbina de avião, helicóptero, avião de guerra, avião a jato
+6. Fábrica de foguete < foguete; *Fábrica de avião; *Centro de pesquisa | 1500 | perto da base espacial | satélite, traje espacial, estação espacial
+== Armas | Fazem o que o exército usa | O povo luta com o que tem de caça
+3. Arsenal < pólvora; ferraria; *Ferraria da vila; *Casa de fundição | 20 | dentro da muralha | canhão, arma de fogo, mira
+4. Fábrica de armas < peça igual à outra; *Usina de aço; *Fábrica química | 300 | ferrovia | fuzil, tanque
+6. Complexo secreto < física nuclear; *Usina de força a carvão / *Barragem com usina; *Centro de pesquisa; *Mina moderna | 2000 | longe de tudo | urânio enriquecido, bomba nuclear, míssil
+== Roça e criação | Dão comida, fibra, couro e força | Todos vivem procurando comida e não sobra ninguém para inventar
+1. Mato de coleta | 1 | mato | fruta, raiz comestível, grão selvagem, trigo selvagem, arroz selvagem, milho selvagem, batata selvagem, linho, algodão, cana-de-açúcar, uva, café, chá, cacau, tabaco, especiarias, azeitona, papoula, quina, ervas, bolor, cogumelo, mel e cera, ovo, pena, concha
+1. Campo de caça e pesca | 2 | mata, campo ou água | osso, chifre, pele, tendão, sebo, carne, peixe, casulo de seda, lobo, cabra selvagem, carneiro selvagem, boi selvagem, porco-do-mato, ave selvagem, cavalo selvagem, camelo selvagem, gato selvagem, cão
+1. Roça < agricultura | 4 | terra boa perto de água | agricultura, trigo, milho, batata
+2. Curral < corda; *Clareira de corte | 2 | pasto | criação de cabra e ovelha, criação de gado, criação de porco, galinha, cavalo manso, camelo manso, gato em casa, apicultura
+2. Campo irrigado < irrigação; *Roça | 15 | rio | irrigação, arroz, terraço de plantio
+3. Fazenda < arado de madeira / arado de ferro; *Curral; *Celeiro | 20 | terra boa com estrada | esterco na roça, rodízio de culturas
+5. Fazenda com máquinas < trator; adubo químico; *Silo; *Rodovia de asfalto / *Linha de trem a vapor | 8 | planície | semente melhorada
+5. Estufa grande < estufa; *Rede de postes e subestação | 10 | perto da cidade | estufa
+== Preparar comida | Transforma colheita e caça em comida que dura | Metade da comida estraga
+1. Fogo de cozinhar < fogo | 1 | acampamento | comida cozida, carne defumada, sopa de cogumelo, carne salgada, óleo
+1. Pedra de moer < pilão | 1 | acampamento | farinha, pão, macarrão
+2. Cozinha com forno < forno; pote de barro; *Olaria | 2 | casa ou vila | fermento, pão fofo, cozinha com temperos, leite e queijo, manteiga, xícara de café, xícara de chá, chocolate, açúcar
+2. Casa de cerveja e vinho < pote de barro; *Celeiro | 3 | vila | cerveja, vinho
+3. Moinho da vila < roda-d'água / moinho de vento; pilão; *Celeiro | 3 | rio ou morro com vento | moinho d'água
+4. Matadouro e frigorífico < geladeira; *Linha de trem a vapor / *Rodovia de asfalto; *Rede de postes e subestação | 150 | ferrovia | comida congelada
+4. Fábrica de comida < fábrica; caldeira; *Casa de máquinas a vapor; *Galpão | 150 | ferrovia ou estrada | conserva em lata, refrigerante, cigarro, comida industrializada
+== Guardar | Segura a sobra para o inverno, a troca e a oficina | Não há sobra; um inverno ruim mata todos
+1. Depósito do povo < galho | 0 | centro do acampamento |
+2. Celeiro < *Clareira de corte; *Roça; ferramenta de pedra | 1 | vila, chão seco | celeiro
+3. Galpão < carpintaria; prego / corda; *Serraria de mão | 2 | estrada, porto ou oficina |
+4. Silo < concreto / chapa de aço; *Galpão | 2 | fazenda, ferrovia ou porto |
+5. Armazém frio < compressor; geladeira; *Rede de postes e subestação | 10 | porto ou cidade |
+6. Centro de distribuição < computador; caminhão; *Rodovia de asfalto; *Galpão | 200 | rodovia |
+== Água | Mata a sede, rega e move máquina | A vila só cresce colada no rio
+1. Beira do rio < rio | 0 | rio ou lago | água
+2. Poço de água < ferramenta de pedra; corda; cesto | 1 | onde há água no fundo | poço
+3. Cisterna e aqueduto < arco de pedra; argamassa; nível d'água; *Pedreira de mão | 20 | da serra até a cidade | aqueduto
+4. Estação de tratamento de água < areia; bomba d'água; teoria dos germes; *Casa de máquinas a vapor | 15 | rio acima da cidade | tratamento da água, água encanada
+5. Rede de canos < água encanada; *Estação de tratamento de água | 20 | debaixo das ruas |
+== Esgoto e lixo | Tira a sujeira de perto das pessoas | A cidade cresce, a água suja e vem a peste
+1. Monte de lixo | 0 | borda do acampamento |
+2. Vala < ferramenta de pedra | 1 | rua da vila |
+3. Galeria de esgoto < tijolo; argamassa; nível d'água; *Olaria | 15 | debaixo da cidade | esgoto, banheiro com descarga
+5. Estação de esgoto < bomba d'água; biologia; *Rede de postes e subestação | 20 | rio abaixo da cidade |
+5. Aterro e reciclagem < caminhão; cuidado com a natureza | 40 | fora da cidade | reciclagem
+== Estradas | Levam gente e carga | O minério não chega ao forno e a colheita não chega à cidade
+1. Trilha | 0 | onde se passa muito a pé |
+2. Caminho de terra < ferramenta de pedra; *Trilha | 6 | entre vilas |
+3. Estrada de pedra < estrada; *Pedreira de mão; *Caminho de terra | 40 | entre cidades | estrada, calçamento de pedra
+5. Rodovia de asfalto < asfalto; *Refinaria; *Estrada de pedra | 100 | entre cidades | asfalto
+5. Posto e oficina de carro < posto de gasolina; *Rodovia de asfalto; *Tanques de combustível | 5 | rodovia | posto de gasolina
+== Pontes e túneis | Passam rio, vale e montanha | Cada rio é uma fronteira
+1. Tronco deitado < machado | 2 | riacho |
+2. Ponte de madeira < ponte; *Oficina de carpinteiro | 12 | rio estreito | ponte
+3. Ponte de pedra < arco de pedra; *Pedreira de mão; *Forno de cal | 40 | rio médio | 
+4. Ponte de ferro < ferro fundido / viga de aço; rebite; engenharia; *Alto-forno da cidade | 100 | rio largo ou vale |
+4. Túnel de serra < explosivo de mina; tijolo / viga de aço; engenharia | 150 | montanha | túnel
+5. Ponte pendurada em cabos < cabo de aço; concreto armado; *Laminação de chapas e vigas | 250 | boca de rio ou braço de mar |
+== Portos | Carregam muito peso de uma vez, para longe | Povos do outro lado do mar nunca se conhecem
+1. Praia de encostar < canoa / jangada | 0 | praia ou margem calma |
+2. Cais de madeira < carpintaria; *Praia de encostar; *Clareira de corte | 8 | margem calma e funda |
+3. Porto de pedra < guindaste; *Cais de madeira; *Pedreira de mão; *Galpão | 50 | baía |
+3. Farol < muro de pedra; óleo; *Porto de pedra | 2 | ponta de pedra no mar |
+4. Porto a vapor < guindaste; máquina a vapor; *Porto de pedra; *Linha de trem a vapor | 200 | baía com ferrovia |
+5. Porto de contêiner < contêiner; concreto armado; *Porto a vapor; *Rodovia de asfalto | 400 | baía funda |
+4. Canal com comportas < portão; nível d'água; engenharia; *Forno de cimento | 300 | entre dois rios ou mares |
+== Trens | Levam minério, carvão e multidões | A fábrica só pode ficar ao lado da mina
+3. Linha de carroças em trilho < trilho; *Alto-forno da cidade | 15 | da mina ao porto |
+4. Linha de trem a vapor < trem a vapor; *Linha de carroças em trilho; *Ponte de pedra / *Ponte de ferro | 200 | terreno quase plano |
+4. Estação de trem < tijolo; vidro plano; *Linha de trem a vapor | 20 | centro da cidade |
+5. Linha de trem elétrico < trem elétrico; *Rede de postes e subestação; *Linha de trem a vapor | 150 | entre cidades grandes |
+5. Metrô da cidade < túnel; *Linha de trem elétrico | 300 | debaixo da cidade grande | metrô
+== Ar e espaço | Ligam lugares distantes em horas | O avião não tem onde pousar
+4. Campo de pouso < estrada | 5 | campo plano sem árvore |
+5. Aeroporto < aeroporto; *Campo de pouso; *Tanques de combustível; *Rodovia de asfalto | 300 | plano, fora da cidade | aeroporto
+6. Base espacial < radar; computador; ar líquido; *Aeroporto; *Centro de pesquisa | 1000 | beira do mar, longe de gente | foguete, viagem à Lua
+== Energia | Move as máquinas e acende as cidades | Tudo depende de braço e de bicho
+1. Braço e bicho | 1 | qualquer lugar |
+2. Roda-d'água no rio < roda; carpintaria; *Oficina de carpinteiro | 3 | rio com queda | roda-d'água
+4. Casa de máquinas a vapor < máquina a vapor; caldeira; carvão mineral; *Poço de mina; *Oficina mecânica | 10 | perto de água, com carvão chegando |
+4. Rede de gás da rua < iluminação a gás; *Coqueria | 30 | cidade | iluminação a gás
+5. Usina de força a carvão < gerador; turbina a vapor; *Casa de máquinas a vapor; *Linha de trem a vapor / *Porto de pedra | 150 | rio, com ferrovia ou porto | usina a carvão
+5. Barragem com usina < represa; gerador; *Forno de cimento / *Fábrica de cimento | 400 | vale de rio forte | represa, usina de rio
+5. Rede de postes e subestação < transformador; porcelana; arame; *Usina de força a carvão / *Barragem com usina | 60 | da usina até a cidade | rede elétrica
+6. Usina nuclear do país < usina nuclear; *Complexo secreto / *Centro de pesquisa; *Rede de postes e subestação | 800 | água fria, longe da cidade | usina nuclear
+6. Campo de sol e vento < painel solar / turbina eólica; *Rede de postes e subestação | 20 | lugar aberto | turbina eólica
+== Notícia e ligação | Leva o saber de um lugar ao outro | A mesma coisa é inventada e perdida dez vezes
+1. Fogo de sinal < fogo | 1 | alto do morro |
+2. Casa do mensageiro < correio; *Caminho de terra | 4 | estrada |
+4. Linha de telégrafo < telégrafo; *Clareira de corte; *Estrada de pedra | 30 | ao longo da estrada ou do trem |
+4. Central de telefone < telefone; *Bancada de eletricidade; *Linha de telégrafo | 40 | cidade |
+4. Tipografia < imprensa; *Oficina de papel; *Casa de fundição | 8 | cidade |
+3. Oficina do impressor < tipo móvel; prensa; *Oficina de papel | 4 | cidade | tipo móvel, imprensa, livro impresso, partitura, enciclopédia
+5. Torre de rádio e TV < emissora de rádio; *Rede de postes e subestação | 40 | alto do morro | emissora de rádio
+6. Torre de celular < antena de celular; *Rede de postes e subestação; *Central de telefone | 5 | espalhada por toda parte | antena de celular
+6. Centro de dados < computador pessoal; ar-condicionado; *Central de telefone; *Rede de postes e subestação | 60 | energia barata e lugar frio | internet, site, rede social, inteligência artificial
+6. Cabo no fundo do mar < fibra óptica; navio de aço; *Porto a vapor | 80 | de um lado ao outro do mar |
+== Morar | Protege do frio, da chuva e do bicho | A criança morre no inverno
+1. Abrigo de galhos em pé < galho; folha | 1 | acampamento | abrigo de galhos
+1. Cabana de estacas < abrigo de galhos; ferramenta de pedra; *Mata de catar galho | 3 | acampamento | cabana
+2. Casa de barro da vila < cabana; argila | 4 | vila | casa de barro
+3. Casa de tijolo da cidade < tijolo; argamassa; *Olaria; *Forno de cal | 8 | cidade | casa de tijolo
+4. Prédio de andares < tijolo; viga de aço / carpintaria; *Casa de tijolo da cidade; *Forno de cal; medida | 40 | cidade cheia |
+5. Casa ligada às redes < casa moderna; *Rede de canos; *Rede de postes e subestação; *Galeria de esgoto | 10 | cidade | casa moderna
+5. Torre de vidro e aço < elevador; concreto armado; *Laminação de chapas e vigas; *Rede de postes e subestação; *Rede de canos | 300 | centro de cidade enorme | arranha-céu
+== Erguer obras | Junta gente, andaime e máquina para levantar o resto | Nada maior que uma casa fica de pé
+1. Obra no braço < pedra | 3 | onde vai a obra | muro de pedra
+3. Canteiro de pedra < rampa e rolos; esquadro; *Pedreira de mão | 100 | onde vai a obra | arco de pedra, templo grande, muralha, castelo, catedral
+5. Canteiro com máquinas < guindaste; caminhão; concreto armado; *Forno de cimento | 200 | onde vai a obra |
+== Vender e guardar dinheiro | Faz a sobra de um chegar em quem precisa | Quem faz machado bom morre sem ter o que comer
+1. Chão de troca < troca | 0 | entre dois acampamentos |
+2. Praça da feira < feira; *Caminho de terra | 2 | cruzamento de caminhos |
+3. Rua de lojas < loja; *Estrada de pedra; *Galpão | 20 | centro da cidade |
+3. Casa da moeda < moeda; *Casa de fundição | 6 | perto de quem manda |
+3. Casa do banco < banco; fechadura; muro de pedra | 5 | cidade |
+5. Supermercado de bairro < supermercado; *Armazém frio; *Rodovia de asfalto | 40 | cidade |
+== Mandar, julgar e proteger | Dão ordem quando já não se conhece todo mundo | Cada briga vira vingança de família
+1. Roda do conselho < conselho | 0 | centro do acampamento |
+2. Casa do chefe < chefe; *Casa de barro da vila | 3 | vila |
+3. Palácio < rei; *Canteiro de pedra | 80 | capital |
+3. Tribunal e prisão < juiz; prisão; *Casa de tijolo da cidade | 15 | cidade |
+3. Quartel dos bombeiros < bombeiro; *Poço de água / *Rede de canos | 10 | cidade |
+4. Sede do governo < votação; imposto; *Prédio de andares | 100 | capital |
+== Defesa | Segura ataque e guarda a tropa | Um só ataque acaba com o povo
+1. Cerca de espinho < galho | 2 | em volta do acampamento |
+2. Paliçada < machado; *Clareira de corte | 15 | em volta da vila |
+3. Muralha com portão < muralha; portão; *Canteiro de pedra | 100 | em volta da cidade |
+3. Quartel < exército; *Casa de tijolo da cidade | 50 | cidade ou fronteira | cavalaria
+4. Forte com canhões < canhão; *Arsenal; *Canteiro de pedra | 100 | fronteira ou porto |
+5. Base militar < radar; tanque; *Campo de pouso; *Rodovia de asfalto | 1000 | fronteira |
+== Aprender e pesquisar | Guarda e aumenta o que se sabe | Quando o velho morre, o que ele sabia vai junto
+1. Roda da fogueira < fogo | 1 | acampamento | música, risco para lembrar, anotação, medida, calendário
+2. Casa de quem anota < anotação; *Casa de barro da vila | 2 | vila | alfabeto, código de sinais, número escrito, matemática, zero, geometria, relógio de sol, pergaminho, livro copiado à mão, mapa, testar e anotar, curiosidade anotada, astronomia
+3. Escola da vila < escola; *Casa de barro da vila / *Casa de tijolo da cidade | 2 | vila | álgebra, filosofia, desenho técnico, lógica
+3. Casa dos livros < biblioteca; *Casa de tijolo da cidade | 4 | cidade | método científico
+4. Universidade da cidade < universidade; *Casa dos livros | 60 | cidade grande | física, engenharia, matemática avançada, estatística, biologia, evolução das espécies, fóssil estudado, genética, termodinâmica, som como onda, aerodinâmica, física do eletromagnetismo, relatividade, física quântica, previsão do tempo, teoria dos germes
+4. Observatório < telescópio; *Universidade da cidade | 5 | alto do morro |
+5. Centro de pesquisa < física quântica; *Universidade da cidade; *Rede de postes e subestação; *Laboratório | 300 | cidade grande | física nuclear, ciência dos materiais, transistor, silício puro, laser, computador, programa de computador, linguagem de programação, sala limpa, filtro de ar, fibra óptica, rede de computadores, relógio atômico, GPS, combustível de foguete, leitura do DNA, robô de fábrica
+== Curar | Faz mais gente viver até ficar velha | Uma febre leva metade das crianças
+1. Canto do doente | 1 | perto do fogo | ajuda no parto, parteira
+2. Casa de cura < remédio de ervas; *Cabana de estacas / *Casa de barro da vila | 2 | vila | cirurgia antiga, estudo do corpo, dentista
+3. Hospital da cidade < hospital; *Casa de tijolo da cidade; *Poço de água | 30 | cidade | limpeza das mãos, fervura contra germes
+5. Hospital com cirurgia < cirurgia limpa; *Rede de canos; *Rede de postes e subestação | 300 | cidade | raio X, transfusão de sangue, ambulância, transplante, ressonância
+4. Sala de operação < anestesia; teoria dos germes; *Hospital da cidade | 6 | cidade | cirurgia limpa
+== Fé e memória | Juntam o povo e guardam os mortos | Os mortos ficam no mato e as pessoas se sentem sozinhas
+1. Chão dos mortos < enterro | 0 | fora do acampamento |
+1. Pedra sagrada < ritual | 1 | lugar que impressiona |
+2. Casa de oração < religião organizada; *Casa de barro da vila | 2 | vila |
+3. Templo da cidade < templo grande; *Canteiro de pedra | 20 | centro da cidade |
+== Diversão e arte | Dão alegria, encontro e orgulho | O povo trabalha, briga e adoece mais
+1. Terreiro de festa < festa | 0 | acampamento |
+2. Ateliê < tinta mineral; *Casa de barro da vila | 1 | vila | quadro a óleo
+3. Teatro da cidade < teatro; *Canteiro de pedra | 30 | cidade |
+4. Campo de jogo com arquibancada < esporte; carpintaria / concreto | 20 | cidade |
+5. Cinema < filme de cinema; *Rede de postes e subestação | 8 | cidade | desenho animado
+5. Parque com brinquedos < parque de diversões; *Rede de postes e subestação | 60 | cidade | parque de diversões
