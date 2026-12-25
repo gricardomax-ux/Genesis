@@ -4,6 +4,7 @@
  * Roda ticks fixos (TICK_DT) na velocidade pedida e manda para a tela,
  * no máximo ~30 vezes por segundo, só o necessário em arrays transferíveis.
  */
+import { tocosPerto } from './mundo/arvores';
 import type { AldeiaVista, ModoCamada, MsgDaSim, MsgParaSim } from '../shared/protocolo';
 import { coresDaCamada, crencasComuns } from './social/camadas';
 import { aldeiasNoMapa } from './social/aldeias';
@@ -128,12 +129,16 @@ function enviarQuadro(agora: number): void {
   const animais = sim.animais.quadro();
   transf.push(animais.buffer);
   let construcoes: Float32Array | undefined;
+  let montes: Float32Array | undefined;
+  let tocos: Float64Array | undefined;
   if (
     sim.construcoes.versao !== versaoConstrucoesEnviada ||
     agora - ultimoConstrucoes > INTERVALO_CONSTRUCOES_MS
   ) {
     construcoes = sim.construcoes.quadro();
-    transf.push(construcoes.buffer);
+    montes = sim.montes();
+    tocos = tocosPerto(sim, olhar.x, olhar.z, olhar.dist < 800 ? 560 : 0);
+    transf.push(construcoes.buffer, montes.buffer, tocos.buffer);
     versaoConstrucoesEnviada = sim.construcoes.versao;
     ultimoConstrucoes = agora;
   }
@@ -172,6 +177,8 @@ function enviarQuadro(agora: number): void {
       frutas,
       animais,
       construcoes,
+      montes,
+      tocos,
       eventos: eventos.length ? eventos.slice(-30) : undefined,
       baloes: baloes.length ? baloes : undefined,
       clima: sim.ceus && olhar.dist > 2500 ? 'limpo' : sim.climaEm(olhar.x, olhar.z),

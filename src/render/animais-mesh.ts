@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { MAX_ANIMAIS } from '../sim/mundo/animais';
 import { bola, constante, corDe, juntar, moldar, tubo, type Anel } from './formas';
-import { AMBIENTE, RUIDO } from './texturas';
+import { GLSL_MATERIAIS, PILHA, Tx, vestir } from './materiais';
+import { AMBIENTE } from './texturas';
 
 /** Quantos de cada tipo cabem na tela. */
 const NA_TELA = 500;
@@ -17,7 +18,7 @@ const PENDURADO = 3;
 /** Junta a cor e o movimento da peça: [parte, fase da perna, altura do eixo, z do eixo]. */
 function peca(g: THREE.BufferGeometry, cor: string, parte = TRONCO, fase = 0, eixoY = 0, eixoZ = 0) {
   constante(g, 'membro', [parte, fase, eixoY, eixoZ]);
-  return corDe(g, 'color', cor);
+  return vestir(corDe(g, 'color', cor), Tx.Pelo);
 }
 
 /** As quatro patas, cada uma no seu tempo (trote: diagonais juntas). */
@@ -443,6 +444,18 @@ function mamute(elefante = false): THREE.BufferGeometry {
   return juntar(l);
 }
 
+/** Veado, javali e mamute abatidos, deitados de lado. */
+export function geometriasMortas(): THREE.BufferGeometry[] {
+  return [cervo(), javali(), mamute()].map((g, k) => {
+    g.deleteAttribute('membro');
+    g.rotateZ(Math.PI / 2);
+    g.computeBoundingBox();
+    // A pata de cima cai um pouco: o corpo assenta no chão.
+    g.translate(g.boundingBox!.max.x / 2, -g.boundingBox!.min.y - 0.03 * (k + 1), 0);
+    return g;
+  });
+}
+
 /** Bicho novo e sem galhada, para o curral. */
 export function geometriaCria(): THREE.BufferGeometry {
   const g = javali();
@@ -454,7 +467,7 @@ function material(): THREE.MeshLambertMaterial {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   mat.onBeforeCompile = (s) => {
     s.uniforms.uTempo = AMBIENTE.uTempo;
-    s.uniforms.uRuido = RUIDO;
+    s.uniforms.uPilha = PILHA;
     s.vertexShader = s.vertexShader
       .replace(
         '#include <common>',
@@ -462,7 +475,9 @@ function material(): THREE.MeshLambertMaterial {
         attribute vec4 membro;
         attribute vec4 iAndar; // distância andada (ângulo da passada), quanto anda (0 a 1), corrida, fase
         uniform float uTempo;
-        varying vec3 vPelo;
+        attribute vec3 tex;
+        varying vec3 vTex;
+        varying vec3 vOlho;
         void girar(inout vec3 p, inout vec3 n, float y, float z, float a) {
           float c = cos(a), s = sin(a);
           vec2 d = vec2(p.y - y, p.z - z);
@@ -494,17 +509,25 @@ function material(): THREE.MeshLambertMaterial {
           }
           if (membro.x < 1.5) corpo.y += abs(cos(iAndar.x)) * 0.03 * iAndar.y * (1.0 + iAndar.z * 2.0);
         }
-        vPelo = position;`,
+        vTex = tex;`,
       )
-      .replace('#include <begin_vertex>', 'vec3 transformed = corpo;');
+      .replace('#include <begin_vertex>', 'vec3 transformed = corpo;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvOlho = mvPosition.xyz;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vPelo;\nuniform sampler2D uRuido;')
+      .replace(
+        '#include <common>',
+        `#include <common>\nvarying vec3 vTex;\nvarying vec3 vOlho;\n${GLSL_MATERIAIS}`,
+      )
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        float fio = texture2D(uRuido, vec2(vPelo.z * 0.9 + vPelo.x * 0.4, vPelo.y * 0.35)).g;
-        float mancha = texture2D(uRuido, vPelo.zy * 0.4).r;
-        diffuseColor.rgb *= 0.25 + fio * 0.9 + mancha * 0.6;`,
+        vec4 tMat = lerMaterial(vTex.xy, vTex.z);
+        diffuseColor.rgb = tingir(diffuseColor.rgb, tMat);`,
+      )
+      .replace(
+        '#include <normal_fragment_begin>',
+        `#include <normal_fragment_begin>
+        normal = relevo(normal, vOlho, vTex.xy, tMat, 0.7);`,
       );
   };
   return mat;

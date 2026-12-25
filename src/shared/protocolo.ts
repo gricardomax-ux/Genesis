@@ -257,8 +257,12 @@ export type MsgDaSim =
       frutas?: Float32Array;
       /** [x, z, rumo, tipo, espaço] por animal vivo. */
       animais: Float32Array;
-      /** Construções [tipo, x, z, valor, rot, grupo], enviadas de vez em quando. */
+      /** Construções (ver CAMPOS_CONSTRUCAO), enviadas de vez em quando. */
       construcoes?: Float32Array;
+      /** Materiais empilhados no chão: [x, z, material, quantos]. Vem junto com as construções. */
+      montes?: Float32Array;
+      /** Árvores cortadas perto da câmera: [identidade, quanto já rebrotou (0 a 1)]. */
+      tocos?: Float64Array;
       /** Acontecimentos novos do diário. */
       eventos?: EventoVisto[];
       /** Alguém teve uma ideia: balão sobre a cabeça. */

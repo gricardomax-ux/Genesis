@@ -74,7 +74,7 @@ export class Planeta {
   readonly detalhes: DetalhesTerra;
   private trilhas: THREE.DataTexture | null = null;
   private readonly chao: ChaoTerra;
-  private readonly mato: MatoTerra;
+  readonly mato: MatoTerra;
 
   private constructor(
     private readonly cena: Cena,
@@ -111,7 +111,7 @@ export class Planeta {
   mostrar(): void {
     this.visivel = this.grupo.visible = this.camera.ativa = true;
     this.ceu.comEstrelas = false;
-    this.ceu.definirMateriais([this.mato.material]);
+    this.ceu.definirMateriais([this.mato.material, this.mato.deperto]);
   }
 
   /** Sai de cena, sem jogar nada fora: baixar e montar a Terra demora. */

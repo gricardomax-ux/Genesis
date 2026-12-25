@@ -11,6 +11,7 @@ import { BERCO, Bioma, type ConfigMundo, type DadosCenario, type DadosTerreno } 
 import { acimaDaAgua, alturaEm, indiceMaisProximo } from './shared/terreno-util';
 import { dataDoTempo } from './shared/calendario';
 import { CAMPOS_QUADRO, MAX_PESSOAS } from './sim/constantes';
+import { CAMPOS_CONSTRUCAO, CAMPOS_MONTE } from './sim/mundo/construcoes';
 import { Cena } from './render/cena';
 import { criarMeshTerreno } from './render/terreno-mesh';
 import { CenarioMesh } from './render/cenario-mesh';
@@ -71,6 +72,7 @@ let cenario: CenarioMesh | null = null;
 let noMundo = false;
 let tempoMundo = 0;
 let ultimasConstrucoes: Float32Array = new Float32Array(0);
+let ultimosMontes: Float32Array = new Float32Array(0);
 
 /** O globo, baixado e montado uma vez só. */
 let planeta: Planeta | null = null;
@@ -663,7 +665,17 @@ function aoMudarAncora(movimento: THREE.Matrix4): void {
   if (!planeta.noChao) return;
   pessoas.remedir(gentePerto(penultimasPosicoes), gentePerto(ultimasPosicoes));
   animais.receber(planeta.paraCenaPerto(ultimosAnimais, 5, 0));
-  construcoes.receber(planeta.paraCenaPerto(ultimasConstrucoes, 6, 1));
+  porConstrucoes();
+}
+/** Construções e montes de material, com os lugares da cena. */
+function porConstrucoes(): void {
+  if (!naTerra) {
+    construcoes.receber(ultimasConstrucoes);
+    construcoes.receberMontes(ultimosMontes);
+  } else if (gente.visible) {
+    construcoes.receber(planeta!.paraCenaPerto(ultimasConstrucoes, CAMPOS_CONSTRUCAO, 1));
+    construcoes.receberMontes(planeta!.paraCenaPerto(ultimosMontes, CAMPOS_MONTE, 0));
+  }
 }
 const gentePerto = (d: Float32Array) => planeta!.paraCenaPerto(d, CAMPOS_QUADRO, 0, -1);
 
@@ -973,8 +985,10 @@ worker.onmessage = (ev: MessageEvent<MsgDaSim>) => {
       else if (gente.visible) animais.receber(planeta!.paraCenaPerto(msg.animais, 5, 0));
       if (msg.construcoes) {
         ultimasConstrucoes = msg.construcoes;
-        if (!naTerra) construcoes.receber(msg.construcoes);
-        else if (gente.visible) construcoes.receber(planeta!.paraCenaPerto(msg.construcoes, 6, 1));
+        ultimosMontes = msg.montes!;
+        porConstrucoes();
+        if (naTerra) planeta!.mato.receberTocos(msg.tocos!);
+        else cenario?.receberTocos(msg.tocos!);
       }
       if (msg.trilhas) definirTrilhas(msg.trilhas);
       if (msg.trilhasTerra && naTerra) planeta!.definirTrilhas(msg.trilhasTerra);
@@ -1273,7 +1287,7 @@ if (debug) {
       /** Aproxima a câmera da n-ésima construção do tipo dado. */
       verConstrucao(tipo: number, n = 0, dist = 30, incl?: number) {
         let k = 0;
-        for (let o = 0; o < ultimasConstrucoes.length; o += 6) {
+        for (let o = 0; o < ultimasConstrucoes.length; o += CAMPOS_CONSTRUCAO) {
           if (ultimasConstrucoes[o] !== tipo) continue;
           if (k++ === n) {
             camera.posicionar(ultimasConstrucoes[o + 1], ultimasConstrucoes[o + 2], dist);

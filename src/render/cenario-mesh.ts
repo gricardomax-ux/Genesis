@@ -1,25 +1,79 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { DadosCenario, DadosTerreno } from '../shared/tipos';
+import { tubo } from './formas';
+import { Tx, vestir } from './materiais';
 import { materialNatural } from './texturas';
 import { alturaEm } from '../shared/terreno-util';
 
-/** Pinta uma geometria inteira de uma cor (atributo "color"), para juntar peças num só desenho. */
-export function pintar(geo: THREE.BufferGeometry, cor: string): THREE.BufferGeometry {
+/**
+ * Pinta uma geometria inteira de uma cor (atributo "color") e diz de que material ela é, para juntar
+ * peças num só desenho. `folha`: tamanho em metros do `uv` da peça (ver `vestir`).
+ */
+export function pintar(
+  geo: THREE.BufferGeometry,
+  cor: string,
+  material: Tx = Tx.Liso,
+  folha?: [number, number],
+): THREE.BufferGeometry {
   const g = geo.index ? geo.toNonIndexed() : geo;
+  if (geo.userData.medida) g.userData.medida = geo.userData.medida;
   const c = new THREE.Color(cor);
   const n = g.getAttribute('position').count;
   const cores = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) cores.set([c.r, c.g, c.b], i * 3);
   g.setAttribute('color', new THREE.BufferAttribute(cores, 3));
+  vestir(g, material, folha);
   g.deleteAttribute('uv');
+  g.userData = {};
   return g;
 }
 
-export function tronco(altura: number): THREE.BufferGeometry {
-  const g = new THREE.CylinderGeometry(0.25, 0.4, altura, 5);
-  g.translate(0, altura / 2, 0);
-  return pintar(g, '#6b4a2f');
+/** Tronco com raízes no pé, um pouco torto, e os galhos que sustentam a copa. */
+export function tronco(
+  altura: number,
+  galhos: [number, number, number][] = [],
+  casca: Tx = Tx.Casca,
+  cor = '#7a5a40',
+  lados = 7,
+): THREE.BufferGeometry {
+  const t = altura;
+  const l = [
+    pintar(
+      tubo(
+        [
+          [0, -0.1, 0, 0.56],
+          [0.01, t * 0.07, 0.02, 0.38],
+          [0.07, t * 0.4, -0.04, 0.3],
+          [-0.03, t * 0.75, 0.05, 0.25],
+          [0.02, t, 0, 0.17],
+        ],
+        lados,
+        0,
+        true,
+      ),
+      cor,
+      casca,
+    ),
+  ];
+  for (const [x, y, z] of galhos)
+    l.push(
+      pintar(
+        tubo(
+          [
+            [0, t * 0.62, 0, 0.17],
+            [x * 0.45, t * 0.62 + (y - t * 0.62) * 0.6, z * 0.45, 0.12],
+            [x, y, z, 0.05],
+          ],
+          5,
+          0,
+          true,
+        ),
+        cor,
+        casca,
+      ),
+    );
+  return mergeGeometries(l)!;
 }
 
 /** Cacho de frutas de uma árvore frutífera (desenhado à parte para sumir quando colhido). */
@@ -67,12 +121,13 @@ export function folhagem(
   cor: string,
   base = 0.45,
   detalhe = 1,
+  material: Tx = Tx.Folhas,
 ): THREE.BufferGeometry {
   const g = mergeGeometries(
     tufos.map(([x, y, z, r]) => {
       const t = amassar(new THREE.IcosahedronGeometry(r, detalhe), 0.34);
       t.translate(x, y, z);
-      return pintar(t, cor);
+      return pintar(t, cor, material);
     }),
   )!;
   g.computeBoundingBox();
@@ -94,46 +149,100 @@ export function folhagem(
   return g;
 }
 
+/** Pinheiro: andares de galhos caídos, cada um com a ponta irregular. */
+function pinheiro(): THREE.BufferGeometry {
+  const camadas: THREE.BufferGeometry[] = [];
+  const andares = 7;
+  for (let c = 0; c < andares; c++) {
+    const q = c / (andares - 1);
+    const r = 2.45 * (1 - q) ** 0.85 + 0.35;
+    const cone = new THREE.ConeGeometry(r, 1.75, 11, 2, true);
+    const p = cone.getAttribute('position');
+    for (let i = 0; i < p.count; i++) {
+      const barra = (0.875 - p.getY(i)) / 1.75;
+      const a = Math.atan2(p.getX(i), p.getZ(i));
+      const ponta = 1 + Math.sin(a * 5 + c * 2.1) * 0.16 * barra + Math.sin(a * 11 + c) * 0.07 * barra;
+      p.setXYZ(i, p.getX(i) * ponta, p.getY(i) - barra * barra * 0.35, p.getZ(i) * ponta);
+    }
+    cone.rotateY(c * 1.3);
+    cone.translate(0, 2.35 + q * 5.4, 0);
+    cone.computeVertexNormals();
+    const g = pintar(cone, c % 2 ? '#335f36' : '#2b5431', Tx.Capim, [r * 4, 2]);
+    // Miolo escuro, ponta clara.
+    const cor = g.getAttribute('color') as THREE.BufferAttribute;
+    const pos = g.getAttribute('position');
+    for (let i = 0; i < pos.count; i++) {
+      const luz = 0.6 + 0.6 * Math.min(1, Math.hypot(pos.getX(i), pos.getZ(i)) / r);
+      cor.setXYZ(i, cor.getX(i) * luz, cor.getY(i) * luz, cor.getZ(i) * luz);
+    }
+    camadas.push(g);
+  }
+  return mergeGeometries([tronco(6.4, [], Tx.Casca, '#7b5138'), ...camadas])!;
+}
+
 /** Árvore comum, frutífera e pinheiro. */
 export function geometriasArvores(): THREE.BufferGeometry[] {
   const comum = mergeGeometries([
-    tronco(4),
+    tronco(4.6, [
+      [1.3, 4.5, 0.5],
+      [-1.3, 4.7, 0.6],
+      [0.1, 4.4, -1.4],
+    ]),
     folhagem(
       [
-        [0.2, 5.9, 0, 2.1],
-        [1.5, 4.7, 0.6, 1.6],
-        [-1.4, 4.9, 0.7, 1.7],
-        [0, 4.6, -1.5, 1.6],
+        [0.2, 6.3, 0, 1.75],
+        [1.6, 4.9, 0.6, 1.45],
+        [-1.5, 5.1, 0.7, 1.5],
+        [0.1, 4.8, -1.6, 1.45],
+        [0.5, 5.3, 1.5, 1.25],
+        [-0.9, 6.0, -0.8, 1.3],
       ],
-      '#467a31',
+      '#4f8636',
     ),
   ])!;
   const frutifera = mergeGeometries([
-    tronco(3.2),
+    tronco(3.6, [
+      [1.1, 3.8, 0.6],
+      [-1.0, 3.8, -0.4],
+    ]),
     folhagem(
       [
-        [0, 4.9, 0, 1.9],
-        [1.2, 4, 0.7, 1.4],
-        [-1.1, 4, -0.5, 1.5],
+        [0, 5.1, 0, 1.6],
+        [1.3, 4.1, 0.7, 1.3],
+        [-1.2, 4.1, -0.5, 1.4],
+        [0.2, 4.1, -1.3, 1.15],
+        [-0.3, 4.3, 1.3, 1.2],
       ],
-      '#5d9238',
+      '#649c3d',
     ),
   ])!;
-  const camadas: THREE.BufferGeometry[] = [];
-  for (let c = 0; c < 5; c++) {
-    const cone = amassar(new THREE.ConeGeometry(2.5 - c * 0.45, 2.3, 9, 1, true), 0.22);
-    cone.rotateY(c * 1.3);
-    cone.translate(0, 2.6 + c * 1.25, 0);
-    // Ponta dos galhos mais clara, miolo escuro.
-    const g = pintar(cone, '#2c5a33');
-    camadas.push(g);
-  }
-  const pinheiro = mergeGeometries([tronco(2.4), ...camadas])!;
-  return [comum, frutifera, pinheiro];
+  return [comum, frutifera, pinheiro()];
+}
+
+/** O que fica no chão depois que a árvore cai: o corte claro, com os anéis à mostra. */
+export function geometriaToco(): THREE.BufferGeometry {
+  const topo = new THREE.CircleGeometry(0.4, 9).rotateX(-Math.PI / 2).translate(0, 0.46, 0);
+  return mergeGeometries([
+    pintar(
+      tubo(
+        [
+          [0, -0.2, 0, 0.62],
+          [0, 0.08, 0, 0.44],
+          [0, 0.47, 0, 0.39],
+        ],
+        9,
+        0.08,
+        true,
+      ),
+      '#7a5a40',
+      Tx.Casca,
+    ),
+    pintar(topo, '#c79a62', Tx.Topo, [0.5, 0.5]),
+  ])!;
 }
 
 export function geometriaPedra(): THREE.BufferGeometry {
-  const geo = pintar(amassar(new THREE.IcosahedronGeometry(1.05, 1), 0.3), '#a39c92');
+  const geo = pintar(amassar(new THREE.IcosahedronGeometry(1.05, 1), 0.3), '#a39c92', Tx.Pedra);
   geo.computeVertexNormals();
   return geo.scale(1.2, 0.7, 1);
 }
@@ -145,7 +254,7 @@ export function geometriaCaverna(): THREE.BufferGeometry {
   rocha.translate(0, 1.5, -4.5);
   const boca = new THREE.CircleGeometry(2.6, 10, 0, Math.PI);
   boca.translate(0, 0, 1.7);
-  return mergeGeometries([pintar(rocha, '#7d776f'), pintar(boca, '#0d0b0a')])!;
+  return mergeGeometries([pintar(rocha, '#8d867c', Tx.Pedra), pintar(boca, '#0d0b0a')])!;
 }
 
 export interface PontoNaRocha {
@@ -191,6 +300,10 @@ export class CenarioMesh {
   /** Para cada fonte de comida (na ordem da simulação): índice da instância do arbusto, ou -1. */
   private instanciaArbusto: number[] = [];
   private nFrutiferas = 0;
+  /** De cada árvore da simulação: em que malha está e como é quando inteira. */
+  private deArvore: { inst: THREE.InstancedMesh; k: number; base: THREE.Matrix4 }[] = [];
+  private readonly tocos: THREE.InstancedMesh;
+  private cortadas = new Map<number, number>();
 
   constructor(t: DadosTerreno, c: DadosCenario) {
     const mat = materialNatural({ side: THREE.DoubleSide }, 'planta');
@@ -205,6 +318,7 @@ export class CenarioMesh {
     // Árvores: um InstancedMesh por tipo.
     const geos = geometriasArvores();
     const contagem = [0, 0, 0];
+    this.deArvore = new Array(c.arvores.length / 4);
     for (let i = 0; i < c.arvores.length; i += 4) contagem[c.arvores[i + 3]]++;
     this.nFrutiferas = contagem[1];
     geos.forEach((geo, tipo) => {
@@ -223,6 +337,7 @@ export class CenarioMesh {
         // Cada árvore com um tom um pouco diferente.
         const v = acaso(x, 0, z);
         inst.setColorAt(k, matiz.setRGB(0.8 + v * 0.5, 0.85 + acaso(z, 1, x) * 0.3, 0.75 + v * 0.2));
+        this.deArvore[i / 4] = { inst, k, base: m.clone() };
         inst.setMatrixAt(k++, m);
         if (tipo === 1) this.matrizesFrutas.push(m.clone());
       }
@@ -238,6 +353,11 @@ export class CenarioMesh {
       this.frutas.computeBoundingSphere();
       this.grupo.add(this.frutas);
     }
+
+    this.tocos = new THREE.InstancedMesh(geometriaToco(), mat, MAX_TOCOS);
+    this.tocos.count = 0;
+    this.tocos.frustumCulled = false;
+    this.grupo.add(this.tocos);
 
     // Pedras.
     const nPedras = c.pedras.length / 4;
@@ -315,6 +435,28 @@ export class CenarioMesh {
     }
   }
 
+  /** Árvores cortadas: [identidade, quanto já rebrotou (0 = só o toco)]. */
+  receberTocos(dados: Float64Array): void {
+    const novas = new Map<number, number>();
+    for (let k = 0; k < dados.length; k += 2) novas.set(dados[k], dados[k + 1]);
+    const m = new THREE.Matrix4();
+    const por = (id: number, tam: number) => {
+      const a = this.deArvore[id];
+      if (!a) return;
+      a.inst.setMatrixAt(a.k, m.copy(a.base).scale(new THREE.Vector3(tam, tam, tam)));
+      a.inst.instanceMatrix.needsUpdate = true;
+    };
+    for (const id of this.cortadas.keys()) if (!novas.has(id)) por(id, 1);
+    this.tocos.count = 0;
+    for (const [id, tam] of novas) {
+      if (this.cortadas.get(id) !== tam) por(id, tam);
+      if (tam < 0.45 && this.deArvore[id] && this.tocos.count < MAX_TOCOS)
+        this.tocos.setMatrixAt(this.tocos.count++, m.copy(this.deArvore[id].base));
+    }
+    this.tocos.instanceMatrix.needsUpdate = true;
+    this.cortadas = novas;
+  }
+
   /** Atualiza as frutas visíveis conforme os níveis (0 a 255) vindos da simulação. */
   atualizarFrutos(niveis: Uint8Array): void {
     const m = new THREE.Matrix4();
@@ -346,6 +488,7 @@ export class CenarioMesh {
   }
 }
 
+const MAX_TOCOS = 500;
 const COR_ARBUSTO = new THREE.Color('#4d8a37');
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 const SUBIR_COPA = new THREE.Matrix4().makeTranslation(0, 4.6, 0);

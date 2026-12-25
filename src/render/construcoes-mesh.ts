@@ -1,12 +1,25 @@
 import * as THREE from 'three';
-import { geometriaCria } from './animais-mesh';
-import { bola, juntar, moldar, tubo, type Anel } from './formas';
+import { geometriaCria, geometriasMortas } from './animais-mesh';
+import { bola, juntar, moldar, tubo } from './formas';
+import { Tx } from './materiais';
+import {
+  geoCopaCaida,
+  geometriasMontes,
+  geoOssada,
+  geoTroncoCaido,
+  PECAS_MONTE,
+  TUFOS_COPA,
+} from './montes-geo';
+import { geoAbrigo, geoCabana, geoCasa, geoCeleiro, geoTotem } from './obras-geo';
+import { galho, pedra, sorte } from './pecas';
 import { AMBIENTE, materialNatural, RUIDO } from './texturas';
 import { pintar } from './cenario-mesh';
 
 const CAP = 400;
-/** Campos por construção (igual a CAMPOS_CONSTRUCAO na simulação): tipo, x, z, valor, rot, grupo. */
-const CAMPOS = 6;
+/** Campos por construção (ver CAMPOS_CONSTRUCAO na simulação): tipo, x, z, valor, rot, grupo, extra, acabamento. */
+const CAMPOS = 8;
+/** Campos por monte de material: x, z, material, quantos. */
+const CAMPOS_MONTE = 4;
 
 // Tipos (mesma ordem de TipoConstrucao na simulação).
 const FOGUEIRA = 0;
@@ -16,53 +29,18 @@ const PILHA = 6;
 const ROCA = 9;
 const CURRAL = 10;
 const CASA = 11;
+const OBRA = 14;
+const ARVORE_CAIDA = 15;
+const CARCACA = 16;
 const N_TIPOS = 13;
+/** Tipos que sobem aos poucos, peça por peça. */
+const ERGUIDAS = new Set([1, 2, 4, CASA, 12]);
+/** Segundos que a árvore leva para vir ao chão. */
+const QUEDA = 2.4;
 /** Construções baixas, que se deitam na inclinação do terreno (pilha, corpo, túmulo, roça, curral). */
 const DEITADAS = new Set([6, 7, 8]);
 /** Metade da largura e da fundura de uma roça (m). */
 const MEIA_ROCA = { meiaLargura: 3.1, meiaFundura: 2.35 };
-
-/** Sorteio fixo pelo índice (só enfeite): sempre as mesmas construções. */
-const sorte = (n: number): number => {
-  const h = Math.sin(n * 78.233 + 3.1) * 43758.5453;
-  return h - Math.floor(h);
-};
-
-/** Galho torto de um ponto a outro. */
-function galho(
-  a: [number, number, number],
-  b: [number, number, number],
-  r: number,
-  cor: string,
-  n = 0,
-): THREE.BufferGeometry {
-  const j = (k: number) => (sorte(n * 7 + k) - 0.5) * r * 2.2;
-  const meio: Anel = [(a[0] + b[0]) / 2 + j(1), (a[1] + b[1]) / 2 + j(2), (a[2] + b[2]) / 2 + j(3), r * 0.92];
-  return pintar(tubo([[...a, r] as Anel, meio, [...b, r * 0.7] as Anel], 6), cor);
-}
-
-function pedra(x: number, y: number, z: number, r: number, n: number): THREE.BufferGeometry {
-  const g = bola([0, 0, 0], [r, r * 0.75, r * 0.9], 7);
-  moldar(g, (v) => void v.multiplyScalar(1 + Math.sin(v.x * 31 + n) * Math.cos(v.z * 27 + n) * 0.16));
-  g.rotateY(n * 1.7).translate(x, y, z);
-  return pintar(g, ['#7b766d', '#6a665f', '#8a847a'][n % 3]);
-}
-
-/** Pele esticada: superfície de cone com dobras, aberta na frente (ângulo 0 = +z). */
-function couro(raio: number, altura: number, topo: number, abre: number, cor: string) {
-  const g = new THREE.CylinderGeometry(topo, raio, altura, 26, 5, true, abre / 2, Math.PI * 2 - abre);
-  moldar(g, (v) => {
-    const a = Math.atan2(v.x, v.z);
-    const h = v.y / altura + 0.5;
-    const dobra = 1 + Math.sin(a * 7) * 0.035 + Math.sin(a * 13 + h * 4) * 0.02;
-    v.x *= dobra;
-    v.z *= dobra;
-    if (h < 0.05) v.y += Math.abs(Math.sin(a * 9)) * 0.1;
-  });
-  g.translate(0, altura / 2, 0);
-  g.computeVertexNormals();
-  return pintar(g, cor);
-}
 
 function geoFogueira(): THREE.BufferGeometry {
   const l: THREE.BufferGeometry[] = [];
@@ -78,266 +56,10 @@ function geoFogueira(): THREE.BufferGeometry {
       ),
     );
   }
-  l.push(pintar(bola([0, 0, 0], [0.55, 0.07, 0.55], 10), '#1b1613')); // cinza e carvão
+  l.push(pintar(bola([0, 0, 0], [0.55, 0.07, 0.55], 10), '#231c18', Tx.Terra)); // cinza e carvão
   for (let k = 0; k < 11; k++) {
     const a = (k / 11) * Math.PI * 2;
     l.push(pedra(Math.sin(a) * 0.74, 0.06, Math.cos(a) * 0.74, 0.14 + sorte(k) * 0.06, k));
-  }
-  return juntar(l);
-}
-
-/** Tenda de peles sobre varas amarradas no alto. */
-function geoAbrigo(): THREE.BufferGeometry {
-  const l = [couro(1.95, 2.35, 0.22, 0.85, '#8a6544')];
-  for (let k = 0; k < 9; k++) {
-    const a = (k / 9) * Math.PI * 2 + 0.35;
-    l.push(
-      galho(
-        [Math.sin(a) * 2.02, -0.1, Math.cos(a) * 2.02],
-        [-Math.sin(a) * 0.3, 2.95 + sorte(k) * 0.25, -Math.cos(a) * 0.3],
-        0.045,
-        '#5d4128',
-        k,
-      ),
-    );
-  }
-  // Remendos de outra pele e pedras segurando a barra.
-  for (let k = 0; k < 12; k++) {
-    const a = 0.55 + (k / 11) * (Math.PI * 2 - 1.1);
-    l.push(pedra(Math.sin(a) * 2.0, 0.06, Math.cos(a) * 2.0, 0.13 + sorte(k + 20) * 0.08, k));
-  }
-  return juntar(l);
-}
-
-/** Cabana redonda: parede de galhos trançados com barro, telhado de palha em camadas. */
-function geoCabana(): THREE.BufferGeometry {
-  const l: THREE.BufferGeometry[] = [];
-  const porta = 0.42;
-  const parede = new THREE.CylinderGeometry(2.12, 2.2, 1.75, 30, 4, true, porta / 2, Math.PI * 2 - porta);
-  moldar(parede, (v) => {
-    const q = 1 + Math.sin(v.x * 9 + v.y * 5) * Math.cos(v.z * 8) * 0.018;
-    v.x *= q;
-    v.z *= q;
-  });
-  parede.translate(0, 0.86, 0);
-  parede.computeVertexNormals();
-  l.push(pintar(parede, '#927354'));
-  const estacas = 20;
-  for (let k = 0; k < estacas; k++) {
-    const a = porta / 2 + (k / (estacas - 1)) * (Math.PI * 2 - porta);
-    l.push(
-      galho(
-        [Math.sin(a) * 2.24, -0.2, Math.cos(a) * 2.24],
-        [Math.sin(a) * 2.15, 1.55, Math.cos(a) * 2.15],
-        k === 0 || k === estacas - 1 ? 0.09 : 0.055,
-        '#54391f',
-        k,
-      ),
-    );
-  }
-  // Varas trançadas dando a volta.
-  for (const [y, r] of [
-    [0.45, 2.24],
-    [1.05, 2.22],
-  ]) {
-    const anel: Anel[] = [];
-    for (let k = 0; k <= 26; k++) {
-      const a = porta / 2 + (k / 26) * (Math.PI * 2 - porta);
-      const q = r + (k % 2 ? 0.05 : -0.02);
-      anel.push([Math.sin(a) * q, y + Math.sin(k) * 0.03, Math.cos(a) * q, 0.035]);
-    }
-    l.push(pintar(tubo(anel, 4), '#6b4c2c'));
-  }
-  // Palha: camadas de cima para baixo, cada uma com a barra desfiada.
-  const palhas = ['#b0925a', '#a3854e', '#96794a', '#8b6f43'];
-  for (let k = 0; k < 4; k++) {
-    const r0 = 0.12 + k * 0.62;
-    const r1 = r0 + 0.98;
-    const y1 = 3.62 - k * 0.55;
-    const g = new THREE.CylinderGeometry(r0, r1, 0.88, 34, 2, true);
-    moldar(g, (v) => {
-      const a = Math.atan2(v.x, v.z);
-      const barra = v.y < -0.4 ? 1 : 0;
-      v.y -= barra * Math.abs(Math.sin(a * 17 + k)) * 0.16;
-      const q = 1 + Math.sin(a * 23 + k * 2) * 0.018;
-      v.x *= q;
-      v.z *= q;
-    });
-    g.translate(0, y1 - 0.44, 0);
-    g.computeVertexNormals();
-    l.push(pintar(g, palhas[k]));
-  }
-  l.push(
-    galho([-0.14, 3.4, 0], [0.12, 4.05, 0.05], 0.05, '#54391f', 1),
-    galho([0.14, 3.4, 0], [-0.12, 4.0, -0.05], 0.05, '#54391f', 2),
-  );
-  // Escuro lá dentro e uma pele caída na entrada.
-  l.push(pintar(new THREE.CircleGeometry(2.1, 20).rotateX(-Math.PI / 2).translate(0, 0.07, 0), '#2a1d13'));
-  const pele = new THREE.PlaneGeometry(0.5, 1.45, 4, 5);
-  moldar(pele, (v) => void (v.z = Math.sin(v.x * 14) * 0.05));
-  pele.translate(-0.27, 0.95, 2.2);
-  pele.computeVertexNormals();
-  l.push(pintar(pele, '#5f452f'));
-  return juntar(l);
-}
-
-/** Água de telhado: palha em camadas, da cumeeira até a beira, com a barra desfiada. */
-function aguaDeTelhado(larg: number, topo: number, beira: number, avanco: number, lado: number) {
-  const l: THREE.BufferGeometry[] = [];
-  const camadas = 5;
-  const tons = ['#b3955c', '#a78a53', '#9c804c', '#917546', '#866b40'];
-  for (let k = 0; k < camadas; k++) {
-    const g = new THREE.PlaneGeometry(larg, 1, 40, 3);
-    const t0 = Math.max(0, k / camadas - 0.02);
-    const t1 = (k + 1.35) / camadas;
-    moldar(g, (v) => {
-      const h = 0.5 - v.y; // 0 em cima, 1 na barra
-      const t = t0 + (t1 - t0) * h;
-      const barra = h > 0.9 ? Math.abs(Math.sin(v.x * 13 + k * 2)) * 0.13 : 0;
-      const tufo = Math.sin(v.x * 9 + k) * 0.025 + Math.sin(v.x * 23 + k * 3) * 0.015;
-      v.set(
-        v.x + Math.sin(k * 3 + v.x) * 0.03,
-        topo + (beira - topo) * t - barra + tufo + 0.04 + h * 0.05,
-        lado * (avanco * t + 0.02),
-      );
-    });
-    g.computeVertexNormals();
-    l.push(pintar(g, tons[k]));
-  }
-  return l;
-}
-
-/** Casa de barro: parede grossa sobre base de pedra, esteios à mostra e telhado alto de palha. */
-function geoCasa(): THREE.BufferGeometry {
-  const l: THREE.BufferGeometry[] = [];
-  const [mx, mz, alto] = [3.3, 2.15, 1.85]; // metade da largura, metade da fundura, altura da parede
-  const porta = 0.5;
-  const parede = (larg: number, x: number, z: number, giro: number, n: number) => {
-    const g = new THREE.BoxGeometry(larg, alto, 0.26, Math.max(2, Math.round(larg * 3)), 6, 1);
-    // Barro alisado com a mão: ondulado, nunca reto.
-    moldar(g, (v) => {
-      v.z += Math.sin(v.x * 4.1 + n) * Math.cos(v.y * 3.3 + n) * 0.045;
-      v.y += v.y > 0.5 ? Math.sin(v.x * 3 + n) * 0.03 : 0;
-    });
-    g.rotateY(giro).translate(x, alto / 2, z);
-    g.computeVertexNormals();
-    l.push(pintar(g, ['#a98a63', '#a2835d', '#ad8e68', '#9f805a'][n % 4]));
-  };
-  parede(mx * 2, 0, -mz, 0, 0);
-  parede(mx - porta, -(mx + porta) / 2, mz, 0, 1);
-  parede(mx - porta, (mx + porta) / 2, mz, 0, 2);
-  parede(mz * 2, -mx, 0, Math.PI / 2, 3);
-  parede(mz * 2, mx, 0, Math.PI / 2, 1);
-  // Empenas (o triângulo de cima, dos lados), de varas trançadas.
-  const cume = 4.15;
-  for (const s of [-1, 1]) {
-    const g = new THREE.BufferGeometry();
-    const p = [s * mx, alto - 0.05, -mz, s * mx, alto - 0.05, mz, s * mx, cume - 0.15, 0];
-    g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0.5, 1], 2));
-    g.setIndex([0, 1, 2]);
-    g.computeVertexNormals();
-    l.push(pintar(g, '#7d6040'));
-    for (let k = 1; k < 5; k++) {
-      const z = -mz + (k / 5) * mz * 2;
-      const h = alto + (cume - alto - 0.2) * (1 - Math.abs(z) / mz);
-      l.push(galho([s * (mx + 0.04), alto - 0.1, z], [s * (mx + 0.04), h, z], 0.05, '#5d4126', k));
-    }
-  }
-  // Esteios nos cantos e na porta, e a verga.
-  for (const [x, z] of [
-    [-mx, -mz],
-    [mx, -mz],
-    [-mx, mz],
-    [mx, mz],
-    [-porta, mz + 0.05],
-    [porta, mz + 0.05],
-  ])
-    l.push(galho([x, -0.5, z], [x, alto + 0.06, z], 0.11, '#54391f', x + z));
-  l.push(
-    galho([-porta - 0.2, alto - 0.12, mz + 0.1], [porta + 0.2, alto - 0.1, mz + 0.1], 0.09, '#54391f', 3),
-  );
-  // Fiada de pedras no pé da parede.
-  for (let k = 0; k < 34; k++) {
-    const t = (k / 34) * (mx * 4 + mz * 4);
-    let x: number;
-    let z: number;
-    if (t < mx * 2) [x, z] = [-mx + t, -mz - 0.16];
-    else if (t < mx * 2 + mz * 2) [x, z] = [mx + 0.16, -mz + t - mx * 2];
-    else if (t < mx * 4 + mz * 2) [x, z] = [mx - (t - mx * 2 - mz * 2), mz + 0.16];
-    else [x, z] = [-mx - 0.16, mz - (t - mx * 4 - mz * 2)];
-    if (z > mz && Math.abs(x) < porta + 0.15) continue;
-    l.push(pedra(x, 0.08, z, 0.2 + sorte(k) * 0.09, k));
-  }
-  for (const s of [-1, 1]) l.push(...aguaDeTelhado(mx * 2 + 1.1, cume, 1.5, mz + 0.75, s));
-  // Cumeeira amarrada com varas cruzadas.
-  l.push(galho([-mx - 0.6, cume + 0.08, 0], [mx + 0.6, cume + 0.1, 0], 0.13, '#8b6f43', 5));
-  for (let k = 0; k < 6; k++) {
-    const x = -mx + 0.2 + (k / 5) * (mx * 2 - 0.4);
-    l.push(
-      galho([x, cume - 0.45, 0.55], [x + 0.05, cume + 0.38, -0.18], 0.045, '#54391f', k),
-      galho([x, cume - 0.45, -0.55], [x - 0.05, cume + 0.38, 0.18], 0.045, '#54391f', k + 9),
-    );
-  }
-  // Escuro lá dentro.
-  l.push(
-    pintar(new THREE.PlaneGeometry(mx * 2, mz * 2).rotateX(-Math.PI / 2).translate(0, 0.06, 0), '#2a1d13'),
-  );
-  return juntar(l);
-}
-
-/** Celeiro: cesto grande de varas barreadas, no alto de estacas, com chapéu de palha e escada. */
-function geoCeleiro(): THREE.BufferGeometry {
-  const l: THREE.BufferGeometry[] = [];
-  for (let k = 0; k < 6; k++) {
-    const a = (k / 6) * Math.PI * 2 + 0.3;
-    const [x, z] = [Math.sin(a), Math.cos(a)];
-    l.push(galho([x * 1.35, -0.5, z * 1.35], [x * 1.15, 1.05, z * 1.15], 0.1, '#54391f', k));
-    // Pedra chata em cima de cada estaca, para o rato não subir.
-    l.push(pintar(bola([x * 1.15, 1.04, z * 1.15], [0.27, 0.05, 0.27], 8), '#8a847a'));
-  }
-  for (let k = -4; k <= 4; k++) {
-    const m = Math.sqrt(Math.max(0, 1.5 ** 2 - (k * 0.33) ** 2));
-    l.push(galho([k * 0.33, 1.14, -m], [k * 0.33, 1.14, m], 0.085, '#6b4c2c', k + 4));
-  }
-  const bojo = new THREE.CylinderGeometry(1.38, 1.2, 1.7, 28, 8, true);
-  moldar(bojo, (v) => {
-    const q = 1 + Math.cos(v.y * 1.6) * 0.05 + Math.sin(v.y * 22) * 0.012;
-    v.x *= q;
-    v.z *= q;
-  });
-  bojo.translate(0, 2.05, 0);
-  bojo.computeVertexNormals();
-  l.push(pintar(bojo, '#a4855c'));
-  for (const y of [1.45, 2.05, 2.65]) {
-    const anel: Anel[] = [];
-    for (let k = 0; k <= 24; k++) {
-      const a = (k / 24) * Math.PI * 2;
-      anel.push([Math.sin(a) * 1.42, y + Math.sin(k * 2) * 0.02, Math.cos(a) * 1.42, 0.04]);
-    }
-    l.push(pintar(tubo(anel, 4), '#6b4c2c'));
-  }
-  // Janelinha por onde a comida entra.
-  l.push(pintar(new THREE.PlaneGeometry(0.55, 0.6).translate(0, 2.25, 1.47), '#1d140d'));
-  const palhas = ['#b3955c', '#a28650', '#8f7445'];
-  for (let k = 0; k < 3; k++) {
-    const r0 = 0.08 + k * 0.6;
-    const g = new THREE.CylinderGeometry(r0, r0 + 0.88, 0.85, 30, 2, true);
-    moldar(g, (v) => {
-      const a = Math.atan2(v.x, v.z);
-      if (v.y < -0.3) v.y -= Math.abs(Math.sin(a * 15 + k)) * 0.14;
-    });
-    g.translate(0, 4.15 - k * 0.55 - 0.42, 0);
-    g.computeVertexNormals();
-    l.push(pintar(g, palhas[k]));
-  }
-  // Escada encostada.
-  for (const s of [-0.24, 0.24])
-    l.push(galho([s, -0.1, 2.35], [s, 2.1, 1.5], 0.05, '#76552f', s > 0 ? 1 : 2));
-  for (let k = 0; k < 6; k++) {
-    const t = 0.12 + k * 0.15;
-    const [y, z] = [-0.1 + 2.2 * t, 2.35 - 0.85 * t];
-    l.push(galho([-0.27, y, z], [0.27, y, z], 0.035, '#76552f', k));
   }
   return juntar(l);
 }
@@ -367,78 +89,6 @@ const LARGURA: Record<number, number> = { 1: 2.6, 2: 3.4, 4: 1, 8: 1.5, 9: 4, 10
 const FUNDO = 0.6;
 /** Atributos com a altura do chão debaixo de cada roça (ver materialNatural). */
 const FILAS = ['chaoA', 'chaoB', 'chaoC'];
-
-/** Tronco entalhado com três rostos, asas e tinta gasta. */
-function geoTotem(): THREE.BufferGeometry {
-  const l = [
-    pintar(
-      tubo(
-        [
-          [0, -0.4, 0, 0.46],
-          [0, 0.9, 0, 0.43],
-          [0.02, 1.5, 0, 0.38],
-          [0, 2.4, 0, 0.42],
-          [0.01, 3.0, 0, 0.36],
-          [0, 3.9, 0, 0.4],
-          [0, 4.6, 0, 0.3],
-          [0, 4.8, 0, 0.12],
-        ],
-        12,
-      ),
-      '#7a5230',
-    ),
-  ];
-  const tinta = ['#8f3322', '#b98a35', '#8f3322'];
-  [0.95, 2.35, 3.8].forEach((y, k) => {
-    for (const s of [-1, 1]) {
-      l.push(
-        pintar(bola([s * 0.16, y + 0.2, 0.36], [0.1, 0.08, 0.06], 8), '#e0d2b0'),
-        pintar(bola([s * 0.16, y + 0.2, 0.41], [0.045, 0.045, 0.03], 6), '#1a120c'),
-        galho([s * 0.05, y + 0.34, 0.41], [s * 0.3, y + 0.38, 0.32], 0.04, tinta[k], k),
-      );
-    }
-    l.push(
-      pintar(
-        tubo(
-          [
-            [0, y + 0.2, 0.38, 0.05],
-            [0, y - 0.02, k === 2 ? 0.75 : 0.5, 0.08],
-            [0, y - 0.1, k === 2 ? 0.85 : 0.42, 0.03],
-          ],
-          6,
-        ),
-        tinta[k],
-      ),
-      pintar(bola([0, y - 0.22, 0.37], [0.2, 0.06, 0.07], 8), '#2a150f'),
-      pintar(
-        tubo(
-          [
-            [0, y - 0.5, 0, 0.45],
-            [0, y - 0.6, 0, 0.45],
-          ],
-          12,
-        ),
-        tinta[(k + 1) % 3],
-      ),
-    );
-  });
-  for (const s of [-1, 1])
-    for (let k = 0; k < 4; k++)
-      l.push(
-        galho(
-          [s * 0.3, 4.2 - k * 0.13, 0],
-          [s * (1.35 - k * 0.2), 4.55 - k * 0.3, -0.05],
-          0.065,
-          k % 2 ? '#5a3a1e' : '#8f3322',
-          k,
-        ),
-      );
-  for (let k = 0; k < 7; k++) {
-    const a = (k / 7) * Math.PI * 2;
-    l.push(pedra(Math.sin(a) * 0.65, 0.05, Math.cos(a) * 0.65, 0.2, k));
-  }
-  return juntar(l);
-}
 
 /**
  * Pintura rupestre desenhada num canvas: bichos, mãos em negativo e pontinhos,
@@ -534,7 +184,7 @@ function geoPintura(): THREE.BufferGeometry {
 
 /** Comida guardada: carnes, frutas e raízes sobre uma pele. */
 function geoPilha(): THREE.BufferGeometry {
-  const l = [pintar(bola([0, 0, 0], [1.05, 0.05, 0.95], 12), '#6f5135')];
+  const l = [pintar(bola([0, 0, 0], [1.05, 0.05, 0.95], 12), '#87633f', Tx.Pelo)];
   const cores = ['#7c2f25', '#9c4a2e', '#b07a34', '#5c6b2c', '#7a4a6a', '#8a5a36'];
   for (let k = 0; k < 70; k++) {
     const a = k * 2.4;
@@ -563,19 +213,22 @@ function geoCorpo(): THREE.BufferGeometry {
     ],
     10,
   );
-  return juntar([pintar(pele, '#6b543c'), pintar(bola([0, 0.13, 0.76], [0.09, 0.1, 0.12], 8), '#7d5f4a')]);
+  return juntar([
+    pintar(pele, '#80623f', Tx.Pelo),
+    pintar(bola([0, 0.13, 0.76], [0.09, 0.1, 0.12], 8), '#7d5f4a'),
+  ]);
 }
 
 function geoTumulo(): THREE.BufferGeometry {
   const monte = bola([0, 0, 0], [0.75, 0.36, 1.25], 12);
   moldar(monte, (v) => void (v.y *= 1 + Math.sin(v.x * 11) * Math.cos(v.z * 9) * 0.12));
-  const l = [pintar(monte, '#54412d')];
+  const l = [pintar(monte, '#644a32', Tx.Terra)];
   for (let k = 0; k < 14; k++) {
     const a = (k / 14) * Math.PI * 2;
     l.push(pedra(Math.sin(a) * 0.82, 0.04, Math.cos(a) * 1.32, 0.15 + sorte(k) * 0.07, k));
   }
   const lapide = moldar(bola([0, 0.4, -1.35], [0.3, 0.62, 0.12], 9), (v) => void (v.x *= 1 - v.y * 0.15));
-  l.push(pintar(lapide, '#8b867c'));
+  l.push(pintar(lapide, '#9d968a', Tx.Pedra));
   return juntar(l);
 }
 
@@ -588,7 +241,7 @@ function geoRoca(): THREE.BufferGeometry {
     v.y = -0.12 + borda * (0.27 + Math.cos((v.z + 1.6) * 5.87) * 0.09 + Math.sin(v.x * 9 + v.z * 4) * 0.02);
   });
   solo.computeVertexNormals();
-  return pintar(solo, '#4c3521');
+  return pintar(solo, '#5b3f28', Tx.Terra);
 }
 
 /** Plantas da roça (crescem em altura conforme o valor): cereal com espigas. */
@@ -612,9 +265,10 @@ function geoPlantas(): THREE.BufferGeometry {
               ],
               3,
             ),
-            '#7d8a3a',
+            '#8d9a42',
+            Tx.Palha,
           ),
-          pintar(bola([x + dx * 1.15, 0.95, z + dz * 1.15], [0.035, 0.11, 0.035], 4), '#bfa04a'),
+          pintar(bola([x + dx * 1.15, 0.95, z + dz * 1.15], [0.035, 0.11, 0.035], 4), '#d3b254', Tx.Palha),
         );
       }
     }
@@ -684,6 +338,34 @@ function texturaBrilho(): THREE.Texture {
   return new THREE.CanvasTexture(c);
 }
 
+/** Uma árvore no chão, ou a caminho dele. */
+interface Caida {
+  x: number;
+  y: number;
+  z: number;
+  rot: number;
+  t: number;
+  /** Ângulo final, já com a inclinação do terreno. */
+  deitada: number;
+  inicio: number;
+  tronco: number;
+  copa: THREE.InstancedMesh | null;
+  nCopa: number;
+}
+const LADO = new THREE.Vector3(1, 0, 0);
+
+/** Cada instância diz até que peça chegou e de que é a cobertura (ver `obra` em materialNatural). */
+function comAndamento(m: THREE.InstancedMesh): THREE.InstancedMesh {
+  m.geometry.setAttribute('iObra', new THREE.InstancedBufferAttribute(new Float32Array(CAP * 2), 2));
+  return m;
+}
+const andamento = (m: THREE.InstancedMesh, n: number, ate: number, cobre: number) =>
+  (m.geometry.getAttribute('iObra') as THREE.InstancedBufferAttribute).setXY(n, ate, cobre);
+function enviarAndamento(m: THREE.InstancedMesh): void {
+  m.geometry.getAttribute('iObra').needsUpdate = true;
+  m.instanceMatrix.needsUpdate = true;
+}
+
 /** Pontos da base usados para apoiar as construções no chão. */
 const BASE = [
   [2.2, 0],
@@ -704,12 +386,23 @@ export class ConstrucoesMesh {
   private readonly bichos: THREE.InstancedMesh;
   private readonly mouroes: THREE.InstancedMesh;
   private readonly varas: THREE.InstancedMesh;
+  /** Materiais empilhados no chão, um desenho para cada. */
+  private readonly montes: THREE.InstancedMesh[];
+  /** Árvores derrubadas: as toras e, por tipo, a copa. */
+  private readonly troncos: THREE.InstancedMesh;
+  private readonly copas: THREE.InstancedMesh[];
+  /** Bichos abatidos, por espécie, e por último a ossada. */
+  private readonly mortos: THREE.InstancedMesh[];
+  /** Árvores que estão vindo ao chão agora: quando começaram (por lugar). */
+  private readonly caindo = new Map<string, number>();
+  private readonly caidas: Caida[] = [];
   /** Clarão da fogueira no chão em volta, à noite. */
   private readonly luzChao: THREE.InstancedMesh;
   private readonly brilho: THREE.Points;
   private readonly posChamas: THREE.Vector3[] = [];
   private readonly m = new THREE.Matrix4();
   private readonly q = new THREE.Quaternion();
+  private readonly q2 = new THREE.Quaternion();
   private readonly p = new THREE.Vector3();
   private readonly s = new THREE.Vector3();
   private readonly eixo = new THREE.Vector3(0, 1, 0);
@@ -722,7 +415,8 @@ export class ConstrucoesMesh {
 
   constructor(private readonly altura: (x: number, z: number) => number) {
     const mat = materialNatural({ side: THREE.DoubleSide }, 'pedra');
-    const matRoca = materialNatural({ side: THREE.DoubleSide }, 'pedra', MEIA_ROCA);
+    const matRoca = materialNatural({ side: THREE.DoubleSide }, 'pedra', { moldado: MEIA_ROCA });
+    const matObra = materialNatural({ side: THREE.DoubleSide }, 'pedra', { obra: true });
     const geos = [
       geoFogueira(),
       geoAbrigo(),
@@ -749,9 +443,10 @@ export class ConstrucoesMesh {
     for (let t = 0; t < N_TIPOS; t++) {
       const inst = new THREE.InstancedMesh(
         geos[t],
-        t === PINTURA ? matPintura : t === ROCA ? matRoca : mat,
+        t === PINTURA ? matPintura : t === ROCA ? matRoca : ERGUIDAS.has(t) ? matObra : mat,
         CAP,
       );
+      if (ERGUIDAS.has(t)) comAndamento(inst);
       inst.count = 0;
       inst.frustumCulled = false;
       this.malhas.push(inst);
@@ -761,10 +456,25 @@ export class ConstrucoesMesh {
     for (const m of [this.malhas[ROCA], this.plantas])
       for (const nome of FILAS)
         m.geometry.setAttribute(nome, new THREE.InstancedBufferAttribute(new Float32Array(CAP * 3), 3));
+    this.montes = geometriasMontes().map((g) => comAndamento(new THREE.InstancedMesh(g, matObra, CAP)));
+    this.troncos = comAndamento(new THREE.InstancedMesh(geoTroncoCaido(), matObra, CAP));
+    this.copas = (['folha', 'pinho', 'palma'] as const).map((t) =>
+      comAndamento(new THREE.InstancedMesh(geoCopaCaida(t), matObra, CAP)),
+    );
+    this.mortos = [...geometriasMortas(), geoOssada()].map((g) => new THREE.InstancedMesh(g, mat, CAP));
     this.bichos = new THREE.InstancedMesh(geometriaCria(), mat, CAP);
-    this.mouroes = new THREE.InstancedMesh(galho([0, 0, 0], [0, 1, 0], 0.08, '#604426', 1), mat, 5000);
-    this.varas = new THREE.InstancedMesh(galho([0, 0, 0], [1, 0, 0], 0.04, '#76552f', 2), mat, 9000);
-    for (const m of [this.plantas, this.bichos, this.mouroes, this.varas]) {
+    this.mouroes = new THREE.InstancedMesh(galho([0, 0, 0], [0, 1, 0], 0.08, '#75543a', 1), mat, 5000);
+    this.varas = new THREE.InstancedMesh(galho([0, 0, 0], [1, 0, 0], 0.04, '#7d5d3d', 2), mat, 9000);
+    for (const m of [
+      this.plantas,
+      this.bichos,
+      this.mouroes,
+      this.varas,
+      this.troncos,
+      ...this.montes,
+      ...this.copas,
+      ...this.mortos,
+    ]) {
       m.count = 0;
       m.frustumCulled = false;
       this.grupo.add(m);
@@ -810,16 +520,88 @@ export class ConstrucoesMesh {
     this.grupo.add(this.brilho);
   }
 
-  /** Recebe a lista [tipo, x, z, valor, rot, grupo] por construção. */
+  /** Montes de material do acampamento e das obras: [x, z, material, quantos]. */
+  receberMontes(dados: Float32Array): void {
+    for (const m of this.montes) m.count = 0;
+    for (let k = 0; k < dados.length; k += CAMPOS_MONTE) {
+      const [x, z, material, n] = dados.subarray(k, k + CAMPOS_MONTE);
+      const m = this.montes[material];
+      if (!m || m.count >= CAP) continue;
+      const pecas = PECAS_MONTE[material];
+      const e = n > pecas ? Math.min(1.5, (n / pecas) ** 0.33) : 1;
+      this.q.setFromAxisAngle(this.eixo, sorte(Math.round(x * 3) + Math.round(z * 7)) * 6.28);
+      this.q.premultiply(this.inclinacao(x, z));
+      this.p.set(x, this.altura(x, z) - 0.02, z);
+      m.setMatrixAt(m.count, this.m.compose(this.p, this.q, this.s.set(e, e, e)));
+      andamento(m, m.count++, n - 0.5, 0);
+    }
+    for (const m of this.montes) enviarAndamento(m);
+  }
+
+  /** Árvore no chão: o tronco inteiro, ou o que sobrou dele, deitado conforme o terreno. */
+  private deitar(dados: Float32Array, k: number): void {
+    const [, x, z, idade, rot, , planta, tam] = dados.subarray(k, k + CAMPOS);
+    const troncos = Math.floor(dados[k + 5] / 100);
+    const galhos = dados[k + 5] % 100;
+    const t = tam / 100;
+    if (this.troncos.count >= CAP) return;
+    const chave = `${Math.round(dados[k + 4] * 1000)}:${tam}`;
+    if (idade < 3 && !this.caindo.has(chave)) this.caindo.set(chave, performance.now());
+    const y = this.altura(x, z);
+    const longe = 5 * t;
+    const sobe = this.altura(x + Math.sin(rot) * longe, z + Math.cos(rot) * longe) - y;
+    const copa = this.copas[planta === 1 ? 1 : planta === 2 ? 2 : 0];
+    const c: Caida = {
+      x,
+      y,
+      z,
+      rot,
+      t,
+      deitada: Math.PI / 2 - Math.atan2(sobe + 0.25 * t, longe),
+      inicio: this.caindo.get(chave) ?? -1e9,
+      tronco: this.troncos.count,
+      copa: galhos > 0 && copa.count < CAP ? copa : null,
+      nCopa: copa.count,
+    };
+    // Quem pega leva primeiro a ponta: o pé do tronco é o último a sair.
+    const cheios = Math.max(1, Math.round(1 + t * 1.8));
+    andamento(this.troncos, this.troncos.count++, Math.ceil((troncos / cheios) * 3) - 0.5, 0);
+    if (c.copa) {
+      const q = Math.min(1, galhos / Math.max(1, Math.round(9 * t)));
+      andamento(copa, copa.count++, Math.ceil(q * TUFOS_COPA) - 0.5, 0);
+    }
+    this.caidas.push(c);
+    this.porCaida(c, performance.now());
+  }
+
+  /** Posição da árvore neste instante. Devolve se ela ainda está caindo. */
+  private porCaida(c: Caida, agora: number): boolean {
+    const u = Math.min(1, (agora - c.inicio) / 1000 / QUEDA);
+    // Começa devagar, ganha peso, bate no chão e dá um pulinho.
+    const cai = u < 0.86 ? (u / 0.86) ** 2.6 : 1 - Math.sin(((u - 0.86) / 0.14) * Math.PI) * 0.035;
+    this.q.setFromAxisAngle(LADO, c.deitada * cai);
+    this.q.premultiply(this.q2.setFromAxisAngle(this.eixo, c.rot));
+    this.p.set(c.x, c.y + 0.25 * c.t * cai, c.z);
+    this.m.compose(this.p, this.q, this.s.set(c.t, c.t, c.t));
+    this.troncos.setMatrixAt(c.tronco, this.m);
+    c.copa?.setMatrixAt(c.nCopa, this.m);
+    return u < 1;
+  }
+
+  /** Recebe a lista de construções (ver CAMPOS). */
   receber(dados: Float32Array): void {
     const contagem = new Array<number>(N_TIPOS).fill(0);
     let nPlantas = 0;
     let nBichos = 0;
-    this.mouroes.count = this.varas.count = 0;
+    this.mouroes.count = this.varas.count = this.troncos.count = this.caidas.length = 0;
+    for (const m of [...this.copas, ...this.mortos]) m.count = 0;
     this.posChamas.length = 0;
     const posBrilho = this.brilho.geometry.getAttribute('position') as THREE.BufferAttribute;
     for (let k = 0; k < dados.length; k += CAMPOS) {
-      const tipo = dados[k];
+      const emObra = dados[k] === OBRA;
+      const tipo = emObra ? dados[k + 6] : dados[k];
+      if (tipo === ARVORE_CAIDA) this.deitar(dados, k);
+      else if (tipo === CARCACA) this.porCarcaca(dados, k);
       const inst = this.malhas[tipo];
       if (!inst || contagem[tipo] >= CAP) continue;
       const x = dados[k + 1];
@@ -838,7 +620,10 @@ export class ConstrucoesMesh {
         inst.setMatrixAt(contagem[tipo]++, this.matrizPintura(x, z, dados[k + 4], k / CAMPOS));
         continue;
       }
-      if (CERCADOS[tipo]) this.cercar(CERCADOS[tipo], x, z, dados[k + 4], dados);
+      if (CERCADOS[tipo]) {
+        this.cercar(CERCADOS[tipo], x, z, dados[k + 4], dados, emObra ? valor : 9);
+        if (emObra) continue;
+      }
       this.q.setFromAxisAngle(this.eixo, dados[k + 4]);
       if (DEITADAS.has(tipo)) {
         // Coisas rasas acompanham a inclinação do chão.
@@ -852,6 +637,7 @@ export class ConstrucoesMesh {
       }
       this.p.set(x, y, z);
       this.s.set(e, e, e);
+      if (ERGUIDAS.has(tipo)) andamento(inst, contagem[tipo], emObra ? valor : 99, dados[k + 7]);
       inst.setMatrixAt(contagem[tipo]++, this.m.compose(this.p, this.q, this.s));
       if (tipo === ROCA && valor > 3 && nPlantas < CAP) {
         this.s.set(1, 0.1 + Math.min(1, valor / 120) * 0.9, 1);
@@ -885,8 +671,11 @@ export class ConstrucoesMesh {
     }
     this.malhas.forEach((inst, t) => {
       inst.count = contagem[t];
+      if (ERGUIDAS.has(t)) enviarAndamento(inst);
       inst.instanceMatrix.needsUpdate = true;
     });
+    for (const m of [this.troncos, ...this.copas]) enviarAndamento(m);
+    for (const m of this.mortos) m.instanceMatrix.needsUpdate = true;
     for (const m of [this.malhas[ROCA], this.plantas])
       for (const nome of FILAS) m.geometry.getAttribute(nome).needsUpdate = true;
     this.plantas.count = nPlantas;
@@ -919,12 +708,27 @@ export class ConstrucoesMesh {
     });
   }
 
-  /** Finca os mourões em volta de (x, z) e amarra as varas entre eles. */
-  private cercar(c: Cercado, x: number, z: number, rot: number, dados: Float32Array): void {
+  /** Bicho abatido: inteiro enquanto tem pele, depois só os ossos. */
+  private porCarcaca(dados: Float32Array, k: number): void {
+    const [, x, z, , rot, , bicho] = dados.subarray(k, k + CAMPOS);
+    const temPele = Math.floor(dados[k + 5] / 100) > 0;
+    const m = temPele ? this.mortos[bicho] : this.mortos[this.mortos.length - 1];
+    if (!m || m.count >= CAP) return;
+    const e = temPele ? 1 : [1, 0.9, 2.6][bicho];
+    this.q.setFromAxisAngle(this.eixo, rot).premultiply(this.inclinacao(x, z));
+    this.p.set(x, this.altura(x, z), z);
+    m.setMatrixAt(m.count++, this.m.compose(this.p, this.q, this.s.set(e, e, e)));
+  }
+
+  /**
+   * Finca os mourões em volta de (x, z) e amarra as varas entre eles. `feito`: até onde a obra foi
+   * (0 a 1 = mourões, 1 a 2 = varas).
+   */
+  private cercar(c: Cercado, x: number, z: number, rot: number, dados: Float32Array, feito: number): void {
     // O que já está na linha da cerca: ela abre um vão em vez de atravessar.
     const noCaminho: [number, number, number][] = [];
     for (let k = 0; k < dados.length; k += CAMPOS) {
-      const r = LARGURA[dados[k]];
+      const r = LARGURA[dados[k] === OBRA ? dados[k + 6] : dados[k]];
       const d = Math.hypot(dados[k + 1] - x, dados[k + 2] - z);
       if (r && d > 0.1 && Math.abs(d - c.raio) < r) noCaminho.push([dados[k + 1], dados[k + 2], r]);
     }
@@ -932,6 +736,7 @@ export class ConstrucoesMesh {
     let ant: { x: number; y: number; z: number; k: number } | null = null;
     // Com porteira de 0 mourões, a abertura é o vão entre o último e o primeiro.
     for (let k = c.porteira; k < c.n; k++) {
+      if (k / c.n > feito) return;
       if (this.mouroes.count >= 5000 || this.varas.count + c.varas.length > 9000) return;
       const a = rot + (k / c.n) * Math.PI * 2;
       const px = x + Math.sin(a) * c.raio;
@@ -947,7 +752,7 @@ export class ConstrucoesMesh {
       this.p.set(px, y - FUNDO, pz);
       this.s.set(g, alto + FUNDO, g);
       this.mouroes.setMatrixAt(this.mouroes.count++, this.m.compose(this.p, this.q, this.s));
-      if (ant)
+      if (ant && k / c.n < feito - 1)
         for (const v of c.varas) {
           const y0 = ant.y + v + (sorte(ant.k + v * 7) - 0.5) * 0.12;
           const y1 = y + v + (sorte(k + v * 7) - 0.5) * 0.12;
@@ -1017,6 +822,15 @@ export class ConstrucoesMesh {
    * As fogueiras perto da câmera soltam fumaça (pontos somados em `fumaca`).
    */
   atualizar(tempo: number, noite: number, camera: THREE.Camera, fumaca: number[]): void {
+    if (this.caindo.size) {
+      const agora = performance.now();
+      let mexeu = false;
+      for (const c of this.caidas)
+        if (agora - c.inicio < QUEDA * 1000 + 200) mexeu = this.porCaida(c, agora) || mexeu;
+      if (mexeu || this.caidas.length)
+        for (const m of [this.troncos, ...this.copas]) m.instanceMatrix.needsUpdate = true;
+      for (const [k, t] of this.caindo) if (agora - t > 15000) this.caindo.delete(k);
+    }
     const posBrilho = this.brilho.geometry.getAttribute('position') as THREE.BufferAttribute;
     for (let k = 0; k < this.posChamas.length; k++) {
       const c = this.posChamas[k];

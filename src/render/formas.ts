@@ -16,6 +16,11 @@ export function tubo(aneis: Anel[], lados = 8, rasgo = 0, aberto = false): THREE
   const lado = new THREE.Vector3();
   const outro = new THREE.Vector3();
   const n = aneis.length;
+  // Medida em metros (volta e comprido), para o veio do material correr ao longo da peça.
+  const medida: number[] = [];
+  let comprido = 0;
+  let grosso = 0;
+  for (const r of aneis) grosso = Math.max(grosso, (r[3] + (r[4] ?? r[3])) / 2);
   aneis.forEach(([x, y, z, largo, fundo = largo], i) => {
     const a = aneis[Math.max(0, i - 1)];
     const b = aneis[Math.min(n - 1, i + 1)];
@@ -24,10 +29,12 @@ export function tubo(aneis: Anel[], lados = 8, rasgo = 0, aberto = false): THREE
     if (Math.abs(t.x) > 0.8) lado.set(0, 0, 1);
     outro.crossVectors(t, lado).normalize();
     lado.crossVectors(outro, t).normalize();
+    if (i) comprido += Math.hypot(x - a[0], y - a[1], z - a[2]);
     for (let k = 0; k < lados; k++) {
       const ang = (k / lados) * Math.PI * 2;
       const c = Math.cos(ang) * largo;
       const s = Math.sin(ang) * fundo;
+      medida.push((k / lados) * Math.PI * 2 * grosso, comprido);
       const solto = i === n - 1 ? rasgo * (((k * 7) % 5) / 5 - 0.4) : 0;
       pos.push(
         x + lado.x * c + outro.x * s + t.x * solto,
@@ -49,6 +56,7 @@ export function tubo(aneis: Anel[], lados = 8, rasgo = 0, aberto = false): THREE
     ] as const) {
       const c = pos.length / 3;
       pos.push(aneis[i][0], aneis[i][1], aneis[i][2]);
+      medida.push(0, i ? comprido + grosso : -grosso);
       for (let k = 0; k < lados; k++) {
         const a = i * lados + k;
         const b = i * lados + ((k + 1) % lados);
@@ -61,7 +69,20 @@ export function tubo(aneis: Anel[], lados = 8, rasgo = 0, aberto = false): THREE
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setIndex(idx);
   g.computeVertexNormals();
-  return g.toNonIndexed();
+  const s = g.toNonIndexed();
+  const volta = Math.PI * 2 * grosso;
+  const m = new Float32Array(idx.length * 2);
+  for (let k = 0; k < idx.length; k += 3) {
+    const u = [0, 1, 2].map((q) => medida[idx[k + q] * 2]);
+    const maior = Math.max(...u);
+    for (let q = 0; q < 3; q++) {
+      // Na emenda, a volta continua em vez de voltar ao zero.
+      m[(k + q) * 2] = maior - u[q] > volta / 2 ? u[q] + volta : u[q];
+      m[(k + q) * 2 + 1] = medida[idx[k + q] * 2 + 1];
+    }
+  }
+  s.userData.medida = m;
+  return s;
 }
 
 /** Bola achatada, já no lugar. */

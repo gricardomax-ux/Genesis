@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three';
 import { Rng } from '../shared/rng';
+import { GLSL_MATERIAIS, PILHA, Tx } from './materiais';
 import type { DadosCenario, DadosTerreno } from '../shared/tipos';
 
 /** Valores que mudam a cada quadro, divididos por todos os materiais. */
@@ -259,36 +260,75 @@ export function materialAgua(
   return mat;
 }
 
+/** Como a peça se comporta além de mostrar o seu material. */
+interface Jeito {
+  /** Segue o relevo do chão. */
+  moldado?: { meiaLargura: number; meiaFundura: number };
+  /** Vê-se através dos vãos entre as folhas (só vale a pena de perto). */
+  vazado?: boolean;
+  /**
+   * Mostra só o que já foi feito: cada peça tem uma `fase` e cada instância diz até onde chegou
+   * (`iObra`: andamento e material da cobertura + 1).
+   */
+  obra?: boolean;
+}
+
+const GLSL_OBRA = `
+attribute float fase;
+attribute vec2 iObra;
+/** Cor e camada de cada cobertura possível (material + 1). */
+vec4 cobertura(float m) {
+  if (m < 2.5) return vec4(0.23, 0.14, 0.07, ${Tx.Tranca}.0);
+  if (m < 3.5) return vec4(0.25, 0.14, 0.075, ${Tx.Casca}.0);
+  if (m < 4.5) return vec4(0.27, 0.30, 0.09, ${Tx.Folhas}.0);
+  if (m < 5.5) return vec4(0.55, 0.36, 0.13, ${Tx.Palha}.0);
+  return vec4(0.38, 0.20, 0.09, ${Tx.Couro}.0);
+}`;
+
 /**
- * Plantas e pedras: grão na cor (a partir da posição dentro do objeto) e, nas plantas,
+ * Plantas e pedras: cada peça mostra o material de que é feita (atributo `tex`) e, nas plantas,
  * um balanço leve de vento que cresce com a altura. Com `moldado`, a peça segue o relevo: cada
  * instância traz a altura do chão em 9 pontos dela (atributos chaoA, chaoB e chaoC, uma fila cada).
  */
 export function materialNatural(
   parametros: THREE.MeshLambertMaterialParameters,
   tipo: 'planta' | 'pedra',
-  moldado?: { meiaLargura: number; meiaFundura: number },
+  { moldado, vazado = false, obra = false }: Jeito = {},
 ): THREE.MeshLambertMaterial {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, ...parametros });
   const planta = tipo === 'planta';
-  mat.customProgramCacheKey = () => tipo + (moldado ? JSON.stringify(moldado) : '');
+  mat.customProgramCacheKey = () => `${tipo}${vazado}${obra}` + (moldado ? JSON.stringify(moldado) : '');
   mat.onBeforeCompile = (s) => {
-    s.uniforms.uRuido = RUIDO;
+    s.uniforms.uPilha = PILHA;
     s.uniforms.uTempo = AMBIENTE.uTempo;
     s.vertexShader = s.vertexShader
       .replace(
         '#include <common>',
         `#include <common>
-varying vec3 vLocal;
+attribute vec3 tex;
+varying vec3 vTex;
+varying vec3 vOlho;
 uniform float uTempo;
-${moldado ? 'attribute vec3 chaoA, chaoB, chaoC;' : ''}`,
+${moldado ? 'attribute vec3 chaoA, chaoB, chaoC;' : ''}
+${obra ? GLSL_OBRA : ''}`,
       )
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
-        vLocal = position;
+        vTex = tex;
+        ${
+          obra
+            ? `float etapa = fase - step(50.0, fase) * 100.0;
+        if (etapa > iObra.x) transformed = vec3(0.0);
+        if (fase > 50.0 && iObra.y > 0.5) {
+          vec4 c = cobertura(iObra.y);
+          vColor.rgb = c.rgb * (0.85 + 0.3 * fract(position.y * 3.7));
+          vTex.z = c.w;
+        }`
+            : ''
+        }
         #ifdef USE_INSTANCING
-          vLocal += instanceMatrix[3].xyz * 0.37;
+          vTex.xy += fract(instanceMatrix[3].xz * 0.37);
           ${
             planta
               ? `float fase = instanceMatrix[3].x * 0.05 + instanceMatrix[3].z * 0.07;
@@ -307,14 +347,26 @@ ${moldado ? 'attribute vec3 chaoA, chaoB, chaoC;' : ''}`,
           }
         #endif`,
       );
+    s.vertexShader = s.vertexShader.replace(
+      '#include <project_vertex>',
+      '#include <project_vertex>\nvOlho = mvPosition.xyz;',
+    );
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vLocal;\nuniform sampler2D uRuido;')
+      .replace(
+        '#include <common>',
+        `#include <common>\nvarying vec3 vTex;\nvarying vec3 vOlho;\n${GLSL_MATERIAIS}`,
+      )
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        float g1 = texture2D(uRuido, vLocal.xy / ${planta ? '6.0' : '9.0'} + vLocal.z * 0.13).g;
-        float g2 = texture2D(uRuido, vLocal.zy / ${planta ? '2.6' : '4.0'} + vLocal.x * 0.11).g;
-        diffuseColor.rgb *= ${planta ? '0.25 + g1 * 0.8 + g2 * 0.75' : '0.35 + g1 * 0.7 + g2 * 0.6'};`,
+        vec4 tMat = lerMaterial(vTex.xy, vTex.z);
+        ${vazado ? `if (tMat.r < 0.13 && abs(vTex.z - ${Tx.Folhas}.0) < 0.5) discard;` : ''}
+        diffuseColor.rgb = tingir(diffuseColor.rgb, tMat);`,
+      )
+      .replace(
+        '#include <normal_fragment_begin>',
+        `#include <normal_fragment_begin>
+        normal = relevo(normal, vOlho, vTex.xy, tMat, 0.9);`,
       );
   };
   return mat;

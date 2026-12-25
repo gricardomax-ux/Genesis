@@ -1,0 +1,276 @@
+/**
+ * Os materiais do mundo empilhados no chão, a árvore derrubada e os restos da caça. Em cada monte, a
+ * fase de cada peça é o seu número: a tela mostra tantas peças quantas houver.
+ */
+import * as THREE from 'three';
+import { folhagem, pintar } from './cenario-mesh';
+import { bola, juntar, moldar, tubo } from './formas';
+import { Tx } from './materiais';
+import { amarra, galho, naFase, pedra, sorte, tora, type P3 } from './pecas';
+
+/** Um osso comprido, com as duas cabeças. */
+function osso(a: P3, b: P3, r: number): THREE.BufferGeometry {
+  const c = '#e6dbc0';
+  return juntar([
+    pintar(
+      tubo(
+        [
+          [...a, r],
+          [...b, r],
+        ],
+        5,
+      ),
+      c,
+      Tx.Osso,
+    ),
+    pintar(bola(a, [r * 1.9, r * 1.6, r * 1.9], 5), c, Tx.Osso),
+    pintar(bola(b, [r * 1.9, r * 1.6, r * 1.9], 5), c, Tx.Osso),
+  ]);
+}
+
+/** Pele aberta no chão ou no alto da pilha, com o recorte do bicho. */
+function pele(y: number, n: number): THREE.BufferGeometry {
+  const g = new THREE.PlaneGeometry(1.15, 0.85, 8, 6).rotateX(-Math.PI / 2);
+  moldar(g, (v) => {
+    const borda = 1 - 0.22 * Math.abs(Math.sin(Math.atan2(v.z, v.x) * 2 + n));
+    v.x *= borda;
+    v.z *= borda;
+    v.y = y + Math.sin(v.x * 7 + n) * 0.025 + Math.cos(v.z * 9 + n) * 0.02 - Math.hypot(v.x, v.z) * 0.08;
+  });
+  g.rotateY(n * 0.5);
+  g.computeVertexNormals();
+  return pintar(g, ['#8b6440', '#75512f', '#9a7650', '#5f452d'][n % 4], Tx.Pelo, [1.15, 0.85]);
+}
+
+const varios = (n: number, f: (k: number) => THREE.BufferGeometry) =>
+  juntar(Array.from({ length: n }, (_, k) => naFase(f(k), k)));
+
+/** Um desenho de monte por material, na ordem de M (shared/materiais.ts). */
+export function geometriasMontes(): THREE.BufferGeometry[] {
+  return [
+    // Troncos deitados em pirâmide.
+    varios(10, (k) => {
+      const fila = k < 4 ? 0 : k < 7 ? 1 : k < 9 ? 2 : 3;
+      const n = k - [0, 4, 7, 9][fila];
+      const x = (n - (3 - fila) / 2) * 0.35;
+      const y = 0.15 + fila * 0.29;
+      const d = (sorte(k) - 0.5) * 0.25;
+      return tora([x, y, -1.05 + d], [x, y + 0.01, 1.05 + d], 0.165 + sorte(k + 3) * 0.02, 0.15);
+    }),
+    // Galhos num feixe desalinhado.
+    varios(24, (k) => {
+      const c = Math.floor(k / 6);
+      const x = ((k % 6) - 2.5) * 0.11 + (sorte(k) - 0.5) * 0.08;
+      const a = (sorte(k + 9) - 0.5) * 0.5;
+      const y = 0.05 + c * 0.085;
+      return galho(
+        [x - a * 0.7, y, -0.8 - sorte(k + 5) * 0.2],
+        [x + a * 0.7, y + 0.03, 0.8 + sorte(k + 7) * 0.25],
+        0.03 + sorte(k + 2) * 0.018,
+        k % 3 ? '#80603f' : '#6a4d33',
+        k,
+        5,
+      );
+    }),
+    // Placas de casca encaixadas como telhas.
+    varios(12, (k) => {
+      const g = new THREE.CylinderGeometry(0.3, 0.3, 1.0, 7, 1, true, -0.9, 1.8).rotateX(Math.PI / 2);
+      g.rotateZ(Math.PI).rotateY(((k % 3) - 1) * 0.12 + (k % 2) * 0.08);
+      g.translate(((k % 3) - 1) * 0.42, -0.14 + Math.floor(k / 3) * 0.07, (sorte(k) - 0.5) * 0.2);
+      g.computeVertexNormals();
+      return pintar(g, k % 2 ? '#80583a' : '#96704c', Tx.Casca, [0.6, 1]);
+    }),
+    // Folhas largas amontoadas.
+    varios(18, (k) => {
+      const a = k * 2.4;
+      const r = Math.sqrt(k / 18) * 0.55;
+      const g = new THREE.PlaneGeometry(0.32, 0.72, 2, 4).rotateX(-Math.PI / 2);
+      moldar(g, (v) => {
+        const t = v.z / 0.72 + 0.5;
+        v.x *= Math.sin(Math.PI * Math.min(0.97, t * 0.9 + 0.08));
+        v.y = Math.sin(t * 2.6) * 0.09 - Math.abs(v.x) * 0.25;
+      });
+      g.rotateY(a).translate(Math.sin(a) * r, 0.08 + (1 - r / 0.6) * 0.26, Math.cos(a) * r);
+      g.computeVertexNormals();
+      return pintar(g, ['#4f8a35', '#5f9a3e', '#42752e'][k % 3], Tx.Casca, [0.32, 0.72]);
+    }),
+    // Feixes de palha amarrados pela cintura, em pé uns contra os outros e deitados.
+    varios(12, (k) => {
+      const fila = Math.floor(k / 4);
+      const x = ((k % 4) - 1.5) * 0.3 + (fila % 2) * 0.12;
+      const y = 0.13 + fila * 0.22;
+      const g = tubo(
+        [
+          [x, y, -0.62, 0.17, 0.14],
+          [x, y + 0.01, -0.05, 0.1, 0.09],
+          [x, y, 0.55, 0.19, 0.15],
+        ],
+        8,
+        0.12,
+      );
+      return juntar([
+        pintar(g, ['#d3b06e', '#c6a15f', '#dcbc7c'][k % 3], Tx.Palha),
+        amarra(0, 0, 0, 0.105, 0)
+          .rotateX(Math.PI / 2)
+          .translate(x, y + 0.01, -0.05),
+      ]);
+    }),
+    // Rolos de cipó.
+    varios(9, (k) => {
+      const g = new THREE.TorusGeometry(0.2 + sorte(k) * 0.05, 0.045, 5, 14).rotateX(Math.PI / 2);
+      g.rotateZ((sorte(k + 3) - 0.5) * 0.4);
+      const p = k % 3;
+      g.translate(Math.sin(p * 2.1) * 0.3, 0.05 + Math.floor(k / 3) * 0.085, Math.cos(p * 2.1) * 0.3);
+      return pintar(g, ['#a58a52', '#8d8a4a', '#b99c62'][k % 3], Tx.Corda, [1.4, 0.28]);
+    }),
+    // Pedras.
+    varios(18, (k) => {
+      const c = k < 9 ? 0 : k < 15 ? 1 : 2;
+      const n = k - [0, 9, 15][c];
+      const m = [9, 6, 3][c];
+      const a = (n / m) * Math.PI * 2 + c;
+      const r = [0.55, 0.32, 0.12][c] * (n % 2 ? 0.75 : 1);
+      return pedra(Math.sin(a) * r, 0.1 + c * 0.22, Math.cos(a) * r, 0.18 + sorte(k) * 0.05, k);
+    }),
+    // Pedras de lascar: escuras, lisas, de quina viva.
+    varios(14, (k) => {
+      const a = k * 2.4;
+      const r = Math.sqrt(k / 14) * 0.45;
+      const g = new THREE.OctahedronGeometry(0.13 + sorte(k) * 0.05, 0);
+      g.scale(1, 0.55, 1.35)
+        .rotateY(k * 1.9)
+        .rotateX((sorte(k + 4) - 0.5) * 0.8);
+      g.translate(Math.sin(a) * r, 0.07 + (1 - r / 0.5) * 0.16, Math.cos(a) * r);
+      g.computeVertexNormals();
+      return pintar(g, ['#4b4a52', '#3a3a40', '#5d574f'][k % 3], Tx.Silex);
+    }),
+    // Barro úmido, em bolas socadas.
+    varios(16, (k) => {
+      const a = k * 2.4;
+      const r = Math.sqrt(k / 16) * 0.5;
+      const g = bola([0, 0, 0], [0.2, 0.13, 0.19], 8);
+      moldar(g, (v) => void v.multiplyScalar(1 + Math.sin(v.x * 23 + k) * Math.cos(v.z * 19) * 0.12));
+      g.translate(Math.sin(a) * r, 0.09 + (1 - r / 0.52) * 0.24, Math.cos(a) * r);
+      return pintar(g, k % 2 ? '#8a5c3c' : '#7c5135', Tx.Barro);
+    }),
+    // Peles umas sobre as outras.
+    varios(12, (k) => pele(0.12 + k * 0.055, k)),
+    // Ossos cruzados e um crânio.
+    varios(14, (k) => {
+      if (k === 3)
+        return juntar([
+          pintar(bola([0.2, 0.2, 0.1], [0.12, 0.11, 0.15], 8), '#e6dbc0', Tx.Osso),
+          pintar(bola([0.2, 0.16, 0.27], [0.06, 0.06, 0.11], 7), '#dccfb0', Tx.Osso),
+        ]);
+      const a = k * 1.1;
+      const y = 0.05 + Math.floor(k / 4) * 0.075;
+      const t = 0.3 + sorte(k) * 0.16;
+      const [ox, oz] = [(sorte(k + 6) - 0.5) * 0.4, (sorte(k + 8) - 0.5) * 0.4];
+      return osso(
+        [ox - Math.sin(a) * t, y, oz - Math.cos(a) * t],
+        [ox + Math.sin(a) * t, y + 0.03, oz + Math.cos(a) * t],
+        0.026,
+      );
+    }),
+    // Ocre: torrões vermelhos e amarelos.
+    varios(12, (k) => {
+      const a = k * 2.4;
+      const r = Math.sqrt(k / 12) * 0.36;
+      return pedra(
+        Math.sin(a) * r,
+        0.07 + (1 - r / 0.4) * 0.14,
+        Math.cos(a) * r,
+        0.11 + sorte(k) * 0.04,
+        k,
+        ['#a83a1f', '#c4702a', '#8c2f1c'],
+        Tx.Terra,
+      );
+    }),
+  ];
+}
+/** Quantas peças cada monte sabe mostrar. Além disso, ele engorda. */
+export const PECAS_MONTE = [10, 24, 12, 18, 12, 9, 18, 14, 16, 12, 14, 12];
+
+/** Tronco de uma árvore de tamanho 1, em pé, em três toras (fase = qual delas, do pé à ponta). */
+export function geoTroncoCaido(): THREE.BufferGeometry {
+  const y = [0.45, 1.9, 3.3, 4.7];
+  const r = [0.38, 0.31, 0.25, 0.16];
+  return juntar([0, 1, 2].map((k) => naFase(tora([0, y[k], 0], [0, y[k + 1], 0], r[k], r[k + 1]), k)));
+}
+
+/** Copa da árvore caída (fase = tufo): some aos poucos, conforme tiram os galhos. */
+export function geoCopaCaida(tipo: 'folha' | 'pinho' | 'palma'): THREE.BufferGeometry {
+  const l: THREE.BufferGeometry[] = [];
+  const n = 9;
+  for (let k = 0; k < n; k++) {
+    const a = k * 2.4;
+    const y = tipo === 'palma' ? 4.7 : 2.6 + (k / n) * 3.2;
+    const abre = tipo === 'pinho' ? 1.9 * (1 - k / n) + 0.4 : tipo === 'palma' ? 2 : 1.5;
+    const ponta: P3 = [Math.sin(a) * abre, y + (tipo === 'folha' ? 1 : 0.1), Math.cos(a) * abre];
+    const vara = galho([0, Math.min(y - 0.4, 4.6), 0], ponta, 0.07, '#7a5a40', k, 5);
+    const tufo =
+      tipo === 'folha'
+        ? folhagem([[ponta[0], ponta[1], ponta[2], 1.0 + sorte(k) * 0.35]], '#4f8636', 0.6)
+        : folhagem(
+            [
+              [ponta[0] * 0.55, y, ponta[2] * 0.55, 0.55],
+              [ponta[0] * 0.95, y - 0.05, ponta[2] * 0.95, 0.4],
+            ],
+            tipo === 'pinho' ? '#335f36' : '#4f8a35',
+            0.6,
+            1,
+            Tx.Capim,
+          );
+    l.push(naFase(juntar([vara, tufo]), n - 1 - k));
+  }
+  return juntar(l);
+}
+export const TUFOS_COPA = 9;
+
+/** Ossada de um bicho (tamanho 1 = veado): espinha, costelas, crânio e pernas espalhadas. */
+export function geoOssada(): THREE.BufferGeometry {
+  const c = '#e2d6ba';
+  const l = [
+    pintar(
+      tubo(
+        [
+          [0, 0.16, -0.75, 0.03],
+          [0, 0.2, -0.2, 0.045],
+          [0, 0.19, 0.35, 0.045],
+          [0.05, 0.12, 0.75, 0.03],
+        ],
+        6,
+      ),
+      c,
+      Tx.Osso,
+    ),
+    pintar(bola([0.08, 0.11, 0.95], [0.08, 0.09, 0.16], 7), c, Tx.Osso),
+  ];
+  for (let k = 0; k < 7; k++)
+    for (const s of [-1, 1]) {
+      const z = -0.3 + k * 0.12;
+      l.push(
+        pintar(
+          tubo(
+            [
+              [0, 0.2, z, 0.018],
+              [s * 0.2, 0.3 - Math.abs(k - 3) * 0.015, z + 0.02, 0.017],
+              [s * 0.3, 0.12, z + 0.05, 0.014],
+              [s * 0.24, 0.0, z + 0.06, 0.01],
+            ],
+            4,
+          ),
+          c,
+          Tx.Osso,
+        ),
+      );
+    }
+  for (const [x, z, a] of [
+    [0.55, 0.4, 0.6],
+    [-0.5, 0.5, -0.4],
+    [0.5, -0.6, 1.9],
+    [-0.45, -0.7, 2.4],
+  ])
+    l.push(osso([x, 0.04, z], [x + Math.sin(a) * 0.4, 0.05, z + Math.cos(a) * 0.4], 0.024));
+  return juntar(l);
+}

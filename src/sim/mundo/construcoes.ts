@@ -1,3 +1,4 @@
+import { M } from '../../shared/materiais';
 import { LARGURA } from '../../terra/dados';
 import { dist2, estreito, leste } from './geo';
 
@@ -151,6 +152,13 @@ export class Construcoes {
     l[m] = Math.max(0, Math.min(teto, l[m] + n));
   }
 
+  /** O que resta de uma árvore caída (troncos × 100 + galhos) ou de um bicho (peles × 100 + ossos). */
+  private sobra(i: number): number {
+    const arvore = this.tipo[i] === TipoConstrucao.ArvoreCaida;
+    const [a, b] = arvore ? [M.Tronco, M.Galho] : [M.Pele, M.Osso];
+    return Math.floor(this.quantos(i, a)) * 100 + Math.min(99, Math.floor(this.quantos(i, b)));
+  }
+
   /** Também é chamado depois de abrir um mundo salvo. */
   refazerQuadrados(): void {
     this.#feitoEm = this.versao;
@@ -281,7 +289,7 @@ export class Construcoes {
       out[k++] = this.z[i];
       out[k++] = this.valor[i];
       out[k++] = this.rot[i];
-      out[k++] = this.grupo[i];
+      out[k++] = this.tipo[i] >= TipoConstrucao.ArvoreCaida ? this.sobra(i) : this.grupo[i];
       out[k++] = this.aux[i];
       out[k++] = this.acabamento[i];
     }

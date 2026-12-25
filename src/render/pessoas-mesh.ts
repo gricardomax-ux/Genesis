@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { geometriaPessoa, materialPessoa } from './corpo';
+import { LEVANDO } from '../shared/anim';
 import { CAMPOS_APARENCIA, CAMPOS_QUADRO } from '../sim/constantes';
 
 /** Estado visual (igual ao enum Visual da simulação). */
@@ -120,6 +121,7 @@ export class PessoasMesh {
   /** Só para testes (?debug): força uma animação e pose em todo mundo (-1 = desligado). */
   debugAnim = -1;
   debugPose = -1;
+  debugCarga = -1;
   /** Espaços desenhados como boneco neste quadro (para seleção por toque). */
   private visiveis: number[] = [];
   /** Cor de cada espaço na camada ativa (RGB + 1; 0 = cor normal), ou null sem camada. */
@@ -356,7 +358,9 @@ export class PessoasMesh {
         q.multiply(qDeitado);
         pos.y += 0.12 * escala;
       }
-      const anim = this.debugAnim >= 0 ? this.debugAnim : (this.atual[o + 4] ?? 0);
+      const gesto = this.atual[o + 4] ?? 0;
+      const anim = this.debugAnim >= 0 ? this.debugAnim : gesto % LEVANDO;
+      const carga = this.debugCarga >= 0 ? this.debugCarga : Math.floor(gesto / LEVANDO);
       if (anim === ACENDER_FOGO && d2 < 120 * 120) {
         // A fumaça sai do chão, na frente das mãos.
         this.fontesFumaca.push(
@@ -378,7 +382,8 @@ export class PessoasMesh {
         k,
         (i * 2.399) % 6.283,
         estado === CORRENDO ? 2 : estado === ANDANDO ? 1 : 0,
-        this.debugPose >= 0 ? this.debugPose : estado === SENTADO ? 1 : estado === AGACHADO ? 2 : 0,
+        (this.debugPose >= 0 ? this.debugPose : estado === SENTADO ? 1 : estado === AGACHADO ? 2 : 0) +
+          4 * carga,
         anim,
       );
       const idade = ap[a + 11];

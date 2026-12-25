@@ -4,7 +4,9 @@
  */
 import * as THREE from 'three';
 import { bola, constante, corDe, juntar, moldar, recortar, tubo, type Anel } from './formas';
-import { RUIDO } from './texturas';
+import { GLSL_MATERIAIS, PILHA, Tx, vestir } from './materiais';
+import { M } from '../shared/materiais';
+import { sorte } from './pecas';
 
 // Eixos do esqueleto na pose de repouso (em pé, braços ao longo do corpo), em metros.
 const OMBRO = 1.38;
@@ -22,16 +24,22 @@ const CABELO = 2;
 const FIXA = 3; // usa corObj
 const POVO = 4; // cor do povo (enfeite do líder)
 
-// Objetos na mão (1 a 9) e detalhes que só algumas pessoas têm (10 em diante).
+// Objetos na mão (1 a 9), detalhes que só algumas pessoas têm (10 a 19) e material carregado (20 em diante).
 const VARA = 1;
 const LANCA = 2;
 const PEDRA = 3;
 const GRAVETO = 4;
 const TROUXA = 5;
 const BEBE = 6;
+const MACHADO = 7;
 const BARBA = 10;
 const CABELO_LONGO = 11;
 const COCAR = 12;
+/** Carga: CARGA + material + 1. O cesto serve a tudo que é miúdo. */
+const CARGA = 20;
+const CESTO = 40;
+/** O que se segura enquanto trabalha: vara, feixe ou punhado de barro. */
+const PUNHADO = 41;
 
 interface Tipo {
   cor: number;
@@ -40,9 +48,14 @@ interface Tipo {
   pivo?: number;
   so?: number;
   tinta?: string;
+  /** De que é feita (sem isso, vale o da cor: pele lisa, roupa de couro, cabelo). */
+  tx?: Tx;
 }
 
 function peca(g: THREE.BufferGeometry, t: Tipo): THREE.BufferGeometry {
+  if (g.index) g = g.toNonIndexed();
+  vestir(g, t.tx ?? (t.cor === ROUPA ? Tx.Couro : t.cor === CABELO ? Tx.Pelo : Tx.Liso));
+  g.deleteAttribute('uv');
   constante(g, 'peca', [t.cor, t.balanco ?? 0, t.pivo ?? 0, t.so ?? 0]);
   return corDe(g, 'corObj', t.tinta ?? '#ffffff');
 }
@@ -57,11 +70,12 @@ function mao(a: number, c: number): [number, number, number] {
 const EIXO_X = new THREE.Vector3(1, 0, 0);
 
 /** Objeto desenhado na pose final: desfaz ombro e cotovelo, que o shader refaz com o braço. */
-function naMao(g: THREE.BufferGeometry, a: number, c: number, so: number, tinta: string) {
+function naMao(g: THREE.BufferGeometry, a: number, c: number, so: number, tinta: string, tx: Tx = Tx.Liso) {
+  // O material é posto antes de girar: o veio fica no comprido da peça.
   g.translate(0, -OMBRO, 0).rotateX(-a);
   g.translate(0, OMBRO - COTOVELO, 0).rotateX(-c);
   g.translate(0, COTOVELO, 0);
-  return peca(g, { cor: FIXA, balanco: 1, pivo: OMBRO, so, tinta });
+  return peca(g, { cor: FIXA, balanco: 1, pivo: OMBRO, so, tinta, tx });
 }
 
 function objetos(lados: number): THREE.BufferGeometry[] {
@@ -117,6 +131,7 @@ function objetos(lados: number): THREE.BufferGeometry[] {
         c,
         LANCA,
         '#80613a',
+        Tx.Madeira,
       ),
       naMao(
         tubo(
@@ -131,6 +146,7 @@ function objetos(lados: number): THREE.BufferGeometry[] {
         c,
         LANCA,
         '#6f6d6a',
+        Tx.Silex,
       ),
     );
   }
@@ -140,7 +156,8 @@ function objetos(lados: number): THREE.BufferGeometry[] {
       balanco: 1,
       pivo: OMBRO,
       so: PEDRA,
-      tinta: '#8d8a84',
+      tinta: '#9d9a92',
+      tx: Tx.Pedra,
     }),
   );
   {
@@ -159,6 +176,7 @@ function objetos(lados: number): THREE.BufferGeometry[] {
         c,
         GRAVETO,
         '#9a7a4c',
+        Tx.Madeira,
       ),
     );
   }
@@ -185,6 +203,7 @@ function objetos(lados: number): THREE.BufferGeometry[] {
           c,
           TROUXA,
           '#8a6a3a',
+          Tx.Casca,
         ),
       );
   }
@@ -207,10 +226,231 @@ function objetos(lados: number): THREE.BufferGeometry[] {
         c,
         BEBE,
         '#b9a27c',
+        Tx.Pelo,
       ),
       naMao(bola([0.24, y + 0.07, z], [0.062, 0.062, 0.062], 6), a, c, BEBE, '#c08a63'),
     );
   }
+  l.push(...cargas(lados > 6));
+  return l;
+}
+
+/** Machado e tudo que se carrega: cada material do seu jeito, no ombro, nos braços ou no cesto. */
+function cargas(perto: boolean): THREE.BufferGeometry[] {
+  const l: THREE.BufferGeometry[] = [];
+  const L = perto ? 7 : 4;
+  {
+    // Machado de pedra polida, amarrada no cabo.
+    const [a, c] = [-0.95, -0.45];
+    const [x, y, z] = mao(a, c);
+    const m = (g: THREE.BufferGeometry, cor: string, tx: Tx) => l.push(naMao(g, a, c, MACHADO, cor, tx));
+    m(
+      tubo(
+        [
+          [x - 0.02, y - 0.1, z - 0.12, 0.018],
+          [x - 0.1, y + 0.18, z + 0.5, 0.021],
+        ],
+        5,
+      ),
+      '#a07a4a',
+      Tx.Madeira,
+    );
+    m(
+      tubo(
+        [
+          [x - 0.1, y + 0.25, z + 0.4, 0.03, 0.03],
+          [x - 0.095, y + 0.13, z + 0.47, 0.05, 0.035],
+          [x - 0.09, y + 0.03, z + 0.52, 0.065, 0.008],
+        ],
+        6,
+      ),
+      '#7d7f80',
+      Tx.Pedra,
+    );
+    m(bola([x - 0.095, y + 0.155, z + 0.445], [0.036, 0.045, 0.045], 6), '#b99c62', Tx.Corda);
+  }
+  /** Peça presa ao tronco da pessoa (ombro), sem seguir o braço. */
+  const ombro = (g: THREE.BufferGeometry, material: M, tinta: string, tx: Tx) =>
+    l.push(peca(g, { cor: FIXA, so: CARGA + material + 1, tinta, tx }));
+  // Tronco no ombro, com os topos claros.
+  const [tx, ty] = [0.2, 1.54];
+  ombro(
+    tubo(
+      [
+        [tx, ty + 0.05, -0.95, 0.105],
+        [tx, ty, 0.1, 0.11],
+        [tx, ty - 0.04, 1.05, 0.1],
+      ],
+      perto ? 9 : 6,
+      0,
+      true,
+    ),
+    M.Tronco,
+    '#7d5b3e',
+    Tx.Casca,
+  );
+  for (const [z, y, giro] of [
+    [-0.95, ty + 0.05, Math.PI],
+    [1.05, ty - 0.04, 0],
+  ])
+    ombro(new THREE.CircleGeometry(0.103, 9).rotateY(giro).translate(tx, y, z), M.Tronco, '#cfa56c', Tx.Topo);
+  // Rolo de cipó atravessado no peito.
+  ombro(
+    new THREE.TorusGeometry(0.27, 0.035, 5, 16)
+      .scale(0.85, 1.2, 1)
+      .rotateY(Math.PI / 2)
+      .scale(1, 1, 0.75)
+      .rotateZ(0.75)
+      .translate(0.02, 1.2, 0),
+    M.Fibra,
+    '#a58a52',
+    Tx.Corda,
+  );
+  // Pele enrolada no ombro.
+  ombro(
+    tubo(
+      [
+        [0.2, 1.52, -0.42, 0.09, 0.08],
+        [0.2, 1.53, 0, 0.1, 0.085],
+        [0.2, 1.5, 0.42, 0.09, 0.08],
+      ],
+      L + 1,
+      0.1,
+    ),
+    M.Pele,
+    '#7f5a38',
+    Tx.Pelo,
+  );
+  // Nos braços: feixe de galhos, casca, folhas e palha.
+  const [a, c] = [-0.5, -1.0];
+  const [, y, z] = mao(a, c);
+  const nosBracos = (g: THREE.BufferGeometry, so: number, cor: string, tx: Tx) =>
+    l.push(naMao(g, a, c, so, cor, tx));
+  for (let k = 0; k < (perto ? 9 : 5); k++) {
+    const [dy, dz] = [0.03 + Math.floor(k / 3) * 0.06, ((k % 3) - 1) * 0.07];
+    const t = 0.55 + sorte(k) * 0.2;
+    nosBracos(
+      tubo(
+        [
+          [-t, y + dy + (sorte(k + 9) - 0.5) * 0.08, z + dz, 0.02],
+          [0, y + dy + 0.02, z + dz, 0.027],
+          [t, y + dy + (sorte(k + 5) - 0.5) * 0.08, z + dz + 0.03, 0.017],
+        ],
+        4,
+      ),
+      CARGA + M.Galho + 1,
+      k % 2 ? '#80603f' : '#6a4d33',
+      Tx.Casca,
+    );
+  }
+  for (let k = 0; k < 4; k++)
+    nosBracos(
+      new THREE.CylinderGeometry(0.17, 0.17, 0.75, 6, 1, true, -0.9, 1.8)
+        .rotateZ(Math.PI / 2)
+        .rotateX(-Math.PI / 2 - 0.2)
+        .translate((sorte(k) - 0.5) * 0.12, y - 0.08 + k * 0.035, z),
+      CARGA + M.Casca + 1,
+      k % 2 ? '#80583a' : '#96704c',
+      Tx.Casca,
+    );
+  const feixe = (so: number, cor: string, tx: Tx, solto: number) => {
+    nosBracos(
+      tubo(
+        [
+          [-0.5, y + 0.1, z + 0.02, 0.15 + solto, 0.13 + solto],
+          [-0.02, y + 0.09, z, 0.1, 0.095],
+          [0.5, y + 0.1, z + 0.02, 0.16 + solto, 0.14 + solto],
+        ],
+        L + 1,
+        0.14,
+      ),
+      so,
+      cor,
+      tx,
+    );
+    nosBracos(
+      tubo(
+        [
+          [-0.05, y + 0.09, z, 0.113, 0.108],
+          [0.02, y + 0.09, z, 0.113, 0.108],
+        ],
+        L + 1,
+        0,
+        true,
+      ),
+      so,
+      '#a58a52',
+      Tx.Corda,
+    );
+  };
+  feixe(CARGA + M.Folha + 1, '#4f8a35', Tx.Folhas, 0.03);
+  feixe(CARGA + M.Palha + 1, '#d3b06e', Tx.Palha, 0);
+  // Cesto de varas com o que é miúdo ou pesado.
+  nosBracos(
+    tubo(
+      [
+        [0, y - 0.1, z + 0.08, 0.13],
+        [0, y + 0.04, z + 0.08, 0.19],
+        [0, y + 0.14, z + 0.08, 0.2],
+      ],
+      perto ? 12 : 7,
+    ),
+    CESTO,
+    '#a57e4f',
+    Tx.Tranca,
+  );
+  const noCesto: [M, string, Tx, number][] = [
+    [M.Pedra, '#97917f', Tx.Pedra, 0.085],
+    [M.Silex, '#47464e', Tx.Silex, 0.07],
+    [M.Barro, '#84573a', Tx.Barro, 0.1],
+    [M.Osso, '#e6dbc0', Tx.Osso, 0.05],
+    [M.Ocre, '#b04a22', Tx.Terra, 0.075],
+  ];
+  for (const [m, cor, tx, r] of noCesto)
+    for (let k = 0; k < (perto ? 6 : 3); k++) {
+      const g = k * 2.4;
+      const d = k ? 0.1 : 0;
+      nosBracos(
+        bola(
+          [Math.sin(g) * d, y + 0.15 + (k ? 0 : 0.05), z + 0.08 + Math.cos(g) * d],
+          m === M.Osso ? [0.03, 0.03, 0.15] : [r, r * 0.8, r],
+          6,
+        ),
+        CARGA + m + 1,
+        cor,
+        tx,
+      );
+    }
+  // Na mão, enquanto trabalha.
+  const punho = (g: THREE.BufferGeometry, n: number, tinta: string, tx: Tx) =>
+    l.push(peca(g, { cor: FIXA, balanco: 1, pivo: OMBRO, so: PUNHADO + n, tinta, tx }));
+  punho(
+    tubo(
+      [
+        [MAO_X - 0.4, MAO_Y - 0.03, 0.03, 0.012],
+        [MAO_X + 0.35, MAO_Y - 0.05, 0.03, 0.017],
+      ],
+      4,
+    ),
+    0,
+    '#80603f',
+    Tx.Casca,
+  );
+  punho(
+    tubo(
+      [
+        [MAO_X, MAO_Y + 0.12, 0.03, 0.04],
+        [MAO_X, MAO_Y - 0.02, 0.03, 0.035],
+        [MAO_X, MAO_Y - 0.36, 0.05, 0.1, 0.06],
+      ],
+      L,
+      0.1,
+    ),
+    1,
+    '#d0ad6c',
+    Tx.Palha,
+  );
+  punho(bola([MAO_X, MAO_Y - 0.05, 0.03], [0.07, 0.055, 0.06], 6), 2, '#84573a', Tx.Barro);
   return l;
 }
 
@@ -328,7 +568,7 @@ export function geometriaPessoa(perto: boolean): THREE.BufferGeometry {
         0,
         true,
       ),
-      { cor: FIXA, tinta: '#3d2817' },
+      { cor: FIXA, tinta: '#4a311d', tx: Tx.Couro },
     ),
   );
   {
@@ -472,7 +712,7 @@ export function materialPessoa(uTempo: { value: number }): THREE.MeshLambertMate
   const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
   mat.onBeforeCompile = (s) => {
     s.uniforms.uTempo = uTempo;
-    s.uniforms.uRuido = RUIDO;
+    s.uniforms.uPilha = PILHA;
     s.vertexShader = s.vertexShader
       .replace(
         '#include <common>',
@@ -482,12 +722,14 @@ export function materialPessoa(uTempo: { value: number }): THREE.MeshLambertMate
         attribute vec3 iPele;
         attribute vec3 iRoupa;
         attribute vec3 iCabelo;
-        attribute vec4 iAnim;   // fase, passo (1 anda, 2 corre), pose (1 sentado, 2 ajoelhado), ação
+        attribute vec4 iAnim;   // fase, passo (1 anda, 2 corre), pose (1 sentado, 2 ajoelhado) + 4 × carga, ação
         attribute vec4 iCorpo;  // homem, infância, velhice, variação
         attribute vec3 iPovo;   // cor do povo se for líder; senão negativo
         uniform float uTempo;
         varying vec3 vCorPessoa;
-        varying vec3 vFio;
+        attribute vec3 tex;
+        varying vec3 vTex;
+        varying vec3 vOlho;
 
         void dobrar(inout vec3 p, inout vec3 n, float y, float a) {
           float c = cos(a), s = sin(a);
@@ -502,10 +744,28 @@ export function materialPessoa(uTempo: { value: number }): THREE.MeshLambertMate
           if (an == 3.0) return 4.0;
           if (an == 5.0) return 5.0;
           if (an == 15.0) return 6.0;
+          if (an == 17.0) return 7.0;
+          if (an == 22.0) return 3.0;
           return 0.0;
         }
         // Ombro direito, cotovelo direito, ombro esquerdo, cotovelo esquerdo. x > 50 = sem gesto.
-        vec4 gesto(float an, float t) {
+        vec4 gesto(float an, float t, float carga) {
+          if (an == 17.0) {
+            // Ergue o machado devagar e desce de uma vez.
+            float f = fract(t * 0.62);
+            float a = mix(-0.95, -2.35, smoothstep(0.08, 0.6, f)) + smoothstep(0.66, 0.78, f) * 1.4;
+            return vec4(a, -0.45, a, -0.5);
+          }
+          if (an == 18.0) {
+            if (carga < 1.5) return vec4(-2.05, -1.75, 99.0, 0.0);
+            if (carga > 5.5 && carga < 6.5) return vec4(99.0, 0.0, 99.0, 0.0);
+            if (carga > 9.5 && carga < 10.5) return vec4(-2.0, -1.8, 99.0, 0.0);
+            return vec4(-0.5, -1.0, -0.5, -1.0);
+          }
+          if (an == 19.0) return vec4(-1.05 + sin(t * 3.4) * 0.28, -0.75, -1.05 - sin(t * 3.4) * 0.28, -0.75);
+          if (an == 20.0) return vec4(-1.45 + sin(t * 2.6) * 0.42, -0.35 - cos(t * 2.6) * 0.25, -1.1 + sin(t * 1.1) * 0.1, -0.8);
+          if (an == 21.0) return vec4(-2.45 + sin(t * 1.9) * 0.35, -0.35, -2.3 + sin(t * 1.9 + 0.7) * 0.3, -0.5);
+          if (an == 22.0) return vec4(-1.3 + abs(sin(t * 7.0)) * 0.22, -0.85, -1.35, -0.6);
           if (an == 1.0) return vec4(-0.5 + sin(t * 1.3) * 0.05, -0.8, -0.72, -0.85);
           if (an == 2.0) return vec4(-0.9 + abs(sin(t * 6.0)) * 0.5, -1.15, -0.55, -1.0);
           if (an == 3.0) return vec4(-0.9 + sin(t * 16.0) * 0.13, -0.5, -0.9 - sin(t * 16.0) * 0.13, -0.5);
@@ -527,6 +787,8 @@ export function materialPessoa(uTempo: { value: number }): THREE.MeshLambertMate
         // Quanto o tronco se inclina para a frente em cada ação.
         float inclinacao(float an, float t) {
           if (an == 6.0) return 0.55;
+          if (an == 17.0) return 0.3 - smoothstep(0.08, 0.6, fract(t * 0.62)) * 0.3 + smoothstep(0.66, 0.78, fract(t * 0.62)) * 0.3;
+          if (an == 19.0) return 0.3;
           if (an == 13.0) return 0.6 + sin(t * 5.0) * 0.12;
           if (an == 3.0) return 0.35;
           if (an == 11.0) return 0.75;
@@ -546,8 +808,10 @@ export function materialPessoa(uTempo: { value: number }): THREE.MeshLambertMate
           float passo = min(iAnim.y, 1.0);
           float corre = max(0.0, iAnim.y - 1.0);
           float ciclo = uTempo * mix(8.0, 13.0, corre) + iAnim.x;
-          bool sentado = iAnim.z > 0.5 && iAnim.z < 1.5;
-          bool ajoelhado = iAnim.z > 1.5;
+          float carga = floor(iAnim.z / 4.0);
+          float pose = iAnim.z - carga * 4.0;
+          bool sentado = pose > 0.5 && pose < 1.5;
+          bool ajoelhado = pose > 1.5;
           float crianca = iCorpo.y, velho = iCorpo.z, varia = iCorpo.w;
           bool homem = iCorpo.x > 0.5;
           bool perna = eixo > 0.8 && eixo < 1.0;
@@ -558,7 +822,13 @@ export function materialPessoa(uTempo: { value: number }): THREE.MeshLambertMate
           if (so > 0.5 && so < 9.5) aparece = abs(so - objetoDa(an)) < 0.5;
           else if (so > 9.5 && so < 10.5) aparece = homem && crianca < 0.15 && varia < 0.7;
           else if (so > 10.5 && so < 11.5) aparece = homem ? varia > 0.7 : varia < 0.85;
-          else if (so > 11.5) aparece = iPovo.x >= 0.0;
+          else if (so > 11.5 && so < 12.5) aparece = iPovo.x >= 0.0;
+          else if (so > 40.5) {
+            float junto = carga < 0.5 ? 0.0 : (carga < 2.5 || abs(carga - 6.0) < 0.5) ? 41.0
+              : (carga < 5.5 || abs(carga - 10.0) < 0.5) ? 42.0 : carga == 9.0 || carga == 12.0 ? 43.0 : 0.0;
+            aparece = an > 18.5 && an < 21.5 && abs(so - junto) < 0.5;
+          } else if (so > 39.5) aparece = an == 18.0 && (abs(carga - 8.0) < 1.5 || carga > 10.5);
+          else if (so > 19.5) aparece = an == 18.0 && abs(so - 20.0 - carga) < 0.5;
 
           // Corpo de mulher: ombros mais estreitos, quadril e busto; crianças não têm.
           float adulta = homem ? 0.0 : 1.0 - smoothstep(0.1, 0.5, crianca);
@@ -590,7 +860,7 @@ export function materialPessoa(uTempo: { value: number }): THREE.MeshLambertMate
             }
           }
           if (braco) {
-            vec4 g = gesto(an, t);
+            vec4 g = gesto(an, t, carga);
             float ombro = lado > 0.0 ? g.x : g.z;
             float cotovelo = lado > 0.0 ? g.y : g.w;
             if (ombro > 50.0) {
@@ -626,22 +896,28 @@ export function materialPessoa(uTempo: { value: number }): THREE.MeshLambertMate
           // As cores chegam em sRGB; a luz é calculada em espaço linear.
           vCorPessoa = parte < 0.5 ? pow(iPele, vec3(1.7)) : parte < 1.5 ? pow(iRoupa, vec3(1.8))
             : parte < 2.5 ? pow(iCabelo, vec3(2.0)) : parte < 3.5 ? corObj : pow(max(iPovo, 0.0), vec3(1.6));
-          // z = quanto de pelo e couro aparece na superfície.
-          vFio = vec3(position.x + position.z * 0.6, position.y, parte > 0.5 && parte < 1.5 ? 1.0 : parte > 1.5 && parte < 2.5 ? 0.7 : 0.12);
+          // Uns vestem couro raspado, outros a pele ainda com o pelo.
+          vTex = tex;
+          if (parte > 0.5 && parte < 1.5 && varia < 0.45) vTex.z = ${Tx.Pelo}.0;
         }`,
       )
-      .replace('#include <begin_vertex>', 'vec3 transformed = corpo;');
+      .replace('#include <begin_vertex>', 'vec3 transformed = corpo;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvOlho = mvPosition.xyz;');
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        '#include <common>\nvarying vec3 vCorPessoa;\nvarying vec3 vFio;\nuniform sampler2D uRuido;',
+        `#include <common>\nvarying vec3 vCorPessoa;\nvarying vec3 vTex;\nvarying vec3 vOlho;\n${GLSL_MATERIAIS}`,
       )
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        float fio = texture2D(uRuido, vec2(vFio.x * 2.2, vFio.y * 0.7)).g;
-        float mancha = texture2D(uRuido, vFio.xy * 0.9 + 0.3).r;
-        diffuseColor.rgb *= vCorPessoa * mix(1.0, 0.15 + fio * 1.15 + mancha * 0.55, vFio.z);`,
+        vec4 tMat = lerMaterial(vTex.xy, vTex.z);
+        diffuseColor.rgb *= tingir(vCorPessoa, tMat);`,
+      )
+      .replace(
+        '#include <normal_fragment_begin>',
+        `#include <normal_fragment_begin>
+        if (vTex.z > 0.5) normal = relevo(normal, vOlho, vTex.xy, tMat, 0.7);`,
       );
   };
   return mat;

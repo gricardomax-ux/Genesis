@@ -1,6 +1,15 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { folhagem, geometriaPedra, geometriasArvores, pintar, tronco } from '../render/cenario-mesh';
+import { chaveDaPlanta } from '../sim/mundo/terra-natureza';
+import {
+  folhagem,
+  geometriaPedra,
+  geometriasArvores,
+  geometriaToco,
+  pintar,
+  tronco,
+} from '../render/cenario-mesh';
+import { Tx } from '../render/materiais';
 import { materialNatural } from '../render/texturas';
 import type { Terra } from './dados';
 import { encolhe, noGlobo, referencia } from './esfera';
@@ -9,7 +18,9 @@ import { CAMPOS_PLANTA, LADO, larguraQuadro, Planta, sortearPlantas } from './pl
 /** Até onde as plantas aparecem em volta do ponto que a câmera mira. */
 const ALCANCE = 520;
 
-const MAXIMO = [900, 4800, 1600, 900, 500, 700, 7000, 3000, 400];
+const MAXIMO = [900, 4800, 1600, 900, 500, 700, 7000, 3000, 400, 300];
+/** Lugar dos tocos na lista de desenhos, depois das plantas e pedras. */
+const TOCO = 9;
 /** A partir daqui usa a versão simples. */
 const LONGE = 110;
 
@@ -26,11 +37,23 @@ function acacia(): THREE.BufferGeometry {
   );
   copa.scale(1.25, 0.34, 1.25);
   copa.translate(0, 5.2, 0);
-  return mergeGeometries([tronco(5), copa])!;
+  return mergeGeometries([
+    tronco(
+      5,
+      [
+        [1.9, 5.0, 0.6],
+        [-1.8, 5.1, -0.7],
+        [0.2, 5.0, 1.7],
+      ],
+      Tx.Casca,
+      '#6f5a45',
+    ),
+    copa,
+  ])!;
 }
 
 function palmeira(): THREE.BufferGeometry {
-  const pecas = [tronco(6.4).scale(0.7, 1, 0.7)];
+  const pecas = [tronco(6.4, [], Tx.CascaLisa, '#9b8468').scale(0.7, 1, 0.7)];
   for (let k = 0; k < 8; k++) {
     const folha = new THREE.PlaneGeometry(0.85, 3.4, 1, 3);
     const p = folha.getAttribute('position');
@@ -41,7 +64,7 @@ function palmeira(): THREE.BufferGeometry {
     folha.rotateY((k / 8) * Math.PI * 2 + (k % 2) * 0.2);
     folha.translate(0, 6.3, 0);
     folha.computeVertexNormals();
-    pecas.push(pintar(folha, k % 2 ? '#4f8a35' : '#3f7a30'));
+    pecas.push(pintar(folha, k % 2 ? '#5b9a3e' : '#4a8a38', Tx.Palha, [0.85, 3.4]));
   }
   return mergeGeometries(pecas)!;
 }
@@ -65,9 +88,13 @@ export class MatoTerra {
   readonly grupo = new THREE.Group();
   private readonly malhas: THREE.InstancedMesh[];
   readonly material = materialNatural({ side: THREE.DoubleSide }, 'planta');
+  /** De perto, dá para ver o céu entre as folhas. */
+  readonly deperto = materialNatural({ side: THREE.DoubleSide }, 'planta', { vazado: true });
   private readonly pedra = materialNatural({ flatShading: true }, 'pedra');
   /** Quadrados já sorteados: x, y, z, tamanho, giro, planta, tom. */
   private readonly quadrados = new Map<string, Float32Array>();
+  /** Árvores cortadas: identidade e quanto já rebrotou. */
+  private tocos = new Map<number, number>();
   private cx = Infinity;
   private cz = Infinity;
   private faltam = true;
@@ -93,27 +120,44 @@ export class MatoTerra {
         detalhe,
       );
     const copadaLonge = mergeGeometries([
-      tronco(4),
+      tronco(4, [], Tx.Casca, '#7a5a40', 5),
       folhagem(
         [
           [0.2, 5.9, 0, 2.3],
           [1.3, 4.7, 0.4, 1.9],
           [-1.2, 4.8, -0.5, 1.9],
         ],
-        '#467a31',
+        '#4f8636',
         0.45,
         0,
       ),
     ])!;
     const formas = [comum, pinheiro, palmeira(), acacia(), cacto(), arbusto(1), copadaLonge, arbusto(0)];
-    this.malhas = [...formas, geometriaPedra()].map((g, k) => {
-      const m = new THREE.InstancedMesh(g, k === Planta.Pedra ? this.pedra : this.material, MAXIMO[k]);
+    this.malhas = [...formas, geometriaPedra(), geometriaToco()].map((g, k) => {
+      const m = new THREE.InstancedMesh(
+        g,
+        k === Planta.Pedra ? this.pedra : k < Planta.Cacto ? this.deperto : this.material,
+        MAXIMO[k],
+      );
       m.setColorAt(0, new THREE.Color());
       m.frustumCulled = false;
       m.count = 0;
       this.grupo.add(m);
       return m;
     });
+  }
+
+  /** Árvores cortadas em volta: [identidade, quanto já rebrotou], de vez em quando. */
+  receberTocos(dados: Float64Array): void {
+    let mudou = dados.length / 2 !== this.tocos.size;
+    for (let k = 0; k < dados.length && !mudou; k += 2) {
+      const antes = this.tocos.get(dados[k]);
+      mudou = antes === undefined || Math.abs(antes - dados[k + 1]) > 0.04;
+    }
+    if (!mudou) return;
+    this.tocos = new Map();
+    for (let k = 0; k < dados.length; k += 2) this.tocos.set(dados[k], dados[k + 1]);
+    this.faltam = true;
   }
 
   /** `x`, `z`: onde a câmera mira; `dist`: distância dela até lá. */
@@ -138,7 +182,7 @@ export class MatoTerra {
     const n = Math.ceil(ALCANCE / LADO);
     const cj = Math.floor(this.cz / LADO);
     this.faltam = false;
-    const perto: Float32Array[] = [];
+    const perto: [Float32Array, number, number][] = [];
     // Do centro para fora: o que está mais perto aparece primeiro.
     for (let anel = 0; anel <= n; anel++)
       for (let j = -anel; j <= anel; j++)
@@ -154,13 +198,13 @@ export class MatoTerra {
             }
             this.quadrados.set(k, (q = sortearPlantas(this.terra, ci + i, cj + j)));
           }
-          perto.push(q);
+          perto.push([q, ci + i, cj + j]);
         }
     this.montar(perto);
     if (this.quadrados.size > 900) this.quadrados.clear();
   }
 
-  private montar(perto: Float32Array[]): void {
+  private montar(perto: [Float32Array, number, number][]): void {
     const n = new Array<number>(MAXIMO.length).fill(0);
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
@@ -170,7 +214,7 @@ export class MatoTerra {
     const cor = new THREE.Color();
     const paraDentro = this.lugar.clone().invert();
     const ex = encolhe(this.cz);
-    for (const lista of perto)
+    for (const [lista, qi, qj] of perto)
       for (let k = 0; k < lista.length; k += CAMPOS_PLANTA) {
         const d = Math.hypot((lista[k] - this.cx) * ex, lista[k + 2] - this.cz);
         let planta = lista[k + 5] as Planta;
@@ -180,7 +224,16 @@ export class MatoTerra {
         // Na borda as plantas encolhem até sumir, em vez de aparecer de repente.
         const some = Math.min(1, (ALCANCE - d) / 130);
         if (some <= 0 || this.ocupado(lista[k], lista[k + 2])) continue;
-        const t = lista[k + 3] * some;
+        const pe = this.tocos.size ? this.tocos.get(chaveDaPlanta(qi, qj, k / CAMPOS_PLANTA)) : undefined;
+        if (pe !== undefined && pe < 0.45 && n[TOCO] < MAXIMO[TOCO]) {
+          const g = lista[k + 3];
+          noGlobo(lista[k], lista[k + 2], lista[k + 1], p).applyMatrix4(paraDentro);
+          m.compose(p, q.setFromAxisAngle(cima, lista[k + 4]), e.set(g, g, g));
+          this.malhas[TOCO].setMatrixAt(n[TOCO], m);
+          this.malhas[TOCO].setColorAt(n[TOCO]++, cor.setRGB(1, 1, 1));
+        }
+        const t = lista[k + 3] * some * (pe ?? 1);
+        if (t < 0.02) continue;
         noGlobo(lista[k], lista[k + 2], lista[k + 1], p).applyMatrix4(paraDentro);
         m.compose(p, q.setFromAxisAngle(cima, lista[k + 4]), e.set(t, t * (0.9 + lista[k + 6] * 0.3), t));
         const malha = this.malhas[planta];
