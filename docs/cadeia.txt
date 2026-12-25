@@ -1,0 +1,682 @@
+@ Natureza
+água, madeira, galho, folha, fibra vegetal, resina, fruta, raiz comestível, grão selvagem, trigo selvagem, arroz selvagem, milho selvagem, batata selvagem, linho, algodão, cana-de-açúcar, uva, café, chá, cacau, tabaco, especiarias, azeitona, papoula, casca de salgueiro, quina, ervas, seringueira, bolor, cogumelo
+pedra, pedra lascável, argila, caulim, areia, calcário, gesso, sal, ocre, mármore, granito, pedra preciosa, diamante, quartzo, grafite, betume, enxofre, salitre, carvão mineral, petróleo bruto, gás natural, fosfato, potássio, fluorita, magnetita
+ouro nativo, cobre nativo, pedra verde, minério de estanho, minério de ferro, minério de chumbo, minério de prata, minério de zinco, minério de mercúrio, bauxita, manganês, níquel, cromo, tungstênio, titânio, platina, urânio, lítio, cobalto, terras raras
+osso, chifre, pele, tendão, sebo, carne, peixe, concha, pena, ovo, mel e cera, casulo de seda, lobo, cabra selvagem, carneiro selvagem, boi selvagem, porco-do-mato, ave selvagem, cavalo selvagem, camelo selvagem, gato selvagem
+raio, vento, rio, mar, sol, céu estrelado, vulcão
+
+@ Fogo, pedra e caça
+fogo < raio / pedra lascável; galho
+ferramenta de pedra < pedra lascável; pedra
+pedra polida < ferramenta de pedra; areia; água
+corda < fibra vegetal / tendão
+cola < resina; fogo
+lança < ferramenta de pedra; galho
+machado < ferramenta de pedra; galho; corda / cola
+arco e flecha < lança; corda; pena
+armadilha < corda; galho
+anzol < osso; ferramenta de pedra
+rede de pesca < corda
+tocha < fogo; resina / sebo
+lamparina < fogo; sebo / óleo; pedra / cerâmica
+vela < sebo / mel e cera; corda
+agulha < osso; ferramenta de pedra
+carvão < fogo; madeira
+comida cozida < fogo; carne / raiz comestível
+carne defumada < fogo; carne / peixe
+pilão < pedra; pedra polida
+arado de madeira < madeira; machado
+broca de arco < arco e flecha; ferramenta de pedra
+
+@ Comida e terra
+cesto < fibra vegetal / galho
+agricultura < grão selvagem; cesto; ferramenta de pedra
+cão < lobo; carne
+gato em casa < gato selvagem; celeiro
+criação de cabra e ovelha < cabra selvagem / carneiro selvagem; armadilha; corda
+criação de gado < boi selvagem; criação de cabra e ovelha
+criação de porco < porco-do-mato; armadilha
+galinha < ave selvagem; cesto
+cavalo manso < cavalo selvagem; corda; criação de gado / criação de cabra e ovelha
+camelo manso < camelo selvagem; corda; criação de gado / criação de cabra e ovelha
+trigo < trigo selvagem; agricultura
+arroz < arroz selvagem; agricultura; irrigação
+milho < milho selvagem; agricultura
+batata < batata selvagem; agricultura
+irrigação < agricultura; rio; ferramenta de pedra
+esterco na roça < agricultura; criação de gado / criação de cabra e ovelha
+rodízio de culturas < agricultura; anotação
+terraço de plantio < agricultura; muro de pedra
+celeiro < agricultura; cabana
+farinha < trigo / milho; pilão
+pão < farinha; água; fogo
+sopa de cogumelo < cogumelo; pote de barro; fogo
+fermento < farinha; água; fruta / mel e cera
+pão fofo < pão; fermento; forno
+cerveja < agricultura; água; pote de barro
+vinho < uva; pote de barro
+óleo < azeitona; pilão; pote de barro
+leite e queijo < criação de gado / criação de cabra e ovelha; pote de barro / couro
+manteiga < leite e queijo
+sal de cozinha < sal / mar; sol
+carne salgada < carne / peixe; sal de cozinha
+açúcar < cana-de-açúcar; caldeirão; moenda
+moenda < pedra polida; roda; criação de gado / roda-d'água
+apicultura < mel e cera; cesto / pote de barro
+arado de ferro < arado de madeira; ferro; canga
+canga < madeira; corda; criação de gado
+foice < bronze / ferro; agricultura
+moinho d'água < roda-d'água; engrenagem; pilão
+moinho de vento < vento; engrenagem; tecido; carpintaria
+macarrão < farinha; ovo
+bebida destilada < destilação; vinho / cerveja
+chocolate < cacau; açúcar; leite e queijo
+xícara de café < café; caldeirão
+xícara de chá < chá; caldeirão
+cozinha com temperos < especiarias; comida cozida; pote de barro
+conserva em lata < folha de flandres; fervura contra germes
+adubo químico < fosfato; potássio; ácido sulfúrico; química
+adubo do ar < amônia; adubo químico
+trator < motor a gasolina / motor a diesel; arado de ferro; pneu
+colheitadeira < trator; foice; correia
+estufa < vidro plano; agricultura
+defensivo agrícola < química orgânica; agricultura
+semente melhorada < genética; agricultura
+geladeira < compressor; motor elétrico; gás de refrigeração
+comida congelada < geladeira; rede elétrica
+comida industrializada < fábrica; conserva em lata; embalagem plástica
+refrigerante < açúcar; gás carbônico; garrafa de vidro
+
+@ Fibras, couro e roupa
+roupa de pele < pele; ferramenta de pedra; agulha / tendão
+couro < pele; casca de curtir; água
+casca de curtir < madeira; pilão
+fio < linho / algodão / lã; fuso
+fuso < galho; pedra
+lã < criação de cabra e ovelha; ferramenta de pedra
+tear < fio; galho; corda
+tecido < fio; tear
+tinta de planta < folha; pote de barro
+tecido colorido < tecido; tinta de planta
+costura < agulha; fio
+roupa de tecido < tecido; costura
+sapato < couro; costura
+seda < casulo de seda; tear; água
+tapete < lã; tear
+botão < osso / concha; roupa de tecido
+sabão < sebo / óleo; cinza
+cinza < fogo; madeira
+roda de fiar < fuso; roda; correia
+correia < couro; costura
+tear mecânico < tear; engrenagem; máquina a vapor / roda-d'água
+descaroçador de algodão < algodão; engrenagem; arame
+máquina de costura < agulha de aço; engrenagem; peça igual à outra
+agulha de aço < aço; arame
+zíper < peça igual à outra; estampagem de metal; tecido
+tinta química < química orgânica; alcatrão
+fibra sintética < plástico; química orgânica; peça igual à outra
+roupa de fábrica < tear mecânico; máquina de costura; fábrica
+tênis < borracha vulcanizada; roupa de tecido; fábrica
+
+@ Barro, vidro e construção
+abrigo de galhos < galho; folha
+cabana < abrigo de galhos; ferramenta de pedra
+casa de barro < cabana; argila; fibra vegetal
+cerâmica < argila; fogo
+pote de barro < cerâmica
+forno < cerâmica; carvão; pedra
+fole < couro; galho
+forno quente < forno; fole; carvão
+torno de oleiro < roda; argila
+tijolo cru < argila; fibra vegetal; sol
+tijolo < tijolo cru; forno
+telha < cerâmica; forno
+muro de pedra < pedra; ferramenta de pedra
+cal < calcário; forno
+argamassa < cal; areia; água
+casa de tijolo < tijolo; argamassa; telha; carpintaria
+carpintaria < machado; serra / pedra polida; medida
+serra < cobre / bronze / ferro
+prego < ferro; martelo
+poço < pedra; corda; ferramenta de pedra
+arco de pedra < muro de pedra; carpintaria; esquadro
+ponte < madeira / arco de pedra; corda; carpintaria
+estrada < pedra; ferramenta de pedra; roda / cavalo manso
+cimento antigo < cal; vulcão; areia
+aqueduto < arco de pedra; argamassa; nível d'água
+esgoto < tijolo; argamassa; nível d'água
+muralha < muro de pedra; argamassa
+templo grande < arco de pedra / muro de pedra; polia / rampa e rolos; esquadro
+rampa e rolos < madeira; corda
+castelo < muralha; arco de pedra; portão
+portão < carpintaria; ferro
+catedral < arco de pedra; vitral; guindaste; desenho técnico
+guindaste < polia; corda; carpintaria
+porcelana < caulim; quartzo; forno quente
+vidro < areia; cinza; cal; forno quente
+vidro soprado < vidro; cano de metal
+garrafa de vidro < vidro soprado
+vidro transparente < vidro; manganês
+vidro plano < vidro transparente; vidro soprado
+vitral < vidro; chumbo; cobre
+espelho < vidro plano; estanho; mercúrio
+azulejo < cerâmica; forno; tinta mineral
+tinta mineral < ocre / pedra verde; óleo / água
+cimento moderno < cal; argila; forno quente; carvão mineral
+calçamento de pedra < granito / pedra; estrada; martelo
+concreto < cimento moderno; areia; pedra; água
+concreto armado < concreto; viga de aço
+viga de aço < aço; laminação
+elevador < cabo de aço; motor elétrico / máquina a vapor; freio
+arranha-céu < viga de aço; elevador; concreto armado; engenharia
+água encanada < cano de metal; bomba d'água; tratamento da água
+banheiro com descarga < água encanada; esgoto; porcelana
+asfalto < betume / refino de petróleo; pedra; estrada
+túnel < explosivo de mina; viga de aço / tijolo; engenharia
+represa < concreto; engenharia; rio
+casa moderna < tijolo; concreto; água encanada; rede elétrica; vidro plano
+
+@ Metais e mineração
+martelo < pedra; galho; corda
+mineração < pedra verde / cobre nativo; ferramenta de pedra; tocha
+cobre martelado < cobre nativo; martelo; fogo
+cobre < pedra verde; forno; carvão; pote de barro
+ouro trabalhado < ouro nativo; martelo; fogo
+molde < argila / pedra; ferramenta de pedra
+fundição < cobre; molde; forno quente
+estanho < minério de estanho; forno; carvão
+bronze < cobre; estanho; fundição
+chumbo < minério de chumbo; forno; carvão
+prata < minério de prata; chumbo; forno quente
+mercúrio < minério de mercúrio; forno; pote de barro
+latão < cobre; minério de zinco; forno quente; carvão
+ferro < minério de ferro; forno quente; carvão; martelo
+bigorna < ferro / pedra; martelo
+ferraria < ferro; bigorna; fole
+aço de ferreiro < ferraria; carvão; água
+arame < ouro trabalhado / cobre / ferro; martelo
+cano de metal < chumbo / cobre / ferro; martelo
+caldeirão < bronze / cobre / ferro; martelo
+polia < roda; corda
+bomba d'água < cano de metal; couro; pistão
+pistão < cilindro de metal; couro / óleo
+cilindro de metal < fundição; torno de metal / molde
+coque < carvão mineral; forno
+alto-forno < ferro; forno quente; roda-d'água / máquina a vapor; carvão / coque
+ferro fundido < alto-forno; molde
+aço < ferro fundido; sopro de ar no ferro
+sopro de ar no ferro < alto-forno; máquina a vapor; tijolo refratário
+tijolo refratário < tijolo; caulim
+laminação < aço / ferro fundido; máquina a vapor / roda-d'água
+torno de metal < ferraria; engrenagem; parafuso
+parafuso < ferraria; geometria
+peça igual à outra < torno de metal; régua fina; desenho técnico
+régua fina < medida; parafuso; latão
+mola < aço de ferreiro
+rolamento < aço; torno de metal; óleo
+cabo de aço < aço; arame; corda
+folha de flandres < laminação; estanho
+estampagem de metal < laminação; prensa
+solda < fogo; estanho; chumbo
+solda elétrica < gerador; aço; eletrodo
+eletrodo < grafite; corrente elétrica
+alumínio < bauxita; gerador; fluorita; eletrodo; soda
+aço inox < aço; cromo; níquel; forno elétrico
+forno elétrico < gerador; eletrodo; tijolo refratário
+metal de avião < alumínio; cobre; forno elétrico; ciência dos materiais
+aço de ferramenta < tungstênio; aço; forno elétrico
+metal resistente ao calor < níquel; cobalto; cromo; forno elétrico; ciência dos materiais
+titânio limpo < titânio; cloro; forno elétrico
+fibra de carbono < fibra sintética; forno elétrico
+separação de terras raras < terras raras; química; ácido sulfúrico
+ímã forte < separação de terras raras; ferro; forno elétrico
+robô de fábrica < computador; motor elétrico; sensor; fábrica
+impressora 3D < plástico; computador pessoal; motor elétrico
+
+@ Força e máquinas
+alavanca < galho; pedra
+roda < madeira; machado / pedra polida; eixo
+eixo < madeira; ferramenta de pedra; rampa e rolos
+engrenagem < roda; carpintaria
+roda-d'água < roda; rio; carpintaria
+prensa < parafuso / alavanca; carpintaria
+relógio de sol < sol; anotação
+relógio d'água < pote de barro; água; medida
+relógio mecânico < engrenagem; ferraria; peso e escapamento
+peso e escapamento < engrenagem; matemática
+relógio de pêndulo < relógio mecânico; método científico
+relógio de bolso < relógio mecânico; mola; régua fina
+vácuo e pressão < bomba d'água; vidro soprado; método científico
+caldeira < caldeirão; ferro fundido / cobre; rebite
+rebite < ferraria; cano de metal
+válvula de segurança < caldeira; mola / alavanca
+bomba a vapor < caldeira; pistão; vácuo e pressão; carvão mineral
+máquina a vapor < bomba a vapor; torno de metal; válvula de segurança; engrenagem
+fábrica < tear mecânico / máquina a vapor; ofício; salário; hora marcada
+linha de montagem < fábrica; peça igual à outra; correia
+termodinâmica < máquina a vapor; termômetro; física
+motor a gás < pistão; gás de carvão; faísca elétrica; termodinâmica
+motor a gasolina < motor a gás; gasolina; carburador; vela de ignição; rolamento; óleo de motor
+carburador < latão; torno de metal; vácuo e pressão
+vela de ignição < porcelana; faísca elétrica; níquel
+motor a diesel < termodinâmica; diesel; peça igual à outra; aço
+compressor < pistão; motor elétrico / máquina a vapor
+turbina a vapor < máquina a vapor; aço; física; peça igual à outra
+turbina de avião < turbina a vapor; compressor; metal resistente ao calor; querosene; aerodinâmica
+freio < alavanca; couro / ferro
+ar-condicionado < compressor; gás de refrigeração; motor elétrico
+ferramenta elétrica < motor elétrico; aço de ferramenta; bateria / rede elétrica
+
+@ Transporte
+trenó < madeira; corda
+tronco cavado < madeira; machado; fogo
+jangada < madeira; corda; machado
+remo < madeira; ferramenta de pedra
+canoa < tronco cavado; remo
+vela de barco < tecido / couro; corda; vento
+barco a vela < vela de barco; tábua; remo; leme
+tábua < madeira; serra / machado
+leme < madeira; canoa / jangada
+carroça < roda; canga / arreio; tábua
+arreio < couro; cavalo manso; corda
+sela < couro; cavalo manso
+estribo < sela; ferro / bronze
+ferradura < ferraria; cavalo manso; prego
+roda com raios < roda; carpintaria; ferro / bronze
+carro de guerra < roda com raios; arreio
+navio de carga < barco a vela; prego / carpintaria; betume / resina
+bússola < magnetita; ferro; agulha de aço / água
+mapa < anotação; geometria; medida
+astrolábio < latão; geometria; astronomia
+navio de alto-mar < navio de carga; bússola; mapa; astrolábio
+relógio de navio < relógio de bolso; navio de alto-mar
+balão < seda / tecido; fogo; cesto; papel
+trilho < ferro fundido; madeira; carroça
+trem a vapor < máquina a vapor; trilho; laminação; freio
+navio a vapor < máquina a vapor; navio de alto-mar; hélice
+hélice < ferro fundido; parafuso; física
+bicicleta < cano de metal; aço; corrente de elos; pneu; rolamento; freio
+corrente de elos < aço; peça igual à outra
+pneu < borracha vulcanizada; tecido; bomba d'água
+carro < motor a gasolina; pneu; caixa de marcha; bateria; freio; chapa de aço
+escapamento limpo < platina; carro; química; cuidado com a natureza
+chapa de aço < laminação; aço
+caixa de marcha < engrenagem; peça igual à outra; óleo de motor
+moto < bicicleta; motor a gasolina
+caminhão < carro / motor a diesel; chapa de aço; pneu
+ônibus < caminhão; vidro plano
+carro popular < carro; linha de montagem; asfalto
+posto de gasolina < gasolina; bomba d'água; carro
+metrô < túnel; motor elétrico; trilho; rede elétrica
+trem elétrico < trilho; motor elétrico; rede elétrica
+navio de aço < viga de aço; turbina a vapor / motor a diesel; solda elétrica / rebite; hélice
+contêiner < chapa de aço; navio de aço; guindaste; caminhão
+submarino < navio de aço; bateria; compressor; periscópio
+periscópio < espelho; lente; cano de metal
+pipa < papel / seda; galho; fio
+planador < pipa; tecido; carpintaria; aerodinâmica
+aerodinâmica < pipa; método científico; física; túnel de vento
+túnel de vento < hélice; motor a gás / máquina a vapor; vidro plano
+controle de voo < planador; cabo de aço; leme
+avião < planador; motor a gasolina; alumínio; hélice; controle de voo; tecido
+avião de metal < avião; metal de avião; rebite; rádio; instrumentos de voo
+instrumentos de voo < bússola; barômetro; giroscópio
+giroscópio < roda; rolamento; física
+avião a jato < avião de metal; turbina de avião; vidro plano; radar
+helicóptero < avião; turbina de avião / motor a gasolina; física
+aeroporto < avião de metal; concreto; rádio
+drone < bateria de lítio; ímã forte; chip; sensor; hélice
+carro elétrico < carro; bateria de lítio; ímã forte; eletrônica de potência
+foguete < combustível de foguete; metal resistente ao calor; giroscópio; computador; física
+combustível de foguete < querosene; ar líquido
+ar líquido < compressor; física; geladeira
+satélite < foguete; painel solar; rádio; chip
+viagem à Lua < foguete; satélite; traje espacial; computador
+traje espacial < fibra sintética; borracha vulcanizada; ar líquido
+estação espacial < viagem à Lua / satélite; painel solar; tratamento da água
+GPS < satélite; relógio atômico; computador
+relógio atômico < física quântica; rádio; laser / vácuo e pressão
+
+@ Química e petróleo
+destilação < caldeirão; cano de metal / cerâmica; água
+álcool < destilação; vinho / cerveja
+alquimia < destilação; forno; anotação
+ácido sulfúrico < enxofre; salitre; garrafa de vidro; alquimia
+ácido nítrico < salitre; ácido sulfúrico; destilação
+soda < sal; cal; ácido sulfúrico / corrente elétrica
+química < alquimia; balança; método científico; garrafa de vidro
+gás de carvão < coque; cano de metal
+alcatrão < coque; destilação
+iluminação a gás < gás de carvão / gás natural; cano de metal; vidro soprado
+química orgânica < química; alcatrão; tabela dos elementos
+tabela dos elementos < química; livro impresso; corrente elétrica
+fósforo de riscar < fosfato; enxofre; química
+borracha crua < seringueira; faca
+borracha vulcanizada < borracha crua; enxofre; forno
+ponta de diamante < diamante; broca de mineração
+poço de petróleo < petróleo bruto; broca de mineração; cano de metal; máquina a vapor
+broca de mineração < aço; máquina a vapor
+refino de petróleo < poço de petróleo; destilação; química
+querosene < refino de petróleo
+gasolina < refino de petróleo
+diesel < refino de petróleo
+óleo de motor < refino de petróleo
+gás carbônico < química; cal; compressor
+gás de refrigeração < amônia / química orgânica; compressor
+cloro < sal; corrente elétrica; química
+amônia < química; compressor; aço; ferro
+plástico < química orgânica; alcatrão / refino de petróleo; prensa
+embalagem plástica < plástico; refino de petróleo; fábrica
+náilon < fibra sintética
+espuma < plástico; gás carbônico
+detergente < química orgânica; refino de petróleo
+tinta de parede < tinta mineral; química orgânica
+perfume < álcool; ervas; destilação
+cosmético < óleo / sebo; tinta mineral
+fotografia < prata; química; lente; vidro plano
+reciclagem < plástico / alumínio / vidro; fábrica; cuidado com a natureza
+
+@ Eletricidade e eletrônica
+eletricidade parada < resina; pele; curiosidade anotada
+curiosidade anotada < anotação
+pilha < cobre; minério de zinco; sal; método científico
+corrente elétrica < pilha; arame
+faísca elétrica < bobina; pilha
+eletroímã < corrente elétrica; ferro; arame encapado
+arame encapado < arame; seda / borracha crua / algodão
+bobina < arame encapado; ferro
+física do eletromagnetismo < eletroímã; física; matemática avançada
+gerador < bobina; magnetita / eletroímã; máquina a vapor / roda-d'água
+motor elétrico < gerador; eletroímã; rolamento / latão
+transformador < bobina; laminação; física do eletromagnetismo
+lâmpada < vidro soprado; vácuo e pressão; tungstênio / carvão; corrente elétrica
+usina a carvão < gerador; turbina a vapor; carvão mineral
+usina de rio < gerador; represa / rio; concreto
+rede elétrica < gerador; transformador; cabo de aço / arame; porcelana
+telégrafo < eletroímã; pilha; código de sinais; arame encapado
+código de sinais < alfabeto / anotação
+telefone < telégrafo; eletroímã; grafite; som como onda
+som como onda < instrumento musical; física
+gravador de som < som como onda; mel e cera; engrenagem
+disco de música < gravador de som; plástico / resina; motor elétrico
+rádio < física do eletromagnetismo; antena; bobina; pilha / válvula eletrônica
+antena < arame; corrente elétrica; física do eletromagnetismo
+válvula eletrônica < lâmpada; tungstênio; vácuo e pressão
+amplificador < válvula eletrônica / transistor; bobina
+alto-falante < eletroímã; magnetita; papel
+microfone < telefone; amplificador
+emissora de rádio < rádio; microfone; amplificador; rede elétrica
+radar < rádio; válvula eletrônica; tela de tubo
+tela de tubo < válvula eletrônica; vidro soprado; fluorita
+filme de cinema < fotografia; plástico; motor elétrico / engrenagem; lâmpada
+televisão < tela de tubo; emissora de rádio; câmera de TV
+câmera de TV < tela de tubo; lente; amplificador
+fogão < ferro fundido; gás natural / rede elétrica
+ferro de passar < ferro; carvão / rede elétrica
+máquina de lavar < motor elétrico; água encanada; detergente / sabão
+micro-ondas < radar; rede elétrica
+bateria < pilha; chumbo; ácido sulfúrico
+silício puro < quartzo; forno elétrico; cloro
+física quântica < física; tabela dos elementos; matemática avançada; lâmpada
+transistor < silício puro; física quântica; válvula eletrônica
+placa de circuito < transistor; cobre; plástico; solda
+chip < transistor; silício puro; fotografia; sala limpa; ácido fluorídrico
+ácido fluorídrico < fluorita; ácido sulfúrico
+sala limpa < ar-condicionado; filtro de ar; plástico
+filtro de ar < papel / fibra sintética; motor elétrico
+máquina de calcular < engrenagem; matemática; peça igual à outra
+cartão perfurado < papel; tear mecânico
+lógica < matemática; filosofia
+computador < válvula eletrônica / transistor; lógica; máquina de calcular; cartão perfurado; rede elétrica
+memória magnética < eletroímã; plástico; computador
+programa de computador < computador; lógica; linguagem de programação
+linguagem de programação < computador; alfabeto
+computador pessoal < chip; placa de circuito; memória magnética; tela de tubo; programa de computador; teclado
+teclado < máquina de escrever; plástico
+máquina de escrever < tipo móvel; mola; peça igual à outra
+videogame < computador pessoal; televisão
+laser < física quântica; espelho; lâmpada; pedra preciosa
+fibra óptica < laser; vidro transparente; quartzo; plástico
+rede de computadores < computador; telefone; programa de computador
+internet < rede de computadores; fibra óptica / satélite / telefone; computador pessoal
+site < internet; programa de computador
+LED < transistor; separação de terras raras; física quântica
+tela plana < LED; vidro plano; transistor
+bateria de lítio < lítio; cobalto; grafite; química orgânica
+sensor < silício puro; transistor
+câmera digital < sensor; lente; chip
+celular < rádio; chip; bateria / bateria de lítio; antena de celular
+antena de celular < antena; computador; telefone
+smartphone < celular; tela plana; bateria de lítio; internet; câmera digital; GPS
+rede social < site; smartphone / computador pessoal
+eletrônica de potência < transistor; transformador
+painel solar < silício puro; física quântica; vidro plano
+turbina eólica < moinho de vento; gerador; fibra de carbono / fibra sintética; aerodinâmica
+usina nuclear < urânio enriquecido; turbina a vapor; concreto armado; física nuclear
+física nuclear < radioatividade; física quântica
+radioatividade < urânio; fotografia; química
+urânio enriquecido < urânio; física nuclear; ácido fluorídrico; motor elétrico
+inteligência artificial < internet; chip; matemática avançada; programa de computador; estatística
+robô < inteligência artificial; robô de fábrica; bateria de lítio
+
+@ Escrita, medida e ciência
+risco para lembrar < osso; ferramenta de pedra
+anotação < risco para lembrar; argila / couro / casca escrita
+casca escrita < fibra vegetal; pilão; tinta de escrever
+tinta de escrever < carvão; resina; água
+alfabeto < anotação
+número escrito < anotação
+medida < risco para lembrar; corda
+balança < galho; corda; medida
+esquadro < corda; medida; madeira
+nível d'água < água; medida; madeira
+matemática < número escrito; medida
+geometria < matemática; esquadro
+zero < matemática
+álgebra < zero; matemática; alfabeto
+matemática avançada < álgebra; geometria; física
+estatística < matemática avançada; censo
+calendário < céu estrelado; risco para lembrar
+astronomia < calendário; matemática
+filosofia < alfabeto; gente com tempo para pensar
+pergaminho < couro; cal
+papel < fibra vegetal; tecido; água; peneira
+peneira < arame / fibra vegetal; madeira
+pena de escrever < pena; faca; tinta de escrever
+faca < ferramenta de pedra / cobre / bronze / ferro
+livro copiado à mão < pergaminho / papel; pena de escrever; costura; alfabeto
+carimbo de madeira < madeira; faca; tinta de escrever
+tipo móvel < chumbo; estanho; molde; alfabeto
+imprensa < tipo móvel; prensa; papel; tinta de impressão
+tinta de impressão < óleo; carvão
+livro impresso < imprensa; costura
+lápis < grafite; madeira; cola
+lente < vidro transparente; pedra polida; areia
+óculos < lente; arame / osso
+luneta < lente; cano de metal
+telescópio < luneta; espelho
+microscópio < lente; latão; régua fina
+método científico < filosofia; matemática; livro impresso / livro copiado à mão; testar e anotar
+testar e anotar < anotação; medida
+física < método científico; matemática; luneta; relógio mecânico
+termômetro < vidro soprado; mercúrio / álcool; medida
+barômetro < mercúrio; vidro soprado; vácuo e pressão
+previsão do tempo < barômetro; termômetro; telégrafo; estatística
+desenho técnico < geometria; papel; régua de desenho
+régua de desenho < madeira; medida
+engenharia < física; desenho técnico; universidade
+biologia < microscópio; método científico
+evolução das espécies < biologia; fóssil estudado; navio de alto-mar
+fóssil estudado < osso; mineração; método científico
+genética < biologia; estatística; criação de cabra e ovelha / agricultura
+leitura do DNA < genética; chip; química orgânica; raio X
+ciência dos materiais < química; microscópio; raio X; física
+relatividade < física do eletromagnetismo; matemática avançada; telescópio
+enciclopédia < livro impresso; método científico
+
+@ Saúde
+curativo < folha; fibra vegetal
+remédio de ervas < ervas; água
+gesso no osso quebrado < gesso; curativo; água
+parteira < ajuda no parto; ofício
+ajuda no parto < cuidado com o doente
+limpeza das mãos < sabão; água
+cirurgia antiga < faca; costura; curativo
+estudo do corpo < cirurgia antiga; anotação
+fervura contra germes < caldeirão; teoria dos germes
+teoria dos germes < microscópio; biologia
+vacina < criação de gado; testar e anotar; agulha
+tratamento da água < areia; fervura contra germes / cloro
+anestesia < química; cirurgia antiga; álcool
+cirurgia limpa < anestesia; teoria dos germes; aço
+seringa < vidro soprado; agulha de aço; pistão
+remédio forte para dor < papoula; química; seringa
+antibiótico < bolor; teoria dos germes; química; fábrica
+remédio para dor < casca de salgueiro; química orgânica
+remédio contra malária < quina; química
+transfusão de sangue < seringa; biologia; geladeira
+raio X < válvula eletrônica / lâmpada; vácuo e pressão; fotografia
+estetoscópio < madeira; estudo do corpo
+prótese < carpintaria / plástico; couro; estudo do corpo
+dentista < cirurgia antiga; ofício; aço
+anticoncepcional < química orgânica; biologia
+marca-passo < transistor; bateria de lítio / bateria; cirurgia limpa
+ressonância < computador; eletroímã; física quântica; ar líquido
+transplante < cirurgia limpa; transfusão de sangue; química orgânica
+ambulância < carro; hospital
+remédio feito por genes < leitura do DNA; antibiótico
+
+@ Guerra e defesa
+escudo < madeira; couro
+espada < bronze / aço de ferreiro; molde / bigorna
+armadura < ferraria; couro
+besta < arco e flecha; mola / tendão; carpintaria
+catapulta < alavanca; corda; carpintaria
+cavalaria < sela; estribo; lança
+pólvora < salitre; enxofre; carvão; alquimia
+fogos de artifício < pólvora; papel
+canhão < pólvora; fundição / ferro fundido
+arma de fogo < canhão; ferraria; mola
+explosivo de mina < ácido nítrico; ácido sulfúrico; química orgânica
+fuzil < arma de fogo; peça igual à outra; mira
+mira < lente / régua fina
+tanque < motor a gasolina; chapa de aço; canhão; trator
+avião de guerra < avião; fuzil; exército
+arma química < cloro; exército; química
+bomba nuclear < urânio enriquecido; explosivo de mina; física nuclear; relatividade; país
+míssil < foguete; explosivo de mina; radar
+
+@ Casa, arte e lazer
+pintura < ocre / carvão; água / sebo
+flauta e tambor < osso; pele; ferramenta de pedra
+música < flauta e tambor
+instrumento musical < flauta e tambor; tendão; carpintaria
+piano < instrumento musical; arame; mola; carpintaria
+corneta < chifre; ferramenta de pedra
+partitura < música; anotação
+colar < concha / osso; corda
+joia < ouro trabalhado; pedra preciosa
+estátua < pedra / mármore; ferramenta de pedra / martelo
+cama < galho; pele
+mesa e cadeira < carpintaria
+armário < carpintaria; tábua
+fechadura < ferraria; mola
+boneco e brinquedo < madeira / cerâmica; ferramenta de pedra
+jogo de tabuleiro < pedra; madeira; risco para lembrar
+carta de baralho < papel; carimbo de madeira
+bola < couro / borracha crua; costura
+quadro a óleo < óleo; tinta mineral; tecido
+guarda-chuva < tecido; arame; mola
+cigarro < tabaco; papel
+guitarra elétrica < instrumento musical; amplificador; bobina
+brinquedo de plástico < plástico; fábrica
+desenho animado < filme de cinema; plástico
+parque de diversões < motor elétrico; viga de aço; férias
+
+@ Convivência
+# nome < precisa antes | quem começa | quem resiste | o que faz mudar de ideia
+cuidado com o doente < remédio de ervas / curativo | empatia, amabilidade | crueldade, egoísmo | alguém da família adoece e sobrevive
+enterro < ferramenta de pedra | empatia, fé | preguiça | perde alguém que ama
+ritual < fogo / música | fé, narcisismo | desconfiança, inteligência | a chuva vem depois da dança
+festa < comida cozida; música | extroversão, amabilidade | neuroticismo | é convidada e se diverte
+presente < cesto / colar | amabilidade, empatia | egoísmo, ganância | recebe um presente sem esperar
+guardar para depois < carne defumada / celeiro | conscienciosidade, paciência | preguiça | passa fome num inverno
+troca < presente; guardar para depois | abertura, extroversão | egoísmo, desconfiança | precisa muito do que só o outro tem
+fiado < troca | lealdade, paciência | desconfiança | quem devia pagou direito
+marca de quem deve < fiado; risco para lembrar | conscienciosidade, desconfiança | preguiça | foi enganada numa conta
+isto é meu < cabana / agricultura | egoísmo, ganância | empatia | roubaram a colheita dela
+herança < isto é meu; enterro | lealdade, tradição | inveja | tem filhos e algo a deixar
+casamento < festa; presente | lealdade, tradição | abertura | se apaixona ou a família insiste
+ofício < troca; guardar para depois | criatividade, ambição | conformismo | pagam bem pelo que ela faz melhor
+aprendiz < ofício | paciência, curiosidade | egoísmo | envelhece e não tem quem continue
+feira < troca; dia combinado | extroversão, ambição | desconfiança, neuroticismo | volta da feira com o que queria
+dia combinado < calendário | conscienciosidade | preguiça | perde um encontro importante
+mercador < feira; carroça / canoa / cavalo manso / camelo manso | coragem, ganância | tradição | vê um mercador voltar rico
+algo que todos aceitam < feira; concha / sal / ouro trabalhado | conformismo, inteligência | teimosia, desconfiança | ninguém mais troca com ela sem isso
+moeda < algo que todos aceitam; bronze / prata / ouro trabalhado; molde; chefe | ambição, narcisismo | teimosia, desconfiança | passa fome por não aceitar
+imposto < chefe; celeiro / moeda; número escrito | ganância, manipulação | rancor, coragem | vê a muralha pronta com aquilo
+banco < moeda; livro de contas; juiz | ganância, conscienciosidade | desconfiança | é roubada guardando em casa
+livro de contas < marca de quem deve; número escrito; papel / anotação | conscienciosidade, inteligência | preguiça | perde o que tinha por não anotar
+dinheiro de papel < banco; imprensa / carimbo de madeira; papel | conformismo, ambição | desconfiança, tradição | cansa de carregar metal
+juros < fiado; moeda | ganância | fé, empatia | precisa de dinheiro na hora
+salário < moeda; ofício | ambição | teimosia, tradição | a oficina dela não vende mais
+empresa < banco; lei; ofício | ambição, coragem | desconfiança | não dá conta sozinha
+bolsa de valores < empresa; jornal | ganância, coragem | desconfiança, neuroticismo | vê o vizinho enriquecer
+seguro < banco; navio de carga; matemática | conscienciosidade, neuroticismo | preguiça | perde tudo num naufrágio
+sindicato < salário; fábrica | coragem, lealdade | conformismo | um amigo se machuca na máquina
+greve < sindicato | coragem, rancor | conformismo, neuroticismo | corta-se o pagamento
+férias < greve; calendário | empatia | ganância | adoece de tanto trabalhar
+loja < mercador; casa de tijolo / casa de barro | conscienciosidade | preguiça | cansa de viajar
+supermercado < loja; geladeira; embalagem plástica; carro | ambição | tradição | é mais barato
+propaganda < loja; imprensa | manipulação, criatividade | desconfiança | a concorrente vende mais
+cartão e banco no celular < banco; rede de computadores; plástico | abertura | desconfiança, tradição | a loja não aceita mais dinheiro
+restaurante < cozinha com temperos; moeda | extroversão, criatividade | paciência | elogiam a comida dela
+moda < tecido colorido; cidade | narcisismo, abertura | tradição | quer ser aceita
+chefe < guardar para depois | ambição, coragem | teimosia | um perigo em que alguém soube mandar
+conselho < chefe | amabilidade, paciência | narcisismo | o chefe erra feio
+vila < agricultura; casa de barro / cabana | amabilidade | desconfiança | há comida o ano todo
+cidade < vila; ofício; poço; celeiro | extroversão, ambição | tradição, neuroticismo | não há mais terra em casa
+lei < chefe / conselho; anotação | conscienciosidade | teimosia, desonestidade | uma vingança sai do controle
+juiz < lei | paciência, inteligência | rancor, manipulação | os dois lados se cansam de brigar
+prisão < juiz; muro de pedra | crueldade, conscienciosidade | empatia | um crime que assusta todos
+polícia < cidade; lei; salário | lealdade, coragem | desconfiança | os roubos aumentam
+bombeiro < cidade; bomba d'água | coragem, empatia | preguiça | a cidade pega fogo
+rei < chefe; exército; herança | ambição, narcisismo | teimosia, coragem | a guerra pede uma só voz
+exército < chefe; lança; celeiro | agressividade, lealdade | empatia, neuroticismo | o povo é atacado
+trabalho forçado < guerra vencida; isto é meu | crueldade, ganância | empatia | ela mesma perde a liberdade
+guerra vencida < exército | agressividade, rancor | amabilidade | perde um filho na guerra
+fim do trabalho forçado < trabalho forçado; livro de ideias | empatia, coragem | ganância, tradição | conhece de perto quem sofre
+tratado de paz < guerra vencida; conselho | paciência, amabilidade | rancor | cansaço da guerra
+país < rei / votação; lei; mapa; estrada; imposto | lealdade, ambição | teimosia | um inimigo comum
+embaixada < país; tratado de paz | extroversão, manipulação | desconfiança | a troca com o vizinho vale mais
+votação < conselho; cidade | abertura, empatia | narcisismo, tradição | o rei perde a guerra ou deixa faltar pão
+constituição < votação; lei; livro de ideias | inteligência, coragem | ambição | depois de uma tirania
+partido < votação; jornal | lealdade, ambição | desconfiança | sozinha ninguém a escuta
+revolução < livro de ideias; imposto; cidade | coragem, rancor | conformismo, tradição | fome com os ricos comendo bem
+viver sem governo < livro de ideias | teimosia, abertura | conformismo | precisa de proteção
+religião organizada < ritual; ofício; templo grande / anotação | fé, tradição | curiosidade, desconfiança | uma tragédia sem explicação
+duvidar dos deuses < filosofia | curiosidade, inteligência | fé, tradição | a prece não funciona
+contar histórias < fogo | extroversão, criatividade | preguiça | alguém pede para ouvir de novo
+ensinar crianças juntas < contar histórias; aprendiz | paciência, amabilidade | egoísmo | as crianças aprendem rápido
+escola < ensinar crianças juntas; alfabeto; vila | conscienciosidade, empatia | tradição, preguiça | um filho que lê ajuda a família
+estudar < alfabeto; gente com tempo para pensar | curiosidade, paciência | preguiça | uma resposta que ela queria achar
+gente com tempo para pensar < celeiro; ofício; chefe / religião organizada | curiosidade | ganância | o que ela pensou salvou uma colheita
+biblioteca < livro copiado à mão / livro impresso; cidade | conscienciosidade, curiosidade | desconfiança | um saber importante se perde
+universidade < escola; biblioteca; estudar; cidade | inteligência, ambição | tradição | falta quem saiba curar ou julgar
+escola para todos < escola; livro impresso; imposto; país | empatia | egoísmo, tradição | a fábrica precisa de quem leia
+livro de ideias < filosofia; livro copiado à mão / livro impresso | abertura, coragem | tradição | lê escondida e concorda
+jornal < imprensa; correio; cidade | curiosidade, extroversão | desconfiança | uma notícia que a afeta
+correio < alfabeto; estrada / navio de carga; cavalo manso / navio de carga | lealdade | preguiça | tem parente longe
+censo < número escrito; imposto | conscienciosidade | desconfiança | falta comida por erro de conta
+hospital < cuidado com o doente; médico; cidade | empatia, fé | desconfiança | uma peste
+médico < remédio de ervas; ofício; estudo do corpo | inteligência, empatia | tradição, fé | é curada
+enfermagem < hospital; limpeza das mãos | empatia, conscienciosidade | preguiça | vê menos gente morrer
+teatro < contar histórias; festa | extroversão, criatividade | neuroticismo | ri junto com os outros
+esporte < bola / lança; festa | extroversão, ambição | preguiça | a vila vizinha desafia
+dia de descanso < calendário; ritual | fé, empatia | ganância | exaustão
+hora marcada < relógio mecânico; cidade | conscienciosidade | preguiça, teimosia | perde o pagamento por atraso
+direito de quem inventa < lei; ofício; imprensa | ambição, inveja | empatia | copiam o invento dela
+direitos iguais < constituição; escola; jornal | empatia, coragem | tradição, narcisismo | uma filha é barrada
+cuidado com a natureza < biologia; jornal; fábrica | empatia, inteligência | ganância | o rio da infância morre
+turismo < férias; trem a vapor / carro / avião de metal | abertura, curiosidade | neuroticismo | um amigo volta contando
+trabalho de casa pela internet < internet; salário | abertura | tradição | uma peste fecha a cidade
