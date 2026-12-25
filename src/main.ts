@@ -708,7 +708,8 @@ function porConstrucoes(): void {
     construcoes.receberMontes(planeta!.paraCenaPerto(ultimosMontes, CAMPOS_MONTE, 0));
   }
 }
-const gentePerto = (d: Float32Array) => planeta!.paraCenaPerto(d, CAMPOS_QUADRO, 0, -1);
+const gentePerto = (d: Float32Array) =>
+  planeta!.paraCenaPerto(d, CAMPOS_QUADRO, 0, -1, planeta!.alcanceDaGente);
 
 /** Nomes no mapa: de perto, as aldeias; do alto, quanta gente vive em cada canto da Terra. */
 function porRotulos(): void {
@@ -1033,7 +1034,11 @@ worker.onmessage = (ev: MessageEvent<MsgDaSim>) => {
         porRotulos();
       }
       if (msg.eventos) feed.adicionar(msg.eventos);
-      if (msg.baloes) for (const b of msg.baloes) reacoes.ideia(b.uid, b.texto, performance.now());
+      for (const b of msg.baloes ?? []) {
+        // Só de quem está à vista: cada balão é uma imagem nova.
+        const p = pessoas.posicaoDe(Array.prototype.indexOf.call(pessoas.uids, b.uid) as number);
+        if (p && p.distanceTo(cena.camera.position) < 400) reacoes.ideia(b.uid, b.texto, performance.now());
+      }
       break;
     case 'aparencias':
       pessoas.receberAparencias(msg.dados, msg.uids);

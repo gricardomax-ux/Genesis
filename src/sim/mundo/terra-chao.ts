@@ -4,7 +4,7 @@
  */
 import { Bioma } from '../../shared/tipos';
 import { ALTURA, LARGURA, type Terra } from '../../terra/dados';
-import { CUSTO, HeapMin, type Campo } from './campo-fluxo';
+import { CUSTO, type Campo } from './campo-fluxo';
 import { dist, estreito, leste } from './geo';
 import { Terreno, type Chao } from './navegacao';
 
@@ -218,7 +218,7 @@ export class ChaoTerra implements Chao {
   ): Float32Array {
     const custo = new Uint8Array(larg * alto);
     const d = new Float32Array(larg * alto).fill(Infinity);
-    const heap = new HeapMin(larg * 8);
+    const heap = new Baldes(PASSO);
     const sair = (v: number) => {
       d[v] = 0;
       heap.inserir(v, 0);
@@ -243,9 +243,40 @@ export class ChaoTerra implements Chao {
   }
 }
 
+/**
+ * Fila por faixas de distância: sai primeiro quem está na faixa mais perto, sem ordem dentro dela.
+ * Quem saiu cedo demais volta quando aparece um caminho melhor, então as distâncias finais são as
+ * mesmas de uma fila em ordem, por bem menos trabalho.
+ */
+export class Baldes {
+  tamanho = 0;
+  /** Distância de quem saiu por último. */
+  prioridade = 0;
+  private readonly baldes: number[][] = [];
+  private atual = 0;
+
+  constructor(private readonly faixa: number) {}
+
+  inserir(v: number, prioridade: number): void {
+    const b = Math.floor(prioridade / this.faixa);
+    while (this.baldes.length <= b) this.baldes.push([]);
+    this.baldes[b].push(v, prioridade);
+    if (b < this.atual) this.atual = b;
+    this.tamanho++;
+  }
+
+  remover(): number {
+    while (!this.baldes[this.atual].length) this.atual++;
+    const l = this.baldes[this.atual];
+    this.tamanho--;
+    this.prioridade = l.pop()!;
+    return l.pop()!;
+  }
+}
+
 /** Dijkstra numa grade em que o passo de leste a oeste muda com a latitude. */
 function espalhar(
-  heap: HeapMin,
+  heap: Baldes,
   d: Float32Array,
   custo: Uint8Array,
   larg: number,
@@ -257,8 +288,8 @@ function espalhar(
   const px = Float64Array.from({ length: alto }, (_, j) => passoX(j));
   const pd = px.map((v) => Math.hypot(v, passoZ));
   while (heap.tamanho > 0) {
-    const agora = heap.topoPrioridade();
     const v = heap.remover();
+    const agora = heap.prioridade;
     if (agora > d[v]) continue;
     const i = v % larg;
     const j = (v - i) / larg;
@@ -358,7 +389,7 @@ export class CampoTerra implements Campo {
     const t = this.chao.terra;
     const custo = new Uint8Array(L * L);
     const d = new Float32Array(L * L).fill(Infinity);
-    const heap = new HeapMin(L * 8);
+    const heap = new Baldes(PASSO * PASSO_LONGE);
     const px = PASSO_LONGE * this.lx;
     for (let j = 0; j < L; j++)
       for (let i = 0; i < L; i++) {

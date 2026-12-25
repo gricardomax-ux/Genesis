@@ -265,7 +265,13 @@ export class Planeta {
   }
 
   /** Troca, em cada linha de `campos` números, x e z do mapa pelos da cena; o que está longe sai ou vira `vazio`. */
-  paraCenaPerto(dados: Float32Array, campos: number, onde: number, vazio?: number): Float32Array {
+  paraCenaPerto(
+    dados: Float32Array,
+    campos: number,
+    onde: number,
+    vazio?: number,
+    alcance = PERTO_DA_ANCORA,
+  ): Float32Array {
     const s = new Float32Array(dados.length);
     const v = new THREE.Vector3();
     const ex = encolhe(this.ancora.z);
@@ -274,8 +280,7 @@ export class Planeta {
       const x = dados[k + onde];
       const z = dados[k + onde + 1];
       const perto =
-        Math.abs(z - this.ancora.z) < PERTO_DA_ANCORA &&
-        Math.abs(this.dx(this.ancora.x, x)) * ex < PERTO_DA_ANCORA;
+        Math.abs(z - this.ancora.z) < alcance && Math.abs(this.dx(this.ancora.x, x)) * ex < alcance;
       if (!perto && vazio === undefined) continue;
       s.set(dados.subarray(k, k + campos), n);
       if (perto && !(vazio !== undefined && dados[k + 3] < 0)) {
@@ -286,6 +291,11 @@ export class Planeta {
       n += campos;
     }
     return vazio === undefined ? s.slice(0, n) : s;
+  }
+
+  /** Até onde, em volta da âncora, uma pessoa ainda aparece nesta altura da câmera. */
+  get alcanceDaGente(): number {
+    return Math.min(PERTO_DA_ANCORA, 900 + this.camera.centro().dist * 2);
   }
 
   /** Caminhos batidos em volta da câmera. */

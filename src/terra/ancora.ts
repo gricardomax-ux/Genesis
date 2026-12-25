@@ -5,7 +5,22 @@ import { noGlobo, RAIO, referencia } from './esfera';
 /** Meio lado e passo (m) da grade de alturas em volta da âncora. */
 const MEIO = 800;
 const PASSO = 2.5;
-const N = (MEIO * 2) / PASSO + 1;
+
+/** Quadriculado de alturas, medidas uma vez só, quando alguém pergunta. */
+class Grade {
+  readonly n: number;
+  readonly alturas: Float32Array;
+  readonly fundos: Float32Array;
+
+  constructor(
+    readonly meio: number,
+    readonly passo: number,
+  ) {
+    this.n = (meio * 2) / passo + 1;
+    this.alturas = new Float32Array(this.n * this.n);
+    this.fundos = new Float32Array(this.n * this.n);
+  }
+}
 
 /**
  * O ponto da Terra em volta do qual a cena está montada: ele fica na origem, com leste em +x, o céu
@@ -18,8 +33,8 @@ export class Ancora {
   /** Lugar da âncora no globo, e o caminho de volta do globo para a cena. */
   readonly noGlobo = new THREE.Matrix4();
   readonly daqui = new THREE.Matrix4();
-  private readonly alturas = new Float32Array(N * N);
-  private readonly fundos = new Float32Array(N * N);
+  /** Fina em volta da âncora; mais larga até onde o povo ainda é desenhado. */
+  private readonly grades = [new Grade(MEIO, PASSO), new Grade(2400, 10)];
   private readonly v = new THREE.Vector3();
 
   constructor(private readonly terra: Terra) {}
@@ -32,7 +47,7 @@ export class Ancora {
     this.z = z;
     referencia(x, z, 0, this.noGlobo);
     this.daqui.copy(this.noGlobo).invert();
-    this.alturas.fill(NaN);
+    for (const g of this.grades) g.alturas.fill(NaN);
     return primeira ? new THREE.Matrix4() : antes.premultiply(this.daqui);
   }
 
@@ -64,31 +79,39 @@ export class Ancora {
     return [y, dentro > 0 ? Math.min(0.95, dentro * 0.22) : 0];
   }
 
-  private ler(g: Float32Array, x: number, z: number): number {
-    const u = (x + MEIO) / PASSO;
-    const v = (z + MEIO) / PASSO;
-    if (!(u >= 0 && v >= 0 && u < N - 1 && v < N - 1)) return this.medir(x, z)[g === this.alturas ? 0 : 1];
-    const i = Math.floor(u);
-    const j = Math.floor(v);
-    const k = j * N + i;
-    for (const q of [k, k + 1, k + N, k + N + 1])
-      if (Number.isNaN(this.alturas[q])) {
-        const [y, f] = this.medir((q % N) * PASSO - MEIO, Math.floor(q / N) * PASSO - MEIO);
-        this.alturas[q] = y;
-        this.fundos[q] = f;
-      }
-    const fx = u - i;
-    const fz = v - j;
-    return (g[k] * (1 - fx) + g[k + 1] * fx) * (1 - fz) + (g[k + N] * (1 - fx) + g[k + N + 1] * fx) * fz;
+  private ler(oQue: 'alturas' | 'fundos', x: number, z: number): number {
+    for (const g of this.grades) {
+      const { n, meio, passo } = g;
+      const u = (x + meio) / passo;
+      const v = (z + meio) / passo;
+      if (!(u >= 0 && v >= 0 && u < n - 1 && v < n - 1)) continue;
+      const i = Math.floor(u);
+      const j = Math.floor(v);
+      const k = j * n + i;
+      const h = g.alturas;
+      // Um ponto por medir deixa a soma sem valor.
+      if (Number.isNaN(h[k] + h[k + 1] + h[k + n] + h[k + n + 1]))
+        for (const q of [k, k + 1, k + n, k + n + 1])
+          if (Number.isNaN(h[q])) {
+            const [y, f] = this.medir((q % n) * passo - meio, Math.floor(q / n) * passo - meio);
+            h[q] = y;
+            g.fundos[q] = f;
+          }
+      const d = g[oQue];
+      const fx = u - i;
+      const fz = v - j;
+      return (d[k] * (1 - fx) + d[k + 1] * fx) * (1 - fz) + (d[k + n] * (1 - fx) + d[k + n + 1] * fx) * fz;
+    }
+    return this.medir(x, z)[oQue === 'alturas' ? 0 : 1];
   }
 
   /** Altura do chão (ou da água) num ponto da cena. */
   altura(x: number, z: number): number {
-    return this.ler(this.alturas, x, z);
+    return this.ler('alturas', x, z);
   }
 
   /** Onde os pés ficam: dentro da água, um pouco abaixo da superfície. */
   pisada(x: number, z: number): number {
-    return this.altura(x, z) - this.ler(this.fundos, x, z);
+    return this.altura(x, z) - this.ler('fundos', x, z);
   }
 }

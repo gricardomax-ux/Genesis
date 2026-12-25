@@ -80,6 +80,25 @@ export const CAMPOS_MONTE = 4;
 /** Uma árvore no chão apodrece em tantos segundos; a carcaça some antes. */
 const APODRECE = { [TipoConstrucao.ArvoreCaida]: 25 * 600, [TipoConstrucao.Carcaca]: 9 * 600 };
 
+/** Põe i na lista de um quadrado, na ordem em que uma lista refeita do zero a teria. */
+function porEmOrdem(m: Map<number, number[]>, k: number, i: number): void {
+  const l = m.get(k);
+  if (!l) return void m.set(k, [i]);
+  let n = l.length;
+  while (n > 0 && l[n - 1] > i) n--;
+  // Uma lista nova: quem estiver percorrendo a antiga não perde o lugar.
+  m.set(k, [...l.slice(0, n), i, ...l.slice(n)]);
+}
+
+/** Tira i da lista de um quadrado; falso se não estava lá. */
+function tirar(m: Map<number, number[]>, k: number, i: number): boolean {
+  const l = m.get(k);
+  const n = l ? l.indexOf(i) : -1;
+  if (n < 0) return false;
+  m.set(k, [...l!.slice(0, n), ...l!.slice(n + 1)]);
+  return true;
+}
+
 /**
  * Lista de construções em arrays tipados. `valor` depende do tipo:
  * fogueira = segundos de lenha; pilha e celeiro = comida guardada; corpo = segundos até se decompor.
@@ -137,8 +156,21 @@ export class Construcoes {
     this.dano[i] = 0;
     this.definirPlano(i, undefined);
     this.itens.delete(i);
+    const emDia = this.#feitoEm === this.versao;
     this.versao++;
+    if (emDia) {
+      const k = this.quadradoDe(i);
+      this.#feitoEm = this.versao;
+      porEmOrdem(this.#quadrados, k, i);
+      porEmOrdem(this.#porTipo, k * 32 + tipo, i);
+    }
     return i;
+  }
+
+  /** Mudou só o que se vê (o fogo apagou, a palha gastou): os quadrados continuam valendo. */
+  mudouNaTela(): void {
+    if (this.#feitoEm === this.versao) this.#feitoEm++;
+    this.versao++;
   }
 
   remover(i: number): void {
@@ -146,7 +178,11 @@ export class Construcoes {
     this.ativo[i] = 0;
     this.definirPlano(i, undefined);
     this.itens.delete(i);
+    const emDia = this.#feitoEm === this.versao;
     this.versao++;
+    const k = this.quadradoDe(i);
+    if (emDia && tirar(this.#quadrados, k, i) && tirar(this.#porTipo, k * 32 + this.tipo[i], i))
+      this.#feitoEm = this.versao;
   }
 
   // Quem está em cada quadrado do mapa: refeito quando algo muda. Campos com # ficam fora do mundo salvo.
@@ -217,12 +253,16 @@ export class Construcoes {
     };
     for (let i = 0; i < this.usados; i++) {
       if (!this.ativo[i]) continue;
-      const k = this.quadrado(Math.floor(this.x[i] / CELULA), Math.floor(this.z[i] / CELULA));
+      const k = this.quadradoDe(i);
       por(this.#quadrados, k, i);
       por(this.#porTipo, k * 32 + this.tipo[i], i);
     }
     for (const m of [this.#quadrados, this.#porTipo])
       if (m.size > CAP) for (const [k, l] of m) if (!l.length) m.delete(k);
+  }
+
+  private quadradoDe(i: number): number {
+    return this.quadrado(Math.floor(this.x[i] / CELULA), Math.floor(this.z[i] / CELULA));
   }
 
   /** O mapa dá a volta de leste a oeste: as colunas também. */
@@ -299,13 +339,13 @@ export class Construcoes {
         case TipoConstrucao.Fogueira:
           if (this.valor[i] > 0) {
             this.valor[i] = Math.max(0, this.valor[i] - dt);
-            if (this.valor[i] === 0) this.versao++; // apagou
+            if (this.valor[i] === 0) this.mudouNaTela(); // apagou
           }
           break;
         case TipoConstrucao.Forno:
           if (this.valor[i] > 0) {
             this.valor[i] = Math.max(0, this.valor[i] - dt);
-            if (this.valor[i] === 0) this.versao++;
+            if (this.valor[i] === 0) this.mudouNaTela();
           }
           break;
         case TipoConstrucao.Corpo:

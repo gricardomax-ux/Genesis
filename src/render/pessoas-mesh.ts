@@ -107,6 +107,9 @@ const MAX_LINHAS = 40;
  * de longe, pontinhos (THREE.Points). Corta quem está fora da câmera.
  * As posições chegam do worker e são interpoladas entre dois quadros para ficarem suaves.
  */
+/** Daqui para lá (m²) não se vê se alguém está em cima do piso de uma casa. */
+const LONGE_DO_PISO = 200 ** 2;
+
 export class PessoasMesh {
   readonly grupo = new THREE.Group();
   private perto: Lote;
@@ -370,7 +373,9 @@ export class PessoasMesh {
       // Em cima da jangada, sobe e desce devagar com a água.
       const y = boia
         ? this.superficie(x, z) + CONVES + Math.sin(tempoSeg * 1.3 + i) * 0.03
-        : Math.max(this.altura(x, z), this.pisoEm(x, z));
+        : (x - cx) ** 2 + (z - cz) ** 2 < LONGE_DO_PISO
+          ? Math.max(this.altura(x, z), this.pisoEm(x, z))
+          : this.altura(x, z);
       this.posicoes[i * 3] = x;
       this.posicoes[i * 3 + 1] = y;
       this.posicoes[i * 3 + 2] = z;

@@ -49,6 +49,14 @@ const INTERVALO_CORPO_MS = 150;
 const VELOCIDADE_SONO = 20;
 const INTERVALO_FRUTOS_MS = 700;
 const INTERVALO_CONSTRUCOES_MS = 1500;
+/** Num mundo cheio, sempre há algo mudando: a tela recebe as mudanças no máximo a cada tanto. */
+const ESPERA_CONSTRUCOES_MS = 400;
+/** Acima desta velocidade ninguém acompanha uma obra peça por peça. */
+const VELOCIDADE_CORRIDA = 5;
+const ESPERA_CORRIDA_MS = 800;
+const ESPERA_APARENCIAS_MS = 250;
+/** Descanso entre uma volta e outra do laço, para o celular poder desenhar. */
+const FOLGA_MS = 5;
 /** No "pular anos", cada tick vale 10 ticks normais. */
 const ESCALA_PULO = 10;
 
@@ -65,6 +73,8 @@ let ultimo = performance.now();
 let ultimoQuadro = 0;
 let ultimoFrutos = 0;
 let ultimoConstrucoes = 0;
+let ultimoAparencias = 0;
+let fimDaVolta = 0;
 let versaoConstrucoesEnviada = -1;
 /** Mundo de que a tela já tem os planos das construções. */
 let planosDe: Simulacao | null = null;
@@ -111,7 +121,11 @@ function enviarCorpo(): void {
 
 function enviarQuadro(agora: number): void {
   if (!sim) return;
-  if (sim.versaoAparencia !== versaoAparenciaEnviada) {
+  if (
+    sim.versaoAparencia !== versaoAparenciaEnviada &&
+    (versaoAparenciaEnviada < 0 || agora - ultimoAparencias > ESPERA_APARENCIAS_MS)
+  ) {
+    ultimoAparencias = agora;
     const { dados, uids } = sim.aparencias();
     enviar({ tipo: 'aparencias', dados, uids }, [dados.buffer, uids.buffer]);
     versaoAparenciaEnviada = sim.versaoAparencia;
@@ -137,9 +151,12 @@ function enviarQuadro(agora: number): void {
   let planosTodos = false;
   let montes: Float32Array | undefined;
   let tocos: Float64Array | undefined;
+  const desde = agora - ultimoConstrucoes;
+  const espera = velocidade > VELOCIDADE_CORRIDA ? ESPERA_CORRIDA_MS : ESPERA_CONSTRUCOES_MS;
   if (
-    sim.construcoes.versao !== versaoConstrucoesEnviada ||
-    agora - ultimoConstrucoes > INTERVALO_CONSTRUCOES_MS
+    versaoConstrucoesEnviada < 0 ||
+    desde > INTERVALO_CONSTRUCOES_MS ||
+    (desde > espera && sim.construcoes.versao !== versaoConstrucoesEnviada)
   ) {
     construcoes = sim.construcoes.quadro();
     planosTodos = planosDe !== sim;
@@ -232,6 +249,7 @@ function enviarConversa(uid: number): void {
 /** Laço principal: roda os ticks devidos dentro do orçamento de tempo. */
 function laco(): void {
   const agora = performance.now();
+  if (ticksPulo <= 0 && agora - fimDaVolta < FOLGA_MS) return;
   const decorrido = Math.min(0.25, (agora - ultimo) / 1000);
   ultimo = agora;
   if (!sim || segundoPlano) return;
@@ -295,6 +313,7 @@ function laco(): void {
   if (sim.morteNoCorpo || (sim.encarnado && agora - ultimoCorpo > INTERVALO_CORPO_MS)) enviarCorpo();
   // A tela anda de um quadro ao outro: repetir o mesmo faria as pessoas andarem aos trancos.
   if (agora - ultimoQuadro >= (k > 0 ? INTERVALO_QUADRO_MS : SEM_NOVIDADE_MS)) enviarQuadro(agora);
+  fimDaVolta = performance.now();
 }
 
 setInterval(laco, 8);

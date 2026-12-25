@@ -694,7 +694,7 @@ export const fazerFogo: DefAcao = {
       const apagada = s.construcoes.valor[f] <= 0;
       // Sem lenha, folha seca e graveto em volta dão um fogo curto.
       s.construcoes.valor[f] = Math.min(900, s.construcoes.valor[f] + Math.max(170, lenha * QUEIMA));
-      if (apagada) s.construcoes.versao++;
+      if (apagada) s.construcoes.mudouNaTela();
       // Debaixo da cinza fica o carvão da lenha de ontem.
       if (lenha) s.construcoes.mexer(f, M.Carvao, 1, 8);
     }

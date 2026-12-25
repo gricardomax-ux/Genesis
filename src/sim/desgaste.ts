@@ -40,7 +40,7 @@ export function envelhecer(s: Simulacao): void {
       continue;
     }
     // A tela só precisa saber quando a diferença aparece.
-    if (Math.floor(antes * 8) !== Math.floor(c.dano[k] * 8)) c.versao++;
+    if (Math.floor(antes * 8) !== Math.floor(c.dano[k] * 8)) c.mudouNaTela();
     if (usada && c.dano[k] > PRECISA_CONSERTO) {
       const l = s.reformas.get(g.id);
       if (l) l.push(k);

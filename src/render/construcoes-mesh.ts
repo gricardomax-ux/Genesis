@@ -457,6 +457,9 @@ export class ConstrucoesMesh {
   private readonly posChamas: THREE.Vector3[] = [];
   /** Tamanho de cada chama: a do forno só aparece na boca. */
   private readonly tamChamas: number[] = [];
+  /** Quais fogueiras o terreno esconde, conferidas aos poucos. */
+  private readonly tapadas: boolean[] = [];
+  private vez = 0;
   private readonly m = new THREE.Matrix4();
   private readonly q = new THREE.Quaternion();
   private readonly q2 = new THREE.Quaternion();
@@ -876,6 +879,7 @@ export class ConstrucoesMesh {
     // O que já está na linha da cerca: ela abre um vão em vez de atravessar.
     const noCaminho: [number, number, number][] = [];
     for (let k = 0; k < dados.length; k += CAMPOS) {
+      if (Math.abs(dados[k + 1] - x) > 12 + c.raio || Math.abs(dados[k + 2] - z) > 12 + c.raio) continue;
       const r = LARGURA[dados[k] === OBRA ? dados[k + 6] : dados[k]];
       const d = Math.hypot(dados[k + 1] - x, dados[k + 2] - z);
       if (r && d > 0.1 && Math.abs(d - c.raio) < r) noCaminho.push([dados[k + 1], dados[k + 2], r]);
@@ -979,6 +983,7 @@ export class ConstrucoesMesh {
         for (const m of [this.troncos, ...this.copas]) m.instanceMatrix.needsUpdate = true;
       for (const [k, t] of this.caindo) if (agora - t > 15000) this.caindo.delete(k);
     }
+    this.vez++;
     const posBrilho = this.brilho.geometry.getAttribute('position') as THREE.BufferAttribute;
     for (let k = 0; k < this.posChamas.length; k++) {
       const c = this.posChamas[k];
@@ -987,7 +992,9 @@ export class ConstrucoesMesh {
       this.q.setFromAxisAngle(this.eixo, k * 1.3);
       this.chamas.setMatrixAt(k, this.m.compose(c, this.q, this.s.set(f, f, f)));
       // O brilho não atravessa morros: some quando o terreno tapa a fogueira.
-      posBrilho.setY(k, this.tapada(c, camera.position) ? -9999 : c.y + t);
+      // Uma parte das fogueiras por quadro: a vista muda devagar.
+      if ((k + this.vez) % 8 === 0) this.tapadas[k] = this.tapada(c, camera.position);
+      posBrilho.setY(k, this.tapadas[k] ? -9999 : c.y + t);
       if (c.distanceToSquared(camera.position) < 90 * 90 && fumaca.length < 90)
         fumaca.push(c.x, c.y + 1.3, c.z); // no forno, sai pela chaminé
     }

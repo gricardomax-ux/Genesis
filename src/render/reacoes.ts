@@ -98,6 +98,7 @@ export class Reacoes {
       }),
   );
   private ativas: Ativa[] = [];
+  private ultimaIdeia = -1e9;
 
   constructor() {
     this.grupo.renderOrder = 4;
@@ -140,6 +141,9 @@ export class Reacoes {
 
   /** Alguém teve uma ideia: balão dourado com o que passou pela cabeça (até 4 ao mesmo tempo). */
   ideia(uid: number, texto: string, agora: number): void {
+    // Com muita gente, ou correndo os dias, nem daria tempo de ler todas.
+    if (agora - this.ultimaIdeia < 1500) return;
+    this.ultimaIdeia = agora;
     const ideias = this.ativas.filter((a) => !a.sprite);
     if (ideias.length >= 4) {
       this.remover(ideias[0]);
