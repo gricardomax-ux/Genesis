@@ -99,6 +99,7 @@ describe('conhecimento e influência (marco 4)', () => {
       [conformista, 1],
       [contra, 0],
     ]) {
+      p.idade[i] = 30; // criança pequena ainda não forma opinião
       p.definirCrenca(i, C.Espiritos, 0);
       p.tracos[i * 32 + T.Conformismo] = conf;
       p.tracos[i * 32 + T.Abertura] = 1;

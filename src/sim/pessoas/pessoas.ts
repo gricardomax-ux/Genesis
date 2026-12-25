@@ -53,8 +53,18 @@ export const enum Acao {
   Atacar,
   FazerPaz,
   Juntar,
+  Experimentar,
+  Fundir,
 }
-export const N_ACOES = 48;
+
+/** De que é a lâmina da ferramenta, e o quanto ela dura. */
+export const enum Lamina {
+  Pedra,
+  /** Presa também com resina. */
+  Colada,
+  Cobre,
+}
+export const N_ACOES = 50;
 
 /** Fase da ação: indo até o lugar, fazendo a ação lá, ou livre para decidir. */
 export const enum Fase {
@@ -183,6 +193,9 @@ export class Pessoas {
   // Itens.
   readonly carregando = new Float32Array(this.cap); // comida carregada (pontos de comida)
   readonly ferramenta = new Uint8Array(this.cap); // 0 nada, 1 ferramenta de pedra, 2 lança
+  readonly lamina = new Uint8Array(this.cap); // ver Lamina
+  /** Quando testou uma mistura pela última vez. */
+  readonly provouEm = new Float32Array(this.cap);
 
   /** Material nas mãos (material + 1; 0 = nada) e quantos. */
   readonly carga = new Uint8Array(this.cap);
@@ -285,7 +298,7 @@ export class Pessoas {
     this.felicidade[i] = 0.6;
     this.medo[i] = this.raiva[i] = this.tristeza[i] = 0;
     this.carregando[i] = 0;
-    this.ferramenta[i] = 0;
+    this.ferramenta[i] = this.lamina[i] = this.provouEm[i] = 0;
     this.carga[i] = this.cargaQtd[i] = this.tarefa[i] = this.material[i] = 0;
     this.fonte[i] = -1;
     this.crencaId.fill(-1, i * MAX_CRENCAS, (i + 1) * MAX_CRENCAS);

@@ -64,6 +64,8 @@ export interface DetalhesPessoa {
   tracos: number[];
   crencas: { id: number; texto: string; forca: number }[];
   conhecimentos: string[];
+  /** O que o povo da pessoa já viu testando misturas, do mais novo ao mais velho. */
+  provas: string[];
   relacoes: RelacaoVista[];
   memorias: { texto: string; forca: number; quando: string }[];
   historico: string[];

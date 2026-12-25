@@ -32,7 +32,11 @@ export const enum Anim {
   Cobrir = 21,
   /** Talhando a madeira com uma lasca. */
   Entalhar = 22,
+  /** Em pé na jangada, empurrando com a vara. */
+  Remar = 23,
 }
 
 /** No quadro, o gesto vem somado a LEVANDO × (material nas mãos + 1). */
 export const LEVANDO = 32;
+/** No lugar do material: quem pesca está em cima da jangada. */
+export const NA_JANGADA = 30;

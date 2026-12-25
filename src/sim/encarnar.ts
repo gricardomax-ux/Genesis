@@ -16,6 +16,7 @@ import {
   segurar,
 } from './encarnar-feitos';
 import { ACOES } from './ia/acoes';
+import { naJangada, voltarParaMargem } from './ia/jangada';
 import { alvoValido, fazerAqui, irPara, terminar } from './ia/util';
 import { dist, dx, leste } from './mundo/geo';
 import { TipoConstrucao } from './mundo/construcoes';
@@ -42,6 +43,8 @@ export interface Encarnado {
   conversa: number;
   /** Deixa a pessoa viver sozinha por um tempo (uma criança crescendo). */
   vivendo: boolean;
+  /** Material escolhido no menu de tentar algo novo, ou -1. */
+  testando: number;
   aviso: string;
 }
 
@@ -65,6 +68,8 @@ function naParede(tipo: TipoConstrucao, l: number, f: number): boolean {
   switch (tipo) {
     case TipoConstrucao.Celeiro:
       return d < 1.65;
+    case TipoConstrucao.Forno:
+      return d < 0.95;
     case TipoConstrucao.Cabana:
       return d > 1.85 && d < 2.5 && !vao;
     case TipoConstrucao.Casa: {
@@ -93,6 +98,7 @@ export function encarnar(s: Simulacao, uid: number): boolean {
     alvo: 0,
     conversa: 0,
     vivendo: false,
+    testando: -1,
     aviso: '',
   };
   // Quem dormia continua dormindo até o jogador se mexer.
@@ -215,7 +221,9 @@ export function conduzir(s: Simulacao, i: number, dt: number): void {
   const p = s.pessoas;
   const e = s.encarnado!;
   afastarCorpos(s, i, dt);
-  if (empurrado(e)) {
+  // No meio da água só há um caminho: de volta à margem.
+  if (empurrado(e) && naJangada(s, i)) voltarParaMargem(s, i);
+  else if (empurrado(e)) {
     if (p.acao[i] === Acao.Dormir && p.fase[i] === Fase.Fazendo) sairDaCama(s, i);
     largarPedido(e);
     andar(s, i, dt);
@@ -434,6 +442,7 @@ export function agir(s: Simulacao, id: string): void {
   terminar(s, i);
   largarPedido(e);
   if (id === 'parar') return;
+  if (!/^(testar|inventar):/.test(id)) e.testando = -1;
   if (id.startsWith('p:')) {
     if (!pessoaPerto(s, i, e)?.acoes.some((a) => a.id === id)) return;
     comecarComPessoa(s, i, e, id);

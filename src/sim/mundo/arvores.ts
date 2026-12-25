@@ -71,6 +71,8 @@ export function plantaMaisPerto(
 
 export const ehArvore = (p: Planta) => p <= Planta.Acacia;
 export const ehMata = (p: Planta) => p <= Planta.Acacia || p === Planta.Arbusto;
+/** Pinheiro escorre resina; acácia, goma. */
+export const daResina = (p: Planta) => p === Planta.Pinheiro || p === Planta.Acacia;
 export const temFolhaLarga = (p: Planta) => p === Planta.Copada || p === Planta.Palmeira;
 
 /** Broto menor que isto se arranca com a mão. */

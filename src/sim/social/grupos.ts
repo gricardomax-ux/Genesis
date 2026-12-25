@@ -33,6 +33,8 @@ export interface Grupo {
   ataqueSofrido: number;
   /** Até quando duram os potes de barro recebidos em troca. */
   potesAte: number;
+  /** Misturas que este povo já testou (ver cultura/experimentos.ts), da mais velha à mais nova. */
+  provas: number[];
 }
 
 /** Campos novos de um grupo, com o valor de quem nunca viveu nada disso (serve para mundos antigos). */
@@ -42,6 +44,7 @@ export const GRUPO_NOVO = {
   ultimoAtaque: -1e9,
   ataqueSofrido: -1e9,
   potesAte: 0,
+  provas: [] as number[],
 };
 
 /** Nome do grupo com o artigo certo ("do Bando de Ana", "da Família de Beto"). */
@@ -155,6 +158,10 @@ export function trocarDeGrupo(s: Simulacao, i: number, g: number): void {
   const p = s.pessoas;
   const antigo = p.bando[i];
   p.bando[i] = g;
+  // Quem chega conta o que já viu dar certo e dar errado.
+  const [de, para] = [s.grupos[antigo], s.grupos[g]];
+  if (de && para && de !== para && de.provas.length)
+    para.provas = [...new Set([...para.provas, ...de.provas])];
   for (const uidFilho of p.filhos[i]) {
     const f = p.indiceDoUid(uidFilho);
     if (f >= 0 && p.idade[f] < 12 && p.bando[f] === antigo) p.bando[f] = g;

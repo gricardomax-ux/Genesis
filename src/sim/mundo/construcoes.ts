@@ -25,8 +25,12 @@ export const enum TipoConstrucao {
   ArvoreCaida = 15,
   /** O que sobrou de um bicho abatido: pele e ossos. */
   Carcaca = 16,
+  /** Amarrada na margem; `valor` = uid de quem saiu com ela, `aux` = metros de água à frente. */
+  Jangada = 17,
+  /** `valor` = segundos que ainda fica aceso. */
+  Forno = 18,
 }
-export const N_TIPOS_CONSTRUCAO = 17;
+export const N_TIPOS_CONSTRUCAO = 19;
 
 export const NOMES_CONSTRUCAO = [
   'fogueira',
@@ -46,10 +50,14 @@ export const NOMES_CONSTRUCAO = [
   'obra',
   'árvore caída',
   'carcaça',
+  'jangada',
+  'forno de barro',
 ];
 
 /** Raio (m) do chão que cada tipo ocupa: tudo isso precisa ser terra seca. */
-export const RAIO_CONSTRUCAO = [1.6, 2.6, 3.4, 18.5, 1.4, 1.8, 1.8, 1, 1.3, 4.5, 5, 4.4, 2.4, 2.4, 0, 1, 1];
+export const RAIO_CONSTRUCAO = [
+  1.6, 2.6, 3.4, 18.5, 1.4, 1.8, 1.8, 1, 1.3, 4.5, 5, 4.4, 2.4, 2.4, 0, 1, 1, 1.9, 1.3,
+];
 /** O maior deles, para saber até onde procurar vizinhas. */
 export const MAIOR_RAIO = Math.max(...RAIO_CONSTRUCAO);
 /** Raio da cerca em volta do acampamento. */
@@ -146,6 +154,7 @@ export class Construcoes {
 
   /** Põe (ou tira, se negativo) um material. */
   mexer(i: number, m: number, n: number, teto = 80): void {
+    if (i < 0) return;
     let l = this.itens.get(i);
     if (!l) this.itens.set(i, (l = []));
     while (l.length <= m) l.push(0);
@@ -254,6 +263,12 @@ export class Construcoes {
           if (this.valor[i] > 0) {
             this.valor[i] = Math.max(0, this.valor[i] - dt);
             if (this.valor[i] === 0) this.versao++; // apagou
+          }
+          break;
+        case TipoConstrucao.Forno:
+          if (this.valor[i] > 0) {
+            this.valor[i] = Math.max(0, this.valor[i] - dt);
+            if (this.valor[i] === 0) this.versao++;
           }
           break;
         case TipoConstrucao.Corpo:

@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { geometriaPessoa, materialPessoa } from './corpo';
-import { LEVANDO } from '../shared/anim';
+import { Anim, LEVANDO, NA_JANGADA } from '../shared/anim';
+import { CALADO_JANGADA, geoJangada } from './obras-geo';
+import { inclinacao } from './pecas';
+import { materialNatural } from './texturas';
 import { CAMPOS_APARENCIA, CAMPOS_QUADRO } from '../sim/constantes';
 
 /** Estado visual (igual ao enum Visual da simulação). */
@@ -86,6 +89,11 @@ function texturaSombra(): THREE.CanvasTexture {
   return new THREE.CanvasTexture(c);
 }
 
+/** Jangadas desenhadas ao mesmo tempo, com alguém em cima. */
+const MAX_JANGADAS = 60;
+/** Altura dos troncos em que se pisa, a partir da água (m). */
+const CONVES = 0.19;
+
 /** Máximo de linhas de relação desenhadas. */
 const MAX_LINHAS = 40;
 
@@ -128,6 +136,8 @@ export class PessoasMesh {
   private camada: Uint32Array | null = null;
   /** Sombra redonda e macia no chão, embaixo de cada boneco. */
   private sombras: THREE.InstancedMesh;
+  /** Jangadas no meio da água, debaixo de quem rema ou pesca. */
+  private jangadas: THREE.InstancedMesh;
   /** Linhas de relação da pessoa selecionada. */
   private linhas: THREE.LineSegments;
   private relOrigem = 0;
@@ -136,6 +146,8 @@ export class PessoasMesh {
   constructor(
     capacidade: number,
     private readonly altura: (x: number, z: number) => number,
+    /** Altura da superfície da água, onde houver. */
+    private readonly superficie: (x: number, z: number) => number,
   ) {
     this.cap = capacidade;
     const mat = materialPessoa(this.uTempo);
@@ -194,6 +206,13 @@ export class PessoasMesh {
     );
     this.sombras.frustumCulled = false;
     this.sombras.count = 0;
+    this.jangadas = new THREE.InstancedMesh(
+      geoJangada(),
+      materialNatural({ side: THREE.DoubleSide }, 'pedra'),
+      MAX_JANGADAS,
+    );
+    this.jangadas.frustumCulled = false;
+    this.jangadas.count = 0;
     const geoLinhas = new THREE.BufferGeometry();
     geoLinhas.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAX_LINHAS * 6), 3));
     geoLinhas.setAttribute('color', new THREE.BufferAttribute(new Float32Array(MAX_LINHAS * 6), 3));
@@ -209,7 +228,15 @@ export class PessoasMesh {
     );
     this.linhas.frustumCulled = false;
     this.linhas.renderOrder = 2;
-    this.grupo.add(this.perto.mesh, this.longe.mesh, this.sombras, this.pontos, this.lideres, this.linhas);
+    this.grupo.add(
+      this.perto.mesh,
+      this.longe.mesh,
+      this.jangadas,
+      this.sombras,
+      this.pontos,
+      this.lideres,
+      this.linhas,
+    );
   }
 
   /** Liga (cores por espaço) ou desliga (null) a camada de cores. */
@@ -290,6 +317,11 @@ export class PessoasMesh {
     const q = new THREE.Quaternion();
     const qDeitado = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
     const eixoY = new THREE.Vector3(0, 1, 0);
+    const eixoZ = new THREE.Vector3(0, 0, 1);
+    const um = new THREE.Vector3(1, 1, 1);
+    const base = new THREE.Vector3();
+    const balanco = new THREE.Quaternion();
+    this.jangadas.count = 0;
     const pos = new THREE.Vector3();
     const esc = new THREE.Vector3();
     const posPontos = this.pontos.geometry.getAttribute('position') as THREE.BufferAttribute;
@@ -319,7 +351,14 @@ export class PessoasMesh {
       const salto = Math.abs(this.atual[o] - ax) + Math.abs(this.atual[o + 1] - az) > 60;
       const x = salto ? this.atual[o] : ax + (this.atual[o] - ax) * t;
       const z = salto ? this.atual[o + 1] : az + (this.atual[o + 1] - az) * t;
-      const y = this.altura(x, z);
+      const gesto = this.atual[o + 4] ?? 0;
+      const anim = this.debugAnim >= 0 ? this.debugAnim : gesto % LEVANDO;
+      const carga = this.debugCarga >= 0 ? this.debugCarga : Math.floor(gesto / LEVANDO);
+      const boia = anim === Anim.Remar || carga === NA_JANGADA;
+      // Em cima da jangada, sobe e desce devagar com a água.
+      const y = boia
+        ? this.superficie(x, z) + CONVES + Math.sin(tempoSeg * 1.3 + i) * 0.03
+        : this.altura(x, z);
       this.posicoes[i * 3] = x;
       this.posicoes[i * 3 + 1] = y;
       this.posicoes[i * 3 + 2] = z;
@@ -358,9 +397,15 @@ export class PessoasMesh {
         q.multiply(qDeitado);
         pos.y += 0.12 * escala;
       }
-      const gesto = this.atual[o + 4] ?? 0;
-      const anim = this.debugAnim >= 0 ? this.debugAnim : gesto % LEVANDO;
-      const carga = this.debugCarga >= 0 ? this.debugCarga : Math.floor(gesto / LEVANDO);
+      if (boia && this.jangadas.count < MAX_JANGADAS) {
+        balanco.setFromAxisAngle(eixoZ, Math.sin(tempoSeg * 0.9 + i * 2) * 0.025);
+        m.compose(
+          base.set(x, y - CONVES - CALADO_JANGADA, z),
+          balanco.premultiply(q).premultiply(inclinacao(this.superficie, x, z, 1.4)),
+          um,
+        );
+        this.jangadas.setMatrixAt(this.jangadas.count++, m);
+      }
       if (anim === ACENDER_FOGO && d2 < 120 * 120) {
         // A fumaça sai do chão, na frente das mãos.
         this.fontesFumaca.push(
@@ -409,6 +454,7 @@ export class PessoasMesh {
     }
     this.perto.enviar();
     this.longe.enviar();
+    this.jangadas.instanceMatrix.needsUpdate = true;
     this.sombras.count = nMesh;
     this.sombras.instanceMatrix.needsUpdate = true;
     this.pontos.geometry.setDrawRange(0, nPontos);

@@ -2,12 +2,14 @@
  * O trabalho com as mãos, passo a passo: pensar no que falta, achar onde tem, ir buscar, trazer nos
  * braços e só então usar. As ações de construir, juntar, fazer fogo e lascar pedra usam os mesmos passos.
  */
-import { Anim } from '../../shared/anim';
-import { Gesto, M, MATERIAIS, Rocha, rochaEm } from '../../shared/materiais';
+import { Anim, NA_JANGADA } from '../../shared/anim';
+import { Gesto, M, MATERIAIS, rochaEm } from '../../shared/materiais';
 import { Bioma } from '../../shared/tipos';
 import { K } from '../cultura/conhecimentos';
+import { provaDoCodigo } from '../cultura/experimentos';
 import {
   ehArvore,
+  daResina,
   ehMata,
   plantaMaisPerto,
   plantaProxima,
@@ -17,8 +19,9 @@ import {
 import { TipoConstrucao } from '../mundo/construcoes';
 import { dist, leste, rumoAte } from '../mundo/geo';
 import { cabeNaMao, deposito, ehObra, etapaAtual, etapaDe, materialDaEtapa } from '../obras';
-import { Acao, Fase, Visual } from '../pessoas/pessoas';
+import { Acao, Fase, Lamina, Visual } from '../pessoas/pessoas';
 import type { Simulacao } from '../simulacao';
+import { naJangada } from './jangada';
 import { fazerAqui, irPara, irParaAgua, Modo } from './util';
 
 export const enum Tarefa {
@@ -33,13 +36,16 @@ export const enum Tarefa {
   Trabalhar,
   /** Indo marcar o lugar de uma obra nova. */
   Marcar,
+  /** Indo até a jangada, e depois em cima dela. */
+  Embarcar,
+  Navegar,
 }
 
 /** Até onde se vai atrás de material (m). */
 const LONGE = 260;
 const LONGE_AGUA = 420;
-/** Segundos para derrubar uma árvore comum com um machado de pedra. */
-const DERRUBAR = 26;
+/** Segundos para derrubar uma árvore comum: com a pedra na mão, com um machado de cabo e com um de cobre. */
+const DERRUBAR = [38, 24, 14];
 
 export interface Achado {
   tarefa: Tarefa;
@@ -51,7 +57,28 @@ export interface Achado {
   custo: number;
 }
 
-const serve = (m: number) => (m === M.Folha ? temFolhaLarga : m === M.Casca ? () => false : ehMata);
+const serve = (m: number) =>
+  m === M.Folha ? temFolhaLarga : m === M.Resina ? daResina : m === M.Casca ? () => false : ehMata;
+
+/** 0 = lasca na mão, 1 = machado com cabo, 2 = machado de cobre. */
+const machado = (s: Simulacao, i: number): number =>
+  s.pessoas.lamina[i] === Lamina.Cobre ? 2 : s.pessoas.sabe(i, K.Machado) ? 1 : 0;
+
+/** Quanto cada tipo de lâmina quebra, em relação à pedra solta. */
+const QUEBRA = [1, 0.35, 0.08];
+/** A ferramenta pode quebrar com este golpe. */
+export function gastarFerramenta(s: Simulacao, i: number, chance: number): void {
+  const p = s.pessoas;
+  if (p.ferramenta[i] > 0 && s.rng.chance(chance * QUEBRA[p.lamina[i]])) p.ferramenta[i] = p.lamina[i] = 0;
+}
+
+/** O que sobrou de cada material: pele e osso ficam no bicho, carvão na fogueira, o resto na árvore caída. */
+const restoDe = (m: number) =>
+  m === M.Pele || m === M.Osso
+    ? TipoConstrucao.Carcaca
+    : m === M.Carvao
+      ? TipoConstrucao.Fogueira
+      : TipoConstrucao.ArvoreCaida;
 
 /** Onde pegar um material, do jeito mais perto. */
 export function acharFonte(s: Simulacao, i: number, m: number, soMonte = false): Achado | null {
@@ -67,8 +94,7 @@ export function acharFonte(s: Simulacao, i: number, m: number, soMonte = false):
   if (c.quantos(dep, m) >= 1 && dist(c.x[dep], c.z[dep], x, z) < 300)
     ver(Tarefa.Pegar, c.x[dep], c.z[dep], dep);
   if (soMonte) return melhor;
-  const resto = m === M.Pele || m === M.Osso ? TipoConstrucao.Carcaca : TipoConstrucao.ArvoreCaida;
-  const caido = c.maisProxima(resto, x, z, 200, (k) => c.quantos(k, m) >= 1);
+  const caido = c.maisProxima(restoDe(m), x, z, 200, (k) => c.quantos(k, m) >= 1);
   if (caido >= 0) ver(Tarefa.Pegar, c.x[caido], c.z[caido], caido);
   // Já procurou há pouco e não havia nada em volta.
   const chave = p.bando[i] * 32 + m;
@@ -95,6 +121,7 @@ function natureza(
     }
     case M.Galho:
     case M.Folha:
+    case M.Resina:
     case M.Fibra: {
       const a = plantaMaisPerto(s, x, z, LONGE, serve(m));
       if (a) ver(Tarefa.Colher, a.x, a.z, -1);
@@ -111,8 +138,9 @@ function natureza(
       return;
     case M.Pedra:
     case M.Silex:
+    case M.Malaquita:
     case M.Ocre: {
-      const quer = m === M.Pedra ? -1 : m === M.Silex ? Rocha.Silex : Rocha.Ocre;
+      const quer = m === M.Pedra ? -1 : DENTRO.indexOf(m);
       const r = s.gradePedras.maisProximo(x, z, LONGE + 90, (k) => {
         return quer < 0 || rochaEm(s.cenario.pedras[k * 4], s.cenario.pedras[k * 4 + 1]) === quer;
       });
@@ -127,6 +155,9 @@ function natureza(
     }
   }
 }
+
+/** O material que sai de cada tipo de rocha (na ordem de Rocha). */
+const DENTRO: number[] = [M.Pedra, M.Silex, M.Ocre, M.Malaquita];
 
 /** Ninguém derruba árvore que dá comida. */
 function arvoreParaCortar(s: Simulacao, x: number, z: number): Arvore | null {
@@ -145,7 +176,7 @@ export function materialNoLugar(s: Simulacao, i: number, m: number, beira: boole
     k,
     custo: 0,
   });
-  for (const t of [TipoConstrucao.ArvoreCaida, TipoConstrucao.Carcaca, TipoConstrucao.Deposito]) {
+  for (const t of [restoDe(m), TipoConstrucao.Deposito]) {
     const k = c.maisProxima(t, x, z, 3.4, (q) => c.quantos(q, m) >= 1);
     if (k >= 0) return achado(Tarefa.Pegar, c.x[k], c.z[k], k);
   }
@@ -156,6 +187,7 @@ export function materialNoLugar(s: Simulacao, i: number, m: number, beira: boole
     }
     case M.Galho:
     case M.Folha:
+    case M.Resina:
     case M.Fibra: {
       const a = plantaProxima(s, x, z, 2.6, serve(m));
       return a && achado(Tarefa.Colher, a.x, a.z);
@@ -166,13 +198,12 @@ export function materialNoLugar(s: Simulacao, i: number, m: number, beira: boole
       return beira ? achado(Tarefa.Colher, x, z) : null;
     case M.Pedra:
     case M.Silex:
+    case M.Malaquita:
     case M.Ocre: {
       const r = s.gradePedras.maisProximo(x, z, 4);
       if (r < 0) return null;
       const [px, pz] = [s.cenario.pedras[r * 4], s.cenario.pedras[r * 4 + 1]];
-      const rocha = rochaEm(px, pz);
-      const da = rocha === Rocha.Silex ? M.Silex : rocha === Rocha.Ocre ? M.Ocre : M.Pedra;
-      return m === da || m === M.Pedra ? achado(Tarefa.Colher, px, pz) : null;
+      return m === DENTRO[rochaEm(px, pz)] || m === M.Pedra ? achado(Tarefa.Colher, px, pz) : null;
     }
   }
   return null;
@@ -189,7 +220,14 @@ export function irBuscar(s: Simulacao, i: number, m: number, a: Achado): void {
   if (m === M.Barro && a.k < 0) return irParaAgua(s, i);
   // Para ao lado do tronco ou da pedra, do lado de quem vem.
   const r = rumoAte(a.x, a.z, p.x[i], p.z[i]);
-  const d = a.tarefa === Tarefa.Pegar ? 1.6 : m === M.Palha ? 0 : m === M.Pedra || m === M.Silex ? 1.9 : 1.1;
+  const d =
+    a.tarefa === Tarefa.Pegar
+      ? 1.6
+      : m === M.Palha
+        ? 0
+        : m === M.Pedra || m === M.Silex || m === M.Malaquita
+          ? 1.9
+          : 1.1;
   irPara(s, i, a.x + Math.sin(r) * d * leste(a.z), a.z + Math.cos(r) * d, 0.7);
 }
 
@@ -214,7 +252,7 @@ export function chegarNaFonte(s: Simulacao, i: number): boolean {
   } else if (p.tarefa[i] === Tarefa.Derrubar) {
     const a = plantaProxima(s, p.fonteX[i], p.fonteZ[i], 1.5, ehArvore);
     if (!a) return false;
-    segundos = DERRUBAR * (0.6 + a.tam * 0.5) * (p.idade[i] < 15 ? 1.4 : 1);
+    segundos = DERRUBAR[machado(s, i)] * (0.6 + a.tam * 0.5) * (p.idade[i] < 15 ? 1.4 : 1);
   }
   p.rumo[i] = rumoAte(p.x[i], p.z[i], p.fonteX[i], p.fonteZ[i]);
   fazerAqui(s, i, segundos);
@@ -246,7 +284,8 @@ export function colher(s: Simulacao, i: number, dt: number): 'fazendo' | 'pronto
     if (n < 1) return 'falhou';
     c.mexer(k, m, -n);
     c.versao++;
-    if (c.tipo[k] !== TipoConstrucao.Deposito && !(c.itens.get(k) ?? []).some((v) => v >= 1)) c.remover(k);
+    const some = c.tipo[k] === TipoConstrucao.ArvoreCaida || c.tipo[k] === TipoConstrucao.Carcaca;
+    if (some && !(c.itens.get(k) ?? []).some((v) => v >= 1)) c.remover(k);
   }
   p.carga[i] = m + 1;
   p.cargaQtd[i] = n;
@@ -272,7 +311,7 @@ export function derrubar(s: Simulacao, i: number): number {
   if (temFolhaLarga(a.planta)) c.mexer(k, M.Folha, Math.round(9 * a.tam));
   p.energia[i] = Math.max(0, p.energia[i] - 2);
   // Machado de pedra não dura para sempre.
-  if (s.rng.chance(0.06)) p.ferramenta[i] = 0;
+  gastarFerramenta(s, i, 0.06);
   return k;
 }
 
@@ -346,12 +385,18 @@ const GESTOS: Record<number, Anim> = {
   [Gesto.Entalhar]: Anim.Entalhar,
 };
 
+/** O gesto de cada jeito de testar, na ordem de Jeito. */
+const GESTO_DA_PROVA: Anim[] = [Anim.Lascar, Anim.Trancar, Anim.Colher, Anim.Colher, Anim.Barrear];
+
 /** O que as mãos de quem trabalha estão fazendo, para a tela animar. */
 export function animDoTrabalho(s: Simulacao, i: number): Anim {
   const p = s.pessoas;
   if (p.fase[i] === Fase.Indo) return p.carga[i] ? Anim.Levar : Anim.Nada;
   if (p.fase[i] === Fase.Livre) return Anim.Nada;
   const a = p.acao[i];
+  if (a === Acao.Experimentar && p.tarefa[i] === Tarefa.Trabalhar)
+    return GESTO_DA_PROVA[provaDoCodigo(p.alvoRecurso[i]).jeito];
+  if (a === Acao.Fundir && p.tarefa[i] === Tarefa.Trabalhar) return Anim.AcenderFogo;
   switch (p.tarefa[i]) {
     case Tarefa.Derrubar:
       return Anim.Derrubar;
@@ -360,7 +405,7 @@ export function animDoTrabalho(s: Simulacao, i: number): Anim {
         ? Anim.Cavar
         : p.material[i] === M.Folha
           ? Anim.Cobrir
-          : p.material[i] === M.Pedra || p.material[i] === M.Silex || p.material[i] === M.Ocre
+          : DENTRO.includes(p.material[i])
             ? Anim.Lascar
             : Anim.Colher;
     case Tarefa.Pegar:
@@ -380,6 +425,11 @@ export function animDoTrabalho(s: Simulacao, i: number): Anim {
 export function materialNasMaos(s: Simulacao, i: number, a: Anim): number {
   const p = s.pessoas;
   if (a === Anim.Levar) return p.carga[i];
+  if (a === Anim.Pescar) return naJangada(s, i) ? NA_JANGADA : 0;
+  // A lâmina: de cobre, de pedra com cabo, ou só a pedra na mão.
+  if (a === Anim.Derrubar) return [0, M.Silex + 1, M.Cobre + 1][machado(s, i)];
+  if (a === Anim.Lanca) return p.lamina[i] === Lamina.Cobre ? M.Cobre + 1 : 0;
+  if (p.acao[i] === Acao.Experimentar && p.tarefa[i] === Tarefa.Trabalhar) return p.carga[i];
   if (p.tarefa[i] !== Tarefa.Trabalhar || p.acao[i] !== Acao.Construir) return 0;
   const obra = p.alvoRecurso[i];
   const m = ehObra(s, obra) ? materialDaEtapa(s, obra, etapaAtual(s, obra)) : -1;

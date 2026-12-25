@@ -72,7 +72,22 @@ const DEFS: Def[] = [
   ['Cozinhar a comida no fogo', 'Técnicas', 'a:FazerFogo+0.2 k:Fogo', 'cozinhar assar'],
   ['Moer grãos com pedras', 'Técnicas', 'k:Agricultura a:Coletar+0.1', 'moer graos pao'],
   ['Cavar poços perto do acampamento', 'Técnicas', 'a:Construir+0.15', 'poco agua'],
-  ['Atravessar o rio numa jangada', 'Técnicas', 'a:Explorar+0.2 a:Migrar+0.15', 'jangada barco'],
+  ['Amarrar troncos e pescar numa jangada', 'Técnicas', 'k:Jangada a:Pescar+0.25', 'jangada barco canoa'],
+  ['Colar as pontas de pedra com resina', 'Técnicas', 'k:Cola a:FazerFerramenta+0.15', 'cola resina goma'],
+  [
+    'Amarrar a pedra num cabo e fazer um machado',
+    'Técnicas',
+    'k:Machado a:FazerFerramenta+0.2',
+    'machado cabo',
+  ],
+  ['Fazer um forno de barro bem quente', 'Técnicas', 'k:Forno a:Construir+0.2', 'forno fornalha'],
+  ['Derreter a pedra verde para tirar cobre', 'Técnicas', 'k:Cobre a:Fundir+0.3', 'cobre metal malaquita'],
+  [
+    'Testar tudo e ver no que dá',
+    'Técnicas',
+    'a:Experimentar+0.4 t:Curiosidade+0.05',
+    'testar misturar experimentar inventar',
+  ],
   [
     'Marcar os dias com riscos na pedra',
     'Técnicas',

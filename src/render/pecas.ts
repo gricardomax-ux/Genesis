@@ -87,3 +87,19 @@ export function naFase(
 
 /** Somado à fase das peças do telhado: a tela troca o material conforme a cobertura usada. */
 export const COBERTURA = 100;
+
+const CIMA = new THREE.Vector3(0, 1, 0);
+/** Giro que deita algo na inclinação da superfície em volta de um ponto, medida a `d` metros dele. */
+export function inclinacao(
+  altura: (x: number, z: number) => number,
+  x: number,
+  z: number,
+  d: number,
+): THREE.Quaternion {
+  const n = new THREE.Vector3(
+    altura(x - d, z) - altura(x + d, z),
+    d * 2,
+    altura(x, z - d) - altura(x, z + d),
+  ).normalize();
+  return new THREE.Quaternion().setFromUnitVectors(CIMA, n);
+}

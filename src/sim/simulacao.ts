@@ -59,6 +59,7 @@ import { cabeloPorIdade, escalaPorIdade, gerarAparencia } from './pessoas/aparen
 import { gerarTracos, herdarTracos, N_TRACOS, T, TRACOS_DE_CRIACAO } from './pessoas/tracos';
 import { C, CRENCAS_BASICAS, RegistroCrencas } from './cultura/crencas';
 import { efeitosDiarios, type DefIdeia } from './cultura/ideias';
+import { oQueViram } from './cultura/experimentos';
 import { CHANCE_INICIAL, CONHECIMENTOS, K, N_CONHECIMENTOS } from './cultura/conhecimentos';
 import { Diario, type TipoEvento } from './social/diario';
 import { Estatisticas } from './social/estatisticas';
@@ -74,6 +75,14 @@ import {
   saoAliados,
 } from './social/grupos';
 import { dePe, rebrotar, temObstaculo } from './mundo/arvores';
+import {
+  lancarNaAgua,
+  lugarDaJangada,
+  naJangada,
+  pescandoNoMeio,
+  RAIO_JANGADA,
+  recolherJangadas,
+} from './ia/jangada';
 import { guardarNoMonte, montes, obrasDoTipo } from './obras';
 import { M } from '../shared/materiais';
 import { Clima, crescimento, frioDoTempo } from './mundo/clima';
@@ -199,6 +208,7 @@ const FIRMES = new Set([
   TipoConstrucao.Casa,
   TipoConstrucao.Celeiro,
   TipoConstrucao.Totem,
+  TipoConstrucao.Forno,
 ]);
 const SEM_TERRENO: DadosTerreno = {
   n: 2,
@@ -278,6 +288,10 @@ export class Simulacao {
   readonly semFonte = new Map<number, number>();
   /** Última vez que alguém de cada povo disse em voz alta o que falta na obra. */
   readonly ultimoAviso = new Map<number, number>();
+  /** Quando alguém de cada povo testou uma mistura pela última vez. */
+  readonly ultimaProva = new Map<number, number>();
+  /** Povos que já tiraram cobre do forno. */
+  readonly primeiroCobre = new Set<number>();
   /** A pessoa em cujo corpo o jogador está. */
   encarnado: Encarnado | null = null;
   /** Ela acabou de morrer (ainda não enviado à tela). */
@@ -795,6 +809,7 @@ export class Simulacao {
       passoClima(this, this.dtConstrucoes);
       this.dtConstrucoes = 0;
       this.listarRocas();
+      recolherJangadas(this);
       passoAtaques(this);
       passoOrdens(this);
     }
@@ -1017,7 +1032,7 @@ export class Simulacao {
         p.comida[i] < 12 && acao !== Acao.Comer && acao !== Acao.Forragear && acao !== Acao.Beber;
       const urgenteFrio =
         p.calor[i] < 12 && acao !== Acao.Aquecer && acao !== Acao.Dormir && acao !== Acao.FazerFogo;
-      if (!luta && (urgenteAgua || urgenteComida || urgenteFrio)) terminar(this, i);
+      if (!luta && (urgenteAgua || urgenteComida || urgenteFrio) && !naJangada(this, i)) terminar(this, i);
     }
     if (p.fase[i] === Fase.Livre) {
       if (this.tick >= p.proximaDecisao[i]) {
@@ -1320,6 +1335,9 @@ export class Simulacao {
     }
     if (fixo && p.sabe(i, K.Celeiro) && ha(TipoConstrucao.Celeiro, 48) < (gente > 45 ? 2 : 1))
       return TipoConstrucao.Celeiro;
+    if (gente >= 5 && p.sabe(i, K.Jangada) && ha(TipoConstrucao.Jangada, RAIO_JANGADA) < (gente > 40 ? 2 : 1))
+      if (lugarDaJangada(this, g)) return TipoConstrucao.Jangada;
+    if (gente >= 5 && p.sabe(i, K.Forno) && !ha(TipoConstrucao.Forno, 48)) return TipoConstrucao.Forno;
     // Cerca: porque a terra tem dono, ou porque já vieram atacar.
     const atacado = this.tempo - grupo.ataqueSofrido < 2 * SEGUNDOS_POR_ANO;
     if (
@@ -1367,6 +1385,7 @@ export class Simulacao {
     const grupo = this.grupos[g];
     if (c.tipo[k] === TipoConstrucao.Totem)
       this.evento('outro', `${nomeCom(grupo, 'O')} ergueu um totem para os espíritos.`, [c.uid[k]]);
+    if (c.tipo[k] === TipoConstrucao.Jangada && !lancarNaAgua(this, k)) return c.remover(k);
     if (c.tipo[k] === TipoConstrucao.Celeiro) {
       const pilha = c.maisProxima(TipoConstrucao.Pilha, grupo.x, grupo.z, 48, doGrupo);
       if (pilha >= 0) {
@@ -2150,7 +2169,9 @@ export class Simulacao {
       )
         continue;
       const g = this.grupos[c.grupo[k]];
-      const emUso = g?.ativo && Math.abs(dx(g.x, g.z, c.x[k], c.z[k])) < 70 && Math.abs(c.z[k] - g.z) < 70;
+      const longe = t === TipoConstrucao.Jangada ? RAIO_JANGADA + 20 : 70;
+      const emUso =
+        g?.ativo && Math.abs(dx(g.x, g.z, c.x[k], c.z[k])) < longe && Math.abs(c.z[k] - g.z) < longe;
       if (!emUso && this.rng.chance(1 / 45)) c.remover(k);
     }
   }
@@ -2311,11 +2332,14 @@ export class Simulacao {
     if (v === Visual.Lutando) return Anim.Socar;
     switch (p.acao[i]) {
       case Acao.Pescar:
+        if (naJangada(this, i) && !pescandoNoMeio(this, i)) return Anim.Remar;
         return fazendo ? Anim.Pescar : Anim.Nada;
       case Acao.FazerFerramenta:
       case Acao.FazerFogo:
       case Acao.Construir:
       case Acao.Juntar:
+      case Acao.Experimentar:
+      case Acao.Fundir:
         return animDoTrabalho(this, i);
       case Acao.Cacar:
         return p.ferramenta[i] === 2 ? Anim.Lanca : Anim.PedraNaMao;
@@ -2527,6 +2551,7 @@ export class Simulacao {
       tracos,
       crencas,
       conhecimentos,
+      provas: oQueViram(this, p.bando[i], 6),
       relacoes,
       memorias: [...p.memorias[i]]
         .sort((a, b) => b.tempo - a.tempo)
@@ -2539,7 +2564,13 @@ export class Simulacao {
       filhos,
       gravida: p.gravidez[i] > 0,
       carregando: Math.round(p.carregando[i]),
-      ferramenta: p.ferramenta[i] === 2 ? 'Lança' : p.ferramenta[i] === 1 ? 'Ferramenta de pedra' : 'Nenhuma',
+      ferramenta:
+        p.ferramenta[i] === 0
+          ? 'Nenhuma'
+          : (p.ferramenta[i] === 2 ? 'Lança' : 'Ferramenta de pedra').replace(
+              /( de pedra)?$/,
+              ['$1', '$1 colada com resina', ' de cobre'][p.lamina[i]],
+            ),
     };
   }
 

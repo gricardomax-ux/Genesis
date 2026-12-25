@@ -100,7 +100,8 @@ export class TelaCorpo {
       if (b.dataset.menu !== undefined) return this.abrirMenu(b.dataset.menu as Menu);
       const id = b.dataset.acao!;
       if (id === 'p:falar') this.abrirConversa();
-      this.menu = '';
+      // Escolher o que testar só muda a lista: o menu continua aberto.
+      if (!id.startsWith('testar:')) this.menu = '';
       this.acoes.agir(id);
     };
     achar('[data-calar]').onclick = () => {

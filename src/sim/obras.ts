@@ -7,6 +7,7 @@ import { M, MATERIAIS, quantos, RECEITAS, type Etapa } from '../shared/materiais
 import { limparLugar } from './mundo/arvores';
 import { NOMES_CONSTRUCAO, RAIO_CONSTRUCAO, TipoConstrucao } from './mundo/construcoes';
 import { dist, leste } from './mundo/geo';
+import { RAIO_JANGADA } from './ia/jangada';
 import type { Simulacao } from './simulacao';
 
 /** Começo de `itens` de uma obra: a parte em que está e o trabalho já feito nela. */
@@ -58,8 +59,8 @@ export function obrasDoGrupo(s: Simulacao, g: number): number[] {
   if (!grupo) return [];
   const c = s.construcoes;
   const l: number[] = [];
-  c.doTipo(TipoConstrucao.Obra, grupo.x, grupo.z, RAIO_OBRA, (k) => {
-    if (c.grupo[k] === g) l.push(k);
+  c.doTipo(TipoConstrucao.Obra, grupo.x, grupo.z, RAIO_JANGADA, (k, d2) => {
+    if (c.grupo[k] === g && (d2 < RAIO_OBRA ** 2 || c.aux[k] === TipoConstrucao.Jangada)) l.push(k);
   });
   return l.sort((a, b) => c.valor[b] - c.valor[a] || a - b);
 }
@@ -185,7 +186,7 @@ export function concluir(s: Simulacao, k: number): void {
   const c = s.construcoes;
   const tipo = c.aux[k] as TipoConstrucao;
   const receita = RECEITAS[tipo];
-  const cobre = materialDaEtapa(s, k, receita.length - 1);
+  const cobre = tipo >= TipoConstrucao.Jangada ? -1 : materialDaEtapa(s, k, receita.length - 1);
   c.tipo[k] = tipo;
   c.aux[k] = 0;
   c.valor[k] = 0;
@@ -216,6 +217,12 @@ const ARTIGO = [
   'o curral',
   'a casa',
   'o celeiro',
+  '',
+  '',
+  '',
+  '',
+  'a jangada',
+  'o forno',
 ];
 /** "uma cabana", "um abrigo". */
 export const umaObra = (tipo: number): string => aObra(tipo).replace(/^a /, 'uma ').replace(/^o /, 'um ');

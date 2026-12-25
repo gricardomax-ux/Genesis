@@ -319,6 +319,7 @@ export class PainelPessoa {
           <h3>Outras necessidades</h3><div class="barras">${nec}</div>
           <h3>Crenças</h3>${crencas}
           <h3>Sabe fazer</h3>${saberes}
+          ${d.provas.length ? `<h3>O povo testou e viu</h3><ul class="provas">${d.provas.map((t) => `<li>${escapar(t)}</li>`).join('')}</ul>` : ''}
           ${Object.entries(grupos)
             .map(
               ([g, linhas]) =>

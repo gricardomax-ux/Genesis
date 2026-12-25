@@ -40,7 +40,9 @@ describe('observar e mexer (marco 6)', () => {
     const so = s.diarioFiltrado([tipo], '', false, 5000);
     expect(so.eventos.every((e) => e.tipo === tipo)).toBe(true);
     expect(so.total).toBe(tudo.contagem[tipo]);
-    const nome = s.pessoas.nomes[s.pessoas.indiceDoUid(tudo.eventos[0].uids[0] ?? s.pessoas.uid[0])];
+    // Quem morreu já não está na lista: procura o nome de alguém vivo.
+    const vivo = tudo.eventos.flatMap((e) => e.uids).find((u) => s.pessoas.indiceDoUid(u) >= 0);
+    const nome = s.pessoas.nomes[s.pessoas.indiceDoUid(vivo ?? s.pessoas.uid[0])];
     const busca = s.diarioFiltrado([], nome.toUpperCase(), false, 5000);
     expect(busca.eventos.every((e) => e.texto.toLowerCase().includes(nome.toLowerCase()))).toBe(true);
     expect(s.diarioFiltrado([], '', true, 50).total).toBe(0); // ninguém marcado

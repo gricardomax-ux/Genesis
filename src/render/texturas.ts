@@ -282,6 +282,8 @@ interface Jeito {
    * (`iObra`: andamento e material da cobertura + 1).
    */
   obra?: boolean;
+  /** A cor forte aparece só em veios e manchas, no meio da pedra comum. */
+  veios?: boolean;
 }
 
 const GLSL_OBRA = `
@@ -304,11 +306,12 @@ vec4 cobertura(float m) {
 export function materialNatural(
   parametros: THREE.MeshLambertMaterialParameters,
   tipo: 'planta' | 'pedra',
-  { moldado, vazado = false, obra = false }: Jeito = {},
+  { moldado, vazado = false, obra = false, veios = false }: Jeito = {},
 ): THREE.MeshLambertMaterial {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, ...parametros });
   const planta = tipo === 'planta';
-  mat.customProgramCacheKey = () => `${tipo}${vazado}${obra}` + (moldado ? JSON.stringify(moldado) : '');
+  mat.customProgramCacheKey = () =>
+    `${tipo}${vazado}${obra}${veios}` + (moldado ? JSON.stringify(moldado) : '');
   mat.onBeforeCompile = (s) => {
     s.uniforms.uPilha = PILHA;
     s.uniforms.uTempo = AMBIENTE.uTempo;
@@ -365,6 +368,15 @@ ${obra ? GLSL_OBRA : ''}`,
         `#include <color_fragment>
         vec4 tMat = lerMaterial(vTex.xy, vTex.z);
         ${vazado ? `if (tMat.r < 0.13 && abs(vTex.z - ${Tx.Folhas}.0) < 0.5) discard;` : ''}
+        ${
+          veios
+            ? `float claro = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b));
+        float forte = 1.0 - min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b)) / claro;
+        float mancha = lerMaterial(vTex.xy * 0.4 + 0.31, ${Tx.Couro}.0).g + (tMat.r - 0.5) * 0.5
+          + (lerMaterial(vTex.xy * 1.3, ${Tx.Malaquita}.0).g - 0.32) * 0.12;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.39, 0.35), smoothstep(0.3, 0.6, forte) * smoothstep(0.53, 0.44, mancha));`
+            : ''
+        }
         diffuseColor.rgb = tingir(diffuseColor.rgb, tMat);`,
       )
       .replace(

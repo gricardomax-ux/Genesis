@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import type { AldeiaVista, AlvoIdeia, DetalhesPessoa, MsgDaSim, MsgParaSim } from './shared/protocolo';
 import { BuscaIdeias } from './ideias/busca';
 import { BERCO, Bioma, type ConfigMundo, type DadosCenario, type DadosTerreno } from './shared/tipos';
+import { LEVANDO } from './shared/anim';
 import { acimaDaAgua, alturaEm, indiceMaisProximo } from './shared/terreno-util';
 import { dataDoTempo } from './shared/calendario';
 import { CAMPOS_QUADRO, MAX_PESSOAS } from './sim/constantes';
@@ -85,6 +86,13 @@ const altura = (x: number, z: number) =>
   naTerra ? planeta!.ancora.altura(x, z) : terreno ? alturaEm(terreno, x, z) : 0;
 const pisada = (x: number, z: number) =>
   naTerra ? planeta!.ancora.pisada(x, z) : Math.max(altura(x, z), -0.6);
+/** O chão ou, onde há água, a superfície dela. */
+const superficie = (x: number, z: number) =>
+  naTerra
+    ? planeta!.ancora.altura(x, z)
+    : terreno
+      ? Math.max(altura(x, z), altura(x, z) - acimaDaAgua(terreno, x, z))
+      : 0;
 const paraMapa = (p: THREE.Vector3): THREE.Vector3 => {
   if (naTerra) [p.x, p.z] = planeta!.ancora.noMapa(p.x, p.y, p.z);
   return p;
@@ -104,14 +112,14 @@ function ondeNoMapa(i: number): { x: number; z: number } | null {
   return { x: ultimasPosicoes[o], z: ultimasPosicoes[o + 1] };
 }
 
-const pessoas = new PessoasMesh(MAX_PESSOAS, pisada);
+const pessoas = new PessoasMesh(MAX_PESSOAS, pisada, superficie);
 /** O povo e o que é dele: some quando a câmera sobe para o espaço. */
 const gente = new THREE.Group();
 cena.cena.add(gente);
 gente.add(pessoas.grupo);
 const animais = new AnimaisMesh(pisada);
 gente.add(animais.grupo);
-const construcoes = new ConstrucoesMesh(altura);
+const construcoes = new ConstrucoesMesh(altura, superficie);
 gente.add(construcoes.grupo);
 
 // Anel dourado sob a pessoa selecionada (a "luz divina" do Modo Deus).
@@ -1281,6 +1289,21 @@ if (debug) {
       poder: (poder: Poder, x: number, z: number) => enviar({ tipo: 'poder', poder, x, z }),
       arvore: (k: number) => [efeitosPoderes.arvores[k * 4], efeitosPoderes.arvores[k * 4 + 1]],
       ondeEsta: (i: number) => ondeNoMapa(i),
+      /** Quem está fazendo este gesto agora (ver Anim), ou com isto nas mãos. */
+      quemFaz: (anim: number, carga = -1) => {
+        const r: number[] = [];
+        for (let i = 0; i * CAMPOS_QUADRO < ultimasPosicoes.length; i++) {
+          const o = i * CAMPOS_QUADRO;
+          const g = ultimasPosicoes[o + 4];
+          if (
+            ultimasPosicoes[o + 3] >= 0 &&
+            g % LEVANDO === anim &&
+            (carga < 0 || Math.floor(g / LEVANDO) === carga)
+          )
+            r.push(i);
+        }
+        return r;
+      },
       velocidade: (v: number) => enviar({ tipo: 'velocidade', valor: v }),
       ensinar: (k: number) => enviar({ tipo: 'debugEnsinar', k }),
       ano: (ano: number) => enviar({ tipo: 'debugAno', ano }),

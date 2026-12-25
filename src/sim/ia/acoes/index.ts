@@ -8,6 +8,7 @@ import * as cu from './cultura';
 import * as ne from './neolitico';
 import * as al from './aldeia';
 import * as tr from './trabalho';
+import * as inv from './inventar';
 
 /** Registro de todas as ações, indexado pelo enum Acao. */
 export const ACOES: DefAcao[] = new Array<DefAcao>(N_ACOES);
@@ -59,5 +60,7 @@ ACOES[Acao.Guerrear] = al.guerrear;
 ACOES[Acao.Atacar] = al.atacar;
 ACOES[Acao.FazerPaz] = al.fazerPaz;
 ACOES[Acao.Juntar] = tr.juntar;
+ACOES[Acao.Experimentar] = inv.experimentar;
+ACOES[Acao.Fundir] = inv.fundir;
 
 for (let a = 0; a < N_ACOES; a++) if (!ACOES[a]) throw new Error(`Ação ${a} sem definição`);

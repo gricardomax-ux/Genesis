@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { chaveDaPlanta } from '../sim/mundo/terra-natureza';
 import {
+  corDaPedra,
   folhagem,
   geometriaPedra,
   geometriasArvores,
@@ -90,7 +91,7 @@ export class MatoTerra {
   readonly material = materialNatural({ side: THREE.DoubleSide }, 'planta');
   /** De perto, dá para ver o céu entre as folhas. */
   readonly deperto = materialNatural({ side: THREE.DoubleSide }, 'planta', { vazado: true });
-  private readonly pedra = materialNatural({ flatShading: true }, 'pedra');
+  private readonly pedra = materialNatural({ flatShading: true }, 'pedra', { veios: true });
   /** Quadrados já sorteados: x, y, z, tamanho, giro, planta, tom. */
   private readonly quadrados = new Map<string, Float32Array>();
   /** Árvores cortadas: identidade e quanto já rebrotou. */
@@ -238,7 +239,9 @@ export class MatoTerra {
         m.compose(p, q.setFromAxisAngle(cima, lista[k + 4]), e.set(t, t * (0.9 + lista[k + 6] * 0.3), t));
         const malha = this.malhas[planta];
         malha.setMatrixAt(n[planta], m);
-        malha.setColorAt(n[planta], cor.setRGB(0.6 + lista[k + 6] * 0.4, 0.62 + lista[k + 3] * 0.2, 0.62));
+        if (planta === Planta.Pedra) corDaPedra(lista[k], lista[k + 2], lista[k + 6], cor);
+        else cor.setRGB(0.6 + lista[k + 6] * 0.4, 0.62 + lista[k + 3] * 0.2, 0.62);
+        malha.setColorAt(n[planta], cor);
         n[planta]++;
       }
     this.malhas.forEach((malha, k) => {

@@ -23,11 +23,16 @@ export const enum K {
   Ceramica,
   Casa,
   Celeiro,
+  Cola,
+  Machado,
+  Jangada,
+  Forno,
+  Cobre,
 }
 
-export const N_CONHECIMENTOS = 19;
+export const N_CONHECIMENTOS = 24;
 
-export type Era = 'Paleolítico' | 'Mesolítico' | 'Neolítico';
+export type Era = 'Paleolítico' | 'Mesolítico' | 'Neolítico' | 'Calcolítico';
 
 export interface DefConhecimento {
   id: K;
@@ -77,6 +82,11 @@ export const CONHECIMENTOS: DefConhecimento[] = [
     requer: [K.Agricultura, K.Ceramica],
     dificuldade: 0.8,
   },
+  { id: K.Cola, nome: 'Cola de resina', era: 'Paleolítico', requer: [K.Fogo], dificuldade: 0.5 },
+  { id: K.Machado, nome: 'Machado com cabo', era: 'Mesolítico', requer: [K.Ferramenta], dificuldade: 0.5 },
+  { id: K.Jangada, nome: 'Jangada', era: 'Mesolítico', requer: [K.Ferramenta], dificuldade: 0.65 },
+  { id: K.Forno, nome: 'Forno de barro', era: 'Neolítico', requer: [K.Ceramica], dificuldade: 0.86 },
+  { id: K.Cobre, nome: 'Cobre', era: 'Calcolítico', requer: [K.Forno], dificuldade: 0.94 },
 ];
 
 /** Chance inicial (população recém-criada) de já saber cada conhecimento. */

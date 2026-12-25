@@ -11,6 +11,8 @@ import {
   soltar,
 } from '../src/sim/encarnar';
 import { ouvirResposta } from '../src/sim/encarnar-feitos';
+import { codigoDaProva, Jeito } from '../src/sim/cultura/experimentos';
+import { deposito } from '../src/sim/obras';
 import { K } from '../src/sim/cultura/conhecimentos';
 import { M } from '../src/shared/materiais';
 import { TipoConstrucao } from '../src/sim/mundo/construcoes';
@@ -343,6 +345,29 @@ describe('viver no corpo', () => {
     agir(s, 'lenha');
     expect(avisos(s, 12).join()).toMatch(/fogo pegou/);
     expect(s.fogoAcesoPerto(p.x[i], p.z[i], 6)).toBeGreaterThanOrEqual(0);
+  });
+
+  it('testa um material do monte, vê o que acontece e gasta o que se perde', () => {
+    const s = novo();
+    const p = s.pessoas;
+    const i = entrar(s);
+    const c = s.construcoes;
+    const dep = deposito(s, p.bando[i], true);
+    [p.x[i], p.z[i]] = [c.x[dep] + 2, c.z[dep]];
+    c.mexer(dep, M.Barro, 3);
+    c.mexer(dep, M.Palha, 3);
+    const ids = () => acoesPossiveis(s).map((a) => a.id);
+    expect(ids()).toContain(`testar:${M.Barro}`);
+    agir(s, `testar:${M.Barro}`);
+    const mistura = `inventar:p:${codigoDaProva({ jeito: Jeito.Misturar, a: M.Barro, b: M.Palha })}`;
+    expect(ids()).toContain(mistura);
+    // Só aparece o que leva barro.
+    expect(ids().some((x) => x === `testar:${M.Palha}`)).toBe(false);
+    agir(s, mistura);
+    expect(avisos(s, 12).join()).toMatch(/barro com palha seca sem rachar/);
+    expect(c.quantos(dep, M.Barro)).toBe(2);
+    expect(c.quantos(dep, M.Palha)).toBe(2);
+    expect(acoesPossiveis(s).find((a) => a.id === mistura)?.texto).toMatch(/já viram/);
   });
 
   it('dá comida, conversa, ensina e briga com quem está perto', () => {

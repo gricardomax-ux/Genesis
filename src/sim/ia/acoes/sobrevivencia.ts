@@ -1,6 +1,6 @@
 import { dist, dist2, leste, rumoAte } from '../../mundo/geo';
 import type { Simulacao } from '../../simulacao';
-import { Acao, Fase, Visual } from '../../pessoas/pessoas';
+import { Acao, Fase, Lamina, Visual } from '../../pessoas/pessoas';
 import { T } from '../../pessoas/tracos';
 import { K } from '../../cultura/conhecimentos';
 import { C } from '../../cultura/crencas';
@@ -9,6 +9,8 @@ import { M } from '../../../shared/materiais';
 import { guardarCarga } from '../../obras';
 import { TipoConstrucao } from '../../mundo/construcoes';
 import { ANIMAIS, TipoAnimal } from '../../mundo/animais';
+import { embarcar, irAJangada, jangadaLivre, navegar, pescandoNoMeio } from '../jangada';
+import { gastarFerramenta, Tarefa } from '../oficio';
 import { FORRAGEIO_ESTACAO } from '../../mundo/recursos';
 import { type DefAcao, falta, frase, IMPOSSIVEL } from './tipos';
 import { experiencia } from '../../cultura/descobertas';
@@ -776,6 +778,7 @@ export const cacar: DefAcao = {
     }
     const arma =
       (p.ferramenta[i] === 2 ? 0.55 : p.ferramenta[i] === 1 ? 0.3 : 0.12) +
+      (p.lamina[i] === Lamina.Cobre ? 0.15 : 0) +
       (p.sabe(i, K.Arco) ? 0.3 : 0) +
       (p.sabe(i, K.Armadilha) ? 0.08 : 0);
     const chance = (1 - def.dificuldade) * (0.25 + arma) * (1 + ajudantes.length * 0.6);
@@ -798,7 +801,7 @@ export const cacar: DefAcao = {
       // No frio, a pele do bicho abatido dá uma ideia.
       if (s.estacao === 'Inverno' || p.calor[i] < 50) experiencia(s, i, K.Roupa, 0.15);
       // Ferramentas às vezes quebram.
-      if (p.ferramenta[i] > 0 && s.rng.chance(0.15)) p.ferramenta[i] = 0;
+      gastarFerramenta(s, i, 0.15);
       if (s.animais.tipo[a] === TipoAnimal.Mamute)
         s.evento(
           'outro',
@@ -827,19 +830,41 @@ export const pescar: DefAcao = {
   pontuar: (s, i) => {
     const p = s.pessoas;
     if (s.ehNoite || p.carregando[i] > 60) return IMPOSSIVEL;
-    return falta(p.comida[i]) * 0.45 * (p.sabe(i, K.Pesca) ? 1.2 : 0.3) + (p.sabe(i, K.Pesca) ? 0.08 : 0);
+    const barco = p.sabe(i, K.Jangada) && jangadaLivre(s, i) >= 0 ? 0.14 : 0;
+    return (
+      falta(p.comida[i]) * 0.45 * (p.sabe(i, K.Pesca) ? 1.2 : 0.3) + (p.sabe(i, K.Pesca) ? 0.08 : 0) + barco
+    );
   },
   iniciar: (s, i) => {
-    if (s.campoAgua.distanciaEm(s.pessoas.x[i], s.pessoas.z[i]) > 400) return false;
+    const p = s.pessoas;
+    p.tarefa[i] = Tarefa.Nada;
+    const k = p.sabe(i, K.Jangada) ? jangadaLivre(s, i) : -1;
+    if (k >= 0) {
+      irAJangada(s, i, k);
+      return true;
+    }
+    if (s.campoAgua.distanciaEm(p.x[i], p.z[i]) > 400) return false;
     irParaAgua(s, i);
     s.pessoas.alvoRecurso[i] = 3; // tentativas
     return true;
   },
   chegar: (s, i) => {
+    if (s.pessoas.tarefa[i] === Tarefa.Embarcar) {
+      if (!embarcar(s, i)) terminar(s, i);
+      return;
+    }
     if (!ateABeira(s, i)) fazerAqui(s, i, 12);
   },
   fazer: (s, i, dt) => {
     const p = s.pessoas;
+    if (p.tarefa[i] === Tarefa.Navegar)
+      return navegar(s, i, dt, () => {
+        // No meio, a água é funda e o peixe é grande.
+        if (!s.rng.chance(p.sabe(i, K.Pesca) ? 0.7 : 0.35)) return false;
+        p.carregando[i] = Math.min(160, p.carregando[i] + 45);
+        experiencia(s, i, K.Pesca, 0.3);
+        return true;
+      });
     p.visual[i] = Visual.Agachado;
     p.timer[i] -= dt;
     if (p.timer[i] > 0) return;
@@ -852,7 +877,16 @@ export const pescar: DefAcao = {
     if (p.alvoRecurso[i] <= 0) terminar(s, i);
     else p.timer[i] = 12;
   },
-  pensar: (_s, _i, indo) => (indo ? 'Vou tentar pegar uns peixes.' : 'Paciência... o peixe vem.'),
+  pensar: (s, i, indo) =>
+    s.pessoas.tarefa[i] === Tarefa.Navegar
+      ? pescandoNoMeio(s, i)
+        ? 'Aqui no meio o peixe é maior.'
+        : 'Devagar, para não virar.'
+      : s.pessoas.tarefa[i] === Tarefa.Embarcar
+        ? 'Vou sair com a jangada.'
+        : indo
+          ? 'Vou tentar pegar uns peixes.'
+          : 'Paciência... o peixe vem.',
 };
 
 export const guardarComida: DefAcao = {

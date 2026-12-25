@@ -103,6 +103,11 @@ No Android, abra o link no Chrome e use **⋮ → Adicionar à tela inicial** (o
   - Na tela, a obra aparece peça por peça, com os materiais empilhados ao lado e a carga nas mãos, no ombro ou no cesto de quem leva (`render/obras-geo.ts` e `render/montes-geo.ts`).
   - Dezoito texturas com relevo, feitas por código (`render/materiais.ts`), usadas em tudo: chão, plantas, bichos, roupas, ferramentas e construções.
   - Passar um ano ficou cerca de 40% mais rápido.
+- **Atualização: inventar combinando.** Ninguém recebe a invenção pronta: as pessoas testam.
+  - Cada material tem propriedades (duro, corta, boia, queima, amarra, gruda, tinge, tem metal) e há quatro novos: resina, pedra verde, carvão e cobre. O que acontece ao bater, amarrar, misturar, pôr no fogo ou na água sai dessas propriedades (`sim/cultura/experimentos.ts`), e a maioria das tentativas não serve para nada. O povo lembra do que já viu e não repete à toa.
+  - Conhecimentos novos: cola de resina, machado com cabo, jangada, forno de barro e cobre. O tronco que boia leva à jangada; a pedra verde só escurece na fogueira, mas no forno com carvão escorre cobre.
+  - A jangada é montada na margem, vai para a água e leva um pescador até o meio. O cobre vira machado e lança que quase não quebram.
+  - Encarnado, em "Tentar algo novo", o jogador escolhe um material que está à mão e o que fazer com ele.
 
 ## Como rodar
 
@@ -142,7 +147,7 @@ src/
 - O worker manda para a tela só o necessário, em arrays tipados transferíveis.
 - **Ticks fixos** de 0,1 s de jogo (10 por segundo em 1x). Acima de 20x e no "+1 ano", cada tick vale mais tempo para não travar o celular.
 - **Pessoas em arrays tipados** (estrutura de arrays): posição, necessidades, ação. Nomes e aparência ficam em objetos comuns.
-- **IA por utilidade:** cada uma das 47 ações (em `sim/ia/acoes`) sabe pontuar o quanto a pessoa quer fazê-la agora, a partir de necessidades, emoções, traços, crenças, relações e do que ela percebe em volta (`Contexto`). A escolha é um sorteio "softmax": pessoas impulsivas são mais imprevisíveis. Ações "imitáveis" ficam mais prováveis quando muita gente perto está fazendo. Nada é roteirizado: guerras, roubos e alianças surgem dessas regras.
+- **IA por utilidade:** cada uma das 49 ações (em `sim/ia/acoes`) sabe pontuar o quanto a pessoa quer fazê-la agora, a partir de necessidades, emoções, traços, crenças, relações e do que ela percebe em volta (`Contexto`). A escolha é um sorteio "softmax": pessoas impulsivas são mais imprevisíveis. Ações "imitáveis" ficam mais prováveis quando muita gente perto está fazendo. Nada é roteirizado: guerras, roubos e alianças surgem dessas regras.
 - Cada ação tem um ajuste de peso por pessoa (`pesoAcao`), recalculado todo dia a partir das ideias em que a pessoa acredita (`sim/cultura/ideias.ts`).
 - **Ideias:** as partes ficam em `src/ideias/` como dados escritos à mão, com efeitos numa mini-linguagem (`c:FogoSagrado+0.3 a:FazerFogo-0.2 k:Agricultura t:Coragem+0.05`) validada pelos testes. A busca (`ideias/busca.ts`) indexa cada palavra das partes e combina só as melhores; a tela manda ao worker só a escolha (índices), e o worker resolve os efeitos.
 - **Frases livres:** `ia/julgamento.ts` descreve a pessoa e confere tudo o que volta: só nomes conhecidos valem, e a intensidade vem em palavras ("mais", "muito_mais") que o jogo converte em números. As instruções e o formato da resposta ficam em `servidor/instrucoes.ts`, para a chave só servir ao jogo. O resultado chega ao worker como uma ideia já resolvida (`plantarResolvida`).

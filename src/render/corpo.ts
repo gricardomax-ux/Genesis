@@ -32,6 +32,8 @@ const GRAVETO = 4;
 const TROUXA = 5;
 const BEBE = 6;
 const MACHADO = 7;
+const MACHADO_COBRE = 8;
+const LANCA_COBRE = 9;
 const BARBA = 10;
 const CABELO_LONGO = 11;
 const COCAR = 12;
@@ -40,6 +42,8 @@ const CARGA = 20;
 const CESTO = 40;
 /** O que se segura enquanto trabalha: vara, feixe ou punhado de barro. */
 const PUNHADO = 41;
+/** A vara comprida de quem empurra a jangada. */
+const REMO = 44;
 
 interface Tipo {
   cor: number;
@@ -114,8 +118,11 @@ function objetos(lados: number): THREE.BufferGeometry[] {
       ),
     );
   }
-  {
-    // Lança com ponta de pedra amarrada.
+  // Lança com ponta de pedra amarrada, ou de cobre.
+  for (const [so, ponta, tx] of [
+    [LANCA, '#6f6d6a', Tx.Silex],
+    [LANCA_COBRE, '#c9713e', Tx.Metal],
+  ] as const) {
     const [a, c] = [-0.15, -1.2];
     const [x, y, z] = mao(a, c);
     l.push(
@@ -129,7 +136,7 @@ function objetos(lados: number): THREE.BufferGeometry[] {
         ),
         a,
         c,
-        LANCA,
+        so,
         '#80613a',
         Tx.Madeira,
       ),
@@ -144,9 +151,9 @@ function objetos(lados: number): THREE.BufferGeometry[] {
         ),
         a,
         c,
-        LANCA,
-        '#6f6d6a',
-        Tx.Silex,
+        so,
+        ponta,
+        tx,
       ),
     );
   }
@@ -268,6 +275,55 @@ function cargas(perto: boolean): THREE.BufferGeometry[] {
       Tx.Pedra,
     );
     m(bola([x - 0.095, y + 0.155, z + 0.445], [0.036, 0.045, 0.045], 6), '#b99c62', Tx.Corda);
+    // O mesmo machado com lâmina de cobre: fina, larga no fio.
+    const mc = (g: THREE.BufferGeometry, cor: string, tx: Tx) =>
+      l.push(naMao(g, a, c, MACHADO_COBRE, cor, tx));
+    mc(
+      tubo(
+        [
+          [x - 0.02, y - 0.1, z - 0.12, 0.018],
+          [x - 0.1, y + 0.2, z + 0.5, 0.021],
+        ],
+        5,
+      ),
+      '#a07a4a',
+      Tx.Madeira,
+    );
+    mc(
+      tubo(
+        [
+          [x - 0.1, y + 0.24, z + 0.4, 0.014, 0.026],
+          [x - 0.095, y + 0.13, z + 0.47, 0.014, 0.04],
+          [x - 0.09, y + 0.0, z + 0.53, 0.004, 0.085],
+        ],
+        6,
+      ),
+      '#c9713e',
+      Tx.Metal,
+    );
+    mc(bola([x - 0.095, y + 0.165, z + 0.445], [0.034, 0.04, 0.042], 6), '#6b4a2c', Tx.Couro);
+  }
+  {
+    // Vara da jangada, quase em pé, com a ponta dentro da água.
+    const [a, c] = [-1.2, -0.7];
+    const [x, y, z] = mao(a, c);
+    l.push(
+      naMao(
+        tubo(
+          [
+            [x - 0.08, y + 0.95, z - 0.12, 0.02],
+            [x - 0.02, y - 0.2, z + 0.04, 0.024],
+            [x + 0.06, y - 1.75, z + 0.3, 0.02],
+          ],
+          5,
+        ),
+        a,
+        c,
+        REMO,
+        '#96704a',
+        Tx.Madeira,
+      ),
+    );
   }
   /** Peça presa ao tronco da pessoa (ombro), sem seguir o braço. */
   const ombro = (g: THREE.BufferGeometry, material: M, tinta: string, tx: Tx) =>
@@ -405,6 +461,10 @@ function cargas(perto: boolean): THREE.BufferGeometry[] {
     [M.Barro, '#84573a', Tx.Barro, 0.1],
     [M.Osso, '#e6dbc0', Tx.Osso, 0.05],
     [M.Ocre, '#b04a22', Tx.Terra, 0.075],
+    [M.Resina, '#c9771c', Tx.Resina, 0.065],
+    [M.Malaquita, '#2a8059', Tx.Malaquita, 0.08],
+    [M.Carvao, '#1d1b1c', Tx.Carvao, 0.07],
+    [M.Cobre, '#c4703f', Tx.Metal, 0.05],
   ];
   for (const [m, cor, tx, r] of noCesto)
     for (let k = 0; k < (perto ? 6 : 3); k++) {
@@ -737,14 +797,15 @@ export function materialPessoa(uTempo: { value: number }): THREE.MeshLambertMate
           p = vec3(p.x, y + dy * c - p.z * s, dy * s + p.z * c);
           n = vec3(n.x, n.y * c - n.z * s, n.y * s + n.z * c);
         }
-        float objetoDa(float an) {
+        float objetoDa(float an, float carga) {
           if (an == 1.0) return 1.0;
-          if (an == 4.0) return 2.0;
+          if (an == 4.0) return carga == 16.0 ? 9.0 : 2.0;
           if (an == 2.0 || an == 7.0 || an == 16.0) return 3.0;
           if (an == 3.0) return 4.0;
           if (an == 5.0) return 5.0;
           if (an == 15.0) return 6.0;
-          if (an == 17.0) return 7.0;
+          // Sem cabo, derruba com a pedra na mão.
+          if (an == 17.0) return carga == 16.0 ? 8.0 : carga == 8.0 ? 7.0 : 3.0;
           if (an == 22.0) return 3.0;
           return 0.0;
         }
@@ -762,6 +823,7 @@ export function materialPessoa(uTempo: { value: number }): THREE.MeshLambertMate
             if (carga > 9.5 && carga < 10.5) return vec4(-2.0, -1.8, 99.0, 0.0);
             return vec4(-0.5, -1.0, -0.5, -1.0);
           }
+          if (an == 23.0) return vec4(-1.2 + sin(t * 1.1) * 0.3, -0.7, -1.45 + sin(t * 1.1) * 0.35, -0.55);
           if (an == 19.0) return vec4(-1.05 + sin(t * 3.4) * 0.28, -0.75, -1.05 - sin(t * 3.4) * 0.28, -0.75);
           if (an == 20.0) return vec4(-1.45 + sin(t * 2.6) * 0.42, -0.35 - cos(t * 2.6) * 0.25, -1.1 + sin(t * 1.1) * 0.1, -0.8);
           if (an == 21.0) return vec4(-2.45 + sin(t * 1.9) * 0.35, -0.35, -2.3 + sin(t * 1.9 + 0.7) * 0.3, -0.5);
@@ -789,6 +851,7 @@ export function materialPessoa(uTempo: { value: number }): THREE.MeshLambertMate
           if (an == 6.0) return 0.55;
           if (an == 17.0) return 0.3 - smoothstep(0.08, 0.6, fract(t * 0.62)) * 0.3 + smoothstep(0.66, 0.78, fract(t * 0.62)) * 0.3;
           if (an == 19.0) return 0.3;
+          if (an == 23.0) return 0.12 + sin(t * 1.1) * 0.1;
           if (an == 13.0) return 0.6 + sin(t * 5.0) * 0.12;
           if (an == 3.0) return 0.35;
           if (an == 11.0) return 0.75;
@@ -819,10 +882,11 @@ export function materialPessoa(uTempo: { value: number }): THREE.MeshLambertMate
           bool cabeca = eixo > 1.45;
 
           bool aparece = true;
-          if (so > 0.5 && so < 9.5) aparece = abs(so - objetoDa(an)) < 0.5;
+          if (so > 0.5 && so < 9.5) aparece = abs(so - objetoDa(an, carga)) < 0.5;
           else if (so > 9.5 && so < 10.5) aparece = homem && crianca < 0.15 && varia < 0.7;
           else if (so > 10.5 && so < 11.5) aparece = homem ? varia > 0.7 : varia < 0.85;
           else if (so > 11.5 && so < 12.5) aparece = iPovo.x >= 0.0;
+          else if (so > 43.5) aparece = an == 23.0;
           else if (so > 40.5) {
             float junto = carga < 0.5 ? 0.0 : (carga < 2.5 || abs(carga - 6.0) < 0.5) ? 41.0
               : (carga < 5.5 || abs(carga - 10.0) < 0.5) ? 42.0 : carga == 9.0 || carga == 12.0 ? 43.0 : 0.0;

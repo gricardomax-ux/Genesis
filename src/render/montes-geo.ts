@@ -186,10 +186,67 @@ export function geometriasMontes(): THREE.BufferGeometry[] {
         Tx.Terra,
       );
     }),
+    // Resina: bolotas cor de mel coladas umas nas outras, em cima de um pedaço de casca.
+    varios(10, (k) => {
+      const a = k * 2.4;
+      const r = Math.sqrt(k / 10) * 0.24;
+      const t = 0.075 + sorte(k) * 0.04;
+      const g = bola([0, 0, 0], [t, t * 0.8, t * 1.1], 9);
+      moldar(g, (v) => void (v.y < 0 && ((v.x *= 1.25), (v.z *= 1.25), (v.y *= 0.55))));
+      g.translate(Math.sin(a) * r, 0.05 + (1 - r / 0.26) * 0.08, Math.cos(a) * r);
+      const gota = pintar(g, ['#b0620f', '#984a0c', '#c27a20'][k % 3], Tx.Resina);
+      if (k) return gota;
+      const casca = new THREE.CylinderGeometry(0.42, 0.42, 0.8, 8, 1, true, -0.8, 1.6).rotateX(Math.PI / 2);
+      casca.rotateZ(Math.PI).translate(0, -0.38, 0);
+      return juntar([gota, pintar(casca, '#80583a', Tx.Casca, [0.7, 0.8])]);
+    }),
+    // Pedra verde: torrões cheios de nódulos, com restos de rocha cinzenta.
+    varios(12, (k) => {
+      const a = k * 2.4;
+      const r = Math.sqrt(k / 12) * 0.38;
+      const t = 0.11 + sorte(k) * 0.05;
+      const g = bola([0, 0, 0], [t, t * 0.8, t], 8);
+      moldar(
+        g,
+        (v) => void v.multiplyScalar(1 + Math.max(0, Math.sin(v.x * 48 + k) * Math.cos(v.z * 44)) * 0.3),
+      );
+      g.rotateY(k * 1.7).translate(Math.sin(a) * r, 0.08 + (1 - r / 0.4) * 0.16, Math.cos(a) * r);
+      return pintar(
+        g,
+        k % 4 === 3 ? '#8d8a80' : ['#2f8a63', '#1f7452', '#46a077'][k % 3],
+        k % 4 === 3 ? Tx.Pedra : Tx.Malaquita,
+      );
+    }),
+    // Carvão: pedaços de galho queimado, pretos e quebradiços, sobre a própria poeira.
+    varios(16, (k) => {
+      const a = k * 2.4;
+      const r = Math.sqrt(k / 16) * 0.36;
+      const g = new THREE.CylinderGeometry(
+        0.045 + sorte(k) * 0.03,
+        0.05 + sorte(k + 2) * 0.03,
+        0.2 + sorte(k + 5) * 0.14,
+        6,
+      );
+      g.rotateZ(Math.PI / 2 + (sorte(k + 7) - 0.5) * 0.7).rotateY(k * 1.9);
+      g.translate(Math.sin(a) * r, 0.06 + (1 - r / 0.38) * 0.16, Math.cos(a) * r);
+      const pau = pintar(g, k % 3 ? '#1d1b1c' : '#2b2726', Tx.Carvao);
+      if (k) return pau;
+      return juntar([pau, pintar(bola([0, 0, 0], [0.46, 0.03, 0.44], 10), '#191514', Tx.Terra)]);
+    }),
+    // Cobre: pingos achatados que esfriaram no chão do forno.
+    varios(6, (k) => {
+      const a = k * 2.4;
+      const r = k ? 0.14 + sorte(k) * 0.06 : 0;
+      const t = 0.075 + sorte(k + 4) * 0.03;
+      const g = bola([0, 0, 0], [t * 1.25, t * 0.42, t], 10);
+      moldar(g, (v) => void v.multiplyScalar(1 + Math.sin(Math.atan2(v.z, v.x) * 3 + k) * 0.13));
+      g.translate(Math.sin(a) * r, 0.04 + (k ? 0 : 0.045), Math.cos(a) * r);
+      return pintar(g, ['#c4703f', '#b35f34', '#d38452'][k % 3], Tx.Metal);
+    }),
   ];
 }
 /** Quantas peças cada monte sabe mostrar. Além disso, ele engorda. */
-export const PECAS_MONTE = [10, 24, 12, 18, 12, 9, 18, 14, 16, 12, 14, 12];
+export const PECAS_MONTE = [10, 24, 12, 18, 12, 9, 18, 14, 16, 12, 14, 12, 10, 12, 16, 6];
 
 /** Tronco de uma árvore de tamanho 1, em pé, em três toras (fase = qual delas, do pé à ponta). */
 export function geoTroncoCaido(): THREE.BufferGeometry {

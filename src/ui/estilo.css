@@ -655,6 +655,15 @@ select {
   grid-template-columns: 42% 1fr 32px;
   font-size: 13px;
 }
+.provas {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+  line-height: 1.35;
+}
+
 .etiquetas {
   display: flex;
   flex-wrap: wrap;

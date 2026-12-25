@@ -10,8 +10,17 @@ import {
   PECAS_MONTE,
   TUFOS_COPA,
 } from './montes-geo';
-import { geoAbrigo, geoCabana, geoCasa, geoCeleiro, geoTotem } from './obras-geo';
-import { galho, pedra, sorte } from './pecas';
+import {
+  CALADO_JANGADA,
+  geoAbrigo,
+  geoCabana,
+  geoCasa,
+  geoCeleiro,
+  geoForno,
+  geoJangada,
+  geoTotem,
+} from './obras-geo';
+import { galho, inclinacao, pedra, sorte } from './pecas';
 import { acompanharChao, AMBIENTE, materialNatural, RUIDO } from './texturas';
 import { pintar } from './cenario-mesh';
 
@@ -32,9 +41,11 @@ const CASA = 11;
 const OBRA = 14;
 const ARVORE_CAIDA = 15;
 const CARCACA = 16;
-const N_TIPOS = 13;
+const JANGADA = 17;
+const FORNO = 18;
+const N_TIPOS = 19;
 /** Tipos que sobem aos poucos, peça por peça. */
-const ERGUIDAS = new Set([1, 2, 4, CASA, 12]);
+const ERGUIDAS = new Set([1, 2, 4, CASA, 12, JANGADA, FORNO]);
 /** Segundos que a árvore leva para vir ao chão. */
 const QUEDA = 2.4;
 /** Construções baixas, que se deitam na inclinação do terreno (pilha, corpo, túmulo, roça, curral). */
@@ -408,6 +419,8 @@ export class ConstrucoesMesh {
   private readonly luzChao: THREE.InstancedMesh;
   private readonly brilho: THREE.Points;
   private readonly posChamas: THREE.Vector3[] = [];
+  /** Tamanho de cada chama: a do forno só aparece na boca. */
+  private readonly tamChamas: number[] = [];
   private readonly m = new THREE.Matrix4();
   private readonly q = new THREE.Quaternion();
   private readonly q2 = new THREE.Quaternion();
@@ -421,7 +434,11 @@ export class ConstrucoesMesh {
     dir: THREE.Vector3,
   ) => { ponto: THREE.Vector3; normal: THREE.Vector3 } | null;
 
-  constructor(private readonly altura: (x: number, z: number) => number) {
+  constructor(
+    private readonly altura: (x: number, z: number) => number,
+    /** Altura da superfície da água, onde houver. */
+    private readonly superficie: (x: number, z: number) => number,
+  ) {
     const mat = materialNatural({ side: THREE.DoubleSide }, 'pedra');
     const matRoca = materialNatural({ side: THREE.DoubleSide }, 'pedra', { moldado: MEIA_ROCA });
     const matObra = materialNatural({ side: THREE.DoubleSide }, 'pedra', { obra: true });
@@ -440,6 +457,8 @@ export class ConstrucoesMesh {
       geoCasa(),
       geoCeleiro(),
     ];
+    // Os tipos sem desenho próprio aqui (depósito, obra, árvore caída e carcaça) ficam vazios.
+    [geos[JANGADA], geos[FORNO]] = [geoJangada(), geoForno()];
     const matPintura = new THREE.MeshLambertMaterial({
       map: texturaPintura(),
       transparent: true,
@@ -450,7 +469,7 @@ export class ConstrucoesMesh {
     });
     for (let t = 0; t < N_TIPOS; t++) {
       const inst = new THREE.InstancedMesh(
-        geos[t],
+        geos[t] ?? new THREE.BufferGeometry(),
         t === PINTURA ? matPintura : t === ROCA ? matRoca : ERGUIDAS.has(t) ? matObra : mat,
         CAP,
       );
@@ -608,7 +627,7 @@ export class ConstrucoesMesh {
     let nBichos = 0;
     this.mouroes.count = this.varas.count = this.troncos.count = this.caidas.length = 0;
     for (const m of [...this.copas, ...this.mortos]) m.count = 0;
-    this.posChamas.length = 0;
+    this.posChamas.length = this.tamChamas.length = 0;
     const posBrilho = this.brilho.geometry.getAttribute('position') as THREE.BufferAttribute;
     for (let k = 0; k < dados.length; k += CAMPOS) {
       const emObra = dados[k] === OBRA;
@@ -622,7 +641,7 @@ export class ConstrucoesMesh {
       const valor = dados[k + 3];
       // Apoia no ponto mais baixo da base: em encosta a construção entra no barranco em vez de flutuar.
       let y = this.altura(x, z);
-      const larga = tipo === CASA ? 1.4 : 1;
+      const larga = tipo === CASA ? 1.4 : tipo === FORNO ? 0.4 : tipo === JANGADA ? 0.6 : 1;
       for (const [dx, dz] of BASE) y = Math.min(y, this.altura(x + dx * larga, z + dz * larga));
       let e = 1;
       if (tipo === PILHA) {
@@ -637,7 +656,13 @@ export class ConstrucoesMesh {
         this.cercar(CERCADOS[tipo], x, z, dados[k + 4], dados, emObra ? valor : 9);
         if (emObra) continue;
       }
+      // Quem saiu com a jangada a leva junto (ver PessoasMesh).
+      if (tipo === JANGADA && !emObra) {
+        if (valor > 0) continue;
+        y = this.superficie(x, z) - CALADO_JANGADA;
+      }
       this.q.setFromAxisAngle(this.eixo, dados[k + 4]);
+      if (tipo === JANGADA && !emObra) this.q.premultiply(inclinacao(this.superficie, x, z, 1.4));
       if (DEITADAS.has(tipo)) {
         // Coisas rasas acompanham a inclinação do chão.
         y = this.altura(x, z);
@@ -669,7 +694,19 @@ export class ConstrucoesMesh {
           this.bichos.setMatrixAt(nBichos++, this.m.compose(this.p, this.q, this.s));
         }
       }
+      if (tipo === FORNO && !emObra && valor > 0 && this.posChamas.length < CAP) {
+        const [fx, fz] = [x + Math.sin(dados[k + 4]) * 0.6, z + Math.cos(dados[k + 4]) * 0.6];
+        this.moldarNoChao(this.luzChao, this.posChamas.length, fx, y, fz, 0, MEIA_LUZ);
+        this.luzChao.setMatrixAt(
+          this.posChamas.length,
+          this.m.compose(this.p.set(fx, y + 0.2, fz), this.q.identity(), this.s.set(0.5, 1, 0.5)),
+        );
+        posBrilho.setXYZ(this.posChamas.length, fx, y + 0.4, fz);
+        this.posChamas.push(new THREE.Vector3(fx, y + 0.04, fz));
+        this.tamChamas.push(0.5);
+      }
       if (tipo === FOGUEIRA && valor > 0 && this.posChamas.length < CAP) {
+        this.tamChamas.push(1);
         posBrilho.setXYZ(this.posChamas.length, x, y + 1, z);
         this.moldarNoChao(this.luzChao, this.posChamas.length, x, y, z, 0, MEIA_LUZ);
         this.luzChao.setMatrixAt(
@@ -777,15 +814,8 @@ export class ConstrucoesMesh {
     }
   }
 
-  /** Giro que deita algo na inclinação do chão em volta de um ponto. */
   private inclinacao(x: number, z: number): THREE.Quaternion {
-    const d = 2.5;
-    const n = new THREE.Vector3(
-      this.altura(x - d, z) - this.altura(x + d, z),
-      d * 2,
-      this.altura(x, z - d) - this.altura(x, z + d),
-    ).normalize();
-    return new THREE.Quaternion().setFromUnitVectors(this.eixo, n);
+    return inclinacao(this.altura, x, z, 2.5);
   }
 
   /** Distância até a fogueira acesa mais próxima de um ponto (Infinity se não há). */
@@ -845,13 +875,14 @@ export class ConstrucoesMesh {
     const posBrilho = this.brilho.geometry.getAttribute('position') as THREE.BufferAttribute;
     for (let k = 0; k < this.posChamas.length; k++) {
       const c = this.posChamas[k];
-      const f = 1 + Math.sin(tempo * 9 + k * 1.7) * 0.06 + Math.sin(tempo * 23 + k) * 0.04;
+      const t = this.tamChamas[k];
+      const f = t + t * (Math.sin(tempo * 9 + k * 1.7) * 0.06 + Math.sin(tempo * 23 + k) * 0.04);
       this.q.setFromAxisAngle(this.eixo, k * 1.3);
       this.chamas.setMatrixAt(k, this.m.compose(c, this.q, this.s.set(f, f, f)));
       // O brilho não atravessa morros: some quando o terreno tapa a fogueira.
-      posBrilho.setY(k, this.tapada(c, camera.position) ? -9999 : c.y + 1);
+      posBrilho.setY(k, this.tapada(c, camera.position) ? -9999 : c.y + t);
       if (c.distanceToSquared(camera.position) < 90 * 90 && fumaca.length < 90)
-        fumaca.push(c.x, c.y + 1.3, c.z);
+        fumaca.push(c.x, c.y + 1.3, c.z); // no forno, sai pela chaminé
     }
     this.chamas.instanceMatrix.needsUpdate = true;
     posBrilho.needsUpdate = true;

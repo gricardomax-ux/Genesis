@@ -1,7 +1,7 @@
 /**
  * As texturas de tudo o que existe no mundo, todas feitas por código e guardadas numa pilha só: uma
  * camada por material. Cada ponto da tela lê a pilha uma única vez e recebe claro-escuro, variação
- * de tom e relevo, então ter dezoito materiais custa o mesmo que ter um.
+ * de tom e relevo, então ter vinte e dois materiais custa o mesmo que ter um.
  */
 import * as THREE from 'three';
 import { Rng } from '../shared/rng';
@@ -26,10 +26,17 @@ export const enum Tx {
   Corda,
   Capim,
   Areia,
+  Resina,
+  Malaquita,
+  Carvao,
+  Metal,
 }
-export const N_TX = 18;
+export const N_TX = 22;
 /** Metros que uma volta da imagem cobre em cada material. */
-const TAMANHO = [2, 1.1, 1.3, 0.8, 0.5, 0.9, 1.1, 1.9, 1.4, 1.2, 0.7, 1.6, 0.7, 0.7, 1.5, 0.35, 2.2, 1.6];
+const TAMANHO = [
+  2, 1.1, 1.3, 0.8, 0.5, 0.9, 1.1, 1.9, 1.4, 1.2, 0.7, 1.6, 0.7, 0.7, 1.5, 0.35, 2.2, 1.6, 0.4, 0.5, 0.35,
+  0.5,
+];
 
 const N = 256;
 type Campo = Float32Array;
@@ -427,6 +434,58 @@ const RECEITAS: ((r: Rng) => Camada)[] = [
       luz: (k) => 0.4 + (alto[k] - 0.5) * 0.12 + (grao[k] - 0.5) * 0.16,
       tom: (k) => 0.3 + grao[k] * 0.5,
       forca: 1.6,
+    };
+  },
+  // Resina: lisa e escorrida, com bolhas presas e a luz passando por dentro.
+  (r) => {
+    const escorre = nuvem(r, 7, 2, 3);
+    const dentro = nuvem(r, 4, 4, 3);
+    const { borda, qual } = celulas(r, 11, 11);
+    const bolha = mapa((k) => (qual[k] > 0.8 ? passa(0.5, 0.75, borda[k]) : 0));
+    const alto = mapa((k) => escorre[k] * 0.8 + bolha[k] * 0.3);
+    return {
+      alto,
+      luz: (k) => 0.14 + passa(0.3, 0.75, dentro[k]) * 0.5 + bolha[k] * 0.3,
+      tom: (k) => 0.55 + dentro[k] * 0.45,
+      forca: 2.4,
+    };
+  },
+  // Pedra verde: faixas claras e escuras em volta de cada nódulo, como numa malaquita cortada.
+  (r) => {
+    const { borda, qual } = celulas(r, 4, 4);
+    const n = nuvem(r, 5, 5, 3);
+    const faixa = mapa((k) => 0.5 + 0.5 * Math.sin(borda[k] * 34 + n[k] * 9 + qual[k] * 6));
+    const alto = mapa((k) => passa(0, 0.4, borda[k]) * 0.6 + n[k] * 0.4);
+    return {
+      alto,
+      luz: (k) => 0.14 + faixa[k] * 0.34 + passa(0.05, 0, borda[k]) * 0.2,
+      tom: (k) => 0.15 + faixa[k] * 0.35,
+      forca: 4,
+    };
+  },
+  // Carvão: preto, rachado em quadradinhos no sentido do veio, com brilho nas quinas e cinza nas gretas.
+  (r) => {
+    const { borda, qual } = celulas(r, 9, 6);
+    const veio = nuvem(r, 40, 3, 2);
+    const alto = mapa((k) => passa(0.02, 0.2, borda[k]) * 0.75 + veio[k] * 0.25);
+    return {
+      alto,
+      luz: (k) => 0.18 + qual[k] ** 3 * 0.4 + veio[k] * 0.16 + passa(0.06, 0, borda[k]) * 0.22,
+      tom: (k) => 0.25 + qual[k] * 0.3,
+      forca: 6,
+    };
+  },
+  // Metal batido: marcas redondas do martelo, manchas de fogo e um pouco de verde nas beiradas.
+  (r) => {
+    const { borda } = celulas(r, 8, 8);
+    const mancha = nuvem(r, 4, 4, 4);
+    const risco = nuvem(r, 50, 3, 2);
+    const alto = mapa((k) => 1 - passa(0, 0.8, borda[k]) * 0.8 + risco[k] * 0.12);
+    return {
+      alto,
+      luz: (k) => 0.2 + passa(0.1, 0.9, borda[k]) * 0.4 + (mancha[k] - 0.5) * 0.3 + risco[k] * 0.1,
+      tom: (k) => 0.3 + passa(0.35, 0.6, mancha[k]) * 0.65,
+      forca: 3,
     };
   },
 ];

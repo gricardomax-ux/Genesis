@@ -8,11 +8,22 @@ import { Bioma } from '../shared/tipos';
 import { C } from './cultura/crencas';
 import { CONHECIMENTOS, K, N_CONHECIMENTOS } from './cultura/conhecimentos';
 import { experiencia, podeAprender, podeTentar } from './cultura/descobertas';
+import {
+  codigoDaProva,
+  emSi,
+  Jeito,
+  type Meios,
+  nomeDaProva,
+  possiveis,
+  provaDoCodigo,
+} from './cultura/experimentos';
 import type { Encarnado } from './encarnar';
 import { ACOES } from './ia/acoes';
 import { corpoParaEnterrar } from './ia/acoes/cultura';
 import { motivosDeUniao } from './ia/acoes/grupo';
+import { verNoQueDeu } from './ia/acoes/inventar';
 import { terminouObra } from './ia/acoes/trabalho';
+import { irAJangada, jangadaLivre } from './ia/jangada';
 import { chegarNaFonte, colher, materialNoLugar, olharParaObra, Tarefa } from './ia/oficio';
 import { alvoValido, envolver, fazerAqui, irAoAnimal, irAPessoa, terminar } from './ia/util';
 import { RAIO_CONSTRUCAO, TipoConstrucao } from './mundo/construcoes';
@@ -43,28 +54,31 @@ const VE_BICHO = 70;
 const ADULTO = 18;
 /** Quanto cada tentativa ensina a uma mente média. */
 const PRATICA = 0.2;
+/** Quem está com o jogador presta mais atenção no que testa. */
+const ATENCAO = 1.5;
+const JANGADA_PERTO = 14;
 
-/** Jeitos de tentar algo novo com as mãos. O jogador vê o gesto, não o invento. */
-const PRATICAS: { texto: string; ks: K[]; onde?: 'mato' | 'pedra' | 'fogo' }[] = [
-  { texto: 'Bater pedra com pedra', ks: [K.Ferramenta, K.Fogo], onde: 'pedra' },
+/** Gestos que não testam material nenhum. O jogador vê o gesto, não o invento. */
+const PRATICAS: { texto: string; ks: K[]; onde?: 'mato' }[] = [
   { texto: 'Esfregar gravetos secos', ks: [K.Fogo], onde: 'mato' },
-  { texto: 'Empilhar galhos', ks: [K.Abrigo, K.Cabana], onde: 'mato' },
-  { texto: 'Trançar cipós', ks: [K.Cesto], onde: 'mato' },
-  { texto: 'Amarrar pedra num pau', ks: [K.Lanca] },
   { texto: 'Cavar um buraco e cobrir', ks: [K.Armadilha] },
-  { texto: 'Vestir uma pele', ks: [K.Roupa] },
-  { texto: 'Assar barro no fogo', ks: [K.Ceramica, K.Casa], onde: 'fogo' },
+  { texto: 'Empilhar galhos', ks: [K.Abrigo, K.Cabana], onde: 'mato' },
   { texto: 'Enterrar sementes', ks: [K.Agricultura], onde: 'mato' },
-  { texto: 'Envergar um galho', ks: [K.Arco], onde: 'mato' },
   { texto: 'Bater um ritmo', ks: [K.Musica] },
 ];
+/** Quantos jeitos de testar um material cabem no menu. */
+const MAX_JEITOS = 14;
 
 const OBRAS: [TipoConstrucao, K, string][] = [
   [TipoConstrucao.Abrigo, K.Abrigo, 'Abrigo de galhos'],
   [TipoConstrucao.Cabana, K.Cabana, 'Cabana'],
   [TipoConstrucao.Casa, K.Casa, 'Casa de barro'],
   [TipoConstrucao.Celeiro, K.Celeiro, 'Celeiro'],
+  [TipoConstrucao.Forno, K.Forno, 'Forno de barro'],
+  [TipoConstrucao.Jangada, K.Jangada, 'Jangada'],
 ];
+
+const ERGUIDAS = new Set<number>(OBRAS.map(([t]) => t).concat(TipoConstrucao.Cerca, TipoConstrucao.Totem));
 
 const nomeK = (k: number) => CONHECIMENTOS[k].nome.toLowerCase();
 const numero = (id: string) => Number(id.slice(id.lastIndexOf(':') + 1));
@@ -130,6 +144,107 @@ function comMateriais(
 
 const maiuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
+/** O monte de materiais do povo, se está a poucos passos; senão, -1. */
+function monteAoLado(s: Simulacao, i: number): number {
+  const p = s.pessoas;
+  const d = deposito(s, p.bando[i]);
+  return d >= 0 && dist(s.construcoes.x[d], s.construcoes.z[d], p.x[i], p.z[i]) < 9 ? d : -1;
+}
+
+/** O que há ao alcance para testar: nos braços, no monte ou no chão em volta. */
+function aMao(s: Simulacao, i: number, beira: boolean): Meios {
+  const p = s.pessoas;
+  const c = s.construcoes;
+  const monte = monteAoLado(s, i);
+  const qtd = MATERIAIS.map((_, m) => {
+    const levando = (p.carga[i] === m + 1 ? p.cargaQtd[i] : 0) + c.quantos(monte, m);
+    if (levando >= 2) return levando;
+    const a = materialNoLugar(s, i, m, beira);
+    // Árvore em pé não é tronco na mão.
+    if (!a || a.tarefa === Tarefa.Derrubar) return levando;
+    return levando + (a.tarefa === Tarefa.Pegar ? c.quantos(a.k, m) : 2);
+  });
+  return { tem: (m) => qtd[m], fogo: calorPerto(s, i) > 0, agua: beira };
+}
+
+/** 0 = sem fogo por perto, 1 = fogueira, 2 = forno com carvão. */
+function calorPerto(s: Simulacao, i: number): number {
+  const p = s.pessoas;
+  const c = s.construcoes;
+  const forno = c.maisProxima(TipoConstrucao.Forno, p.x[i], p.z[i], 7);
+  if (forno >= 0 && (p.carga[i] === M.Carvao + 1 || c.quantos(deposito(s, p.bando[i]), M.Carvao) >= 1))
+    return 2;
+  return s.fogoAcesoPerto(p.x[i], p.z[i], 7) >= 0 ? 1 : 0;
+}
+
+/** O menu de tentar algo novo: primeiro com o quê, depois o que fazer com aquilo. */
+function inventos(
+  s: Simulacao,
+  i: number,
+  beira: boolean,
+  por: (id: string, texto: string, nota: number, menu?: AcaoPossivel['menu']) => void,
+): void {
+  const p = s.pessoas;
+  const meios = aMao(s, i, beira);
+  const m = s.encarnado?.testando ?? -1;
+  if (m >= 0 && meios.tem(m) >= 1) {
+    const feitas = s.grupos[p.bando[i]]?.provas ?? [];
+    por('testar:-1', 'Testar outra coisa', 2, 'inventar');
+    possiveis(meios)
+      .filter((q) => q.a === m || q.b === m)
+      .map((q) => ({ q, codigo: codigoDaProva(q) }))
+      .sort((a, b) => Number(feitas.includes(a.codigo)) - Number(feitas.includes(b.codigo)))
+      .slice(0, MAX_JEITOS)
+      .forEach(({ q, codigo }) => {
+        const ja = feitas.includes(codigo);
+        por(`inventar:p:${codigo}`, nomeDaProva(q) + (ja ? ' (já viram)' : ''), ja ? 0 : 1, 'inventar');
+      });
+    return;
+  }
+  MATERIAIS.forEach((_, n) => {
+    if (meios.tem(n) >= 1) por(`testar:${n}`, `Testar ${emSi(n)}`, p.carga[i] === n + 1 ? 2 : 1, 'inventar');
+  });
+  const mata = s.nav.bioma(p.x[i], p.z[i]);
+  const mato = mata === Bioma.Campo || mata === Bioma.Floresta;
+  PRATICAS.forEach(({ texto, onde }, n) => {
+    if (inventoDe(s, i, n) >= 0 && (!onde || mato)) por(`inventar:${n}`, texto, 0, 'inventar');
+  });
+}
+
+/** Testou uma mistura com as próprias mãos: conta o que viu e, talvez, o que entendeu. */
+function terminarProva(s: Simulacao, i: number, e: Encarnado, codigo: number): void {
+  const p = s.pessoas;
+  const c = s.construcoes;
+  const prova = provaDoCodigo(codigo);
+  const meios = aMao(s, i, !!s.beiraDaAgua(p.x[i], p.z[i]));
+  if (meios.tem(prova.a) < 1 || (prova.b >= 0 && meios.tem(prova.b) < 1)) {
+    e.aviso = 'O material sumiu.';
+    return;
+  }
+  const quente = calorPerto(s, i) === 2;
+  const gastar = (m: number) => {
+    if (p.carga[i] === m + 1) {
+      if (!--p.cargaQtd[i]) p.carga[i] = 0;
+      return;
+    }
+    const monte = monteAoLado(s, i);
+    const a = c.quantos(monte, m) >= 1 ? null : materialNoLugar(s, i, m, false);
+    if (!a) c.mexer(monte, m, -1);
+    else if (a.tarefa === Tarefa.Pegar) c.mexer(a.k, m, -1);
+    c.versao++;
+  };
+  const r = verNoQueDeu(s, i, prova, quente, ATENCAO);
+  if (r.gasta) {
+    gastar(prova.a);
+    if (prova.b >= 0) gastar(prova.b);
+  }
+  if (quente && prova.jeito === Jeito.Fogo) gastar(M.Carvao);
+  const v = r.k >= 0 ? p.entendimento[i * N_CONHECIMENTOS + r.k] : 0;
+  const pensa =
+    r.k < 0 ? '' : v < 0.5 ? ' Isso pode servir para alguma coisa.' : ' Está quase fazendo sentido.';
+  e.aviso = r.texto + (r.entendeu ? ` Você entendeu! Agora sabe: ${nomeK(r.k)}.` : pensa);
+}
+
 /** Ofícios possíveis aqui e agora. `noite` e `beira` já vistos por quem chama. */
 export function oficios(
   s: Simulacao,
@@ -144,6 +259,7 @@ export function oficios(
   const pode = (a: Acao) => p.idade[i] >= ACOES[a].idadeMin;
   const bicho = pode(Acao.Cacar) ? bichoPerto(s, i) : -1;
   if (bicho >= 0) por('cacar', `Caçar ${s.animais.nome(bicho)}`, 58 + (p.comida[i] < 60 ? 15 : 0));
+  if (pode(Acao.Pescar) && jangadaLivre(s, i, JANGADA_PERTO) >= 0) por('jangada', 'Pescar de jangada', 63);
   if (beira && pode(Acao.Pescar)) por('pescar', 'Pescar', 52 + (p.comida[i] < 60 ? 10 : 0));
   if (pode(Acao.FazerFogo)) {
     const f = fogueiraAoLado(s, i);
@@ -169,21 +285,7 @@ export function oficios(
   if (p.idade[i] >= ACOES[Acao.Juntar].idadeMin) comMateriais(s, i, beira, por);
   if (pode(Acao.Construir))
     for (const [tipo, k, nome] of OBRAS) if (p.sabe(i, k)) por(`construir:${tipo}`, nome, 0, 'construir');
-  if (p.idade[i] >= 8) {
-    const mata = s.nav.bioma(p.x[i], p.z[i]);
-    const aqui = {
-      mato: mata === Bioma.Campo || mata === Bioma.Floresta,
-      pedra: true,
-      fogo: s.fogoAcesoPerto(p.x[i], p.z[i], 7) >= 0,
-    };
-    const vistos = new Set<number>();
-    PRATICAS.forEach(({ texto, onde }, n) => {
-      const k = inventoDe(s, i, n);
-      if (k < 0 || vistos.has(k) || vistos.size >= 6 || (onde && !aqui[onde])) return;
-      vistos.add(k);
-      por(`inventar:${n}`, texto, 0, 'inventar');
-    });
-  }
+  if (p.idade[i] >= 8) inventos(s, i, beira, por);
   return out;
 }
 
@@ -197,6 +299,8 @@ function naFrente(s: Simulacao, i: number, tipo: TipoConstrucao): [number, numbe
   if (tipo !== TipoConstrucao.Fogueira && !s.planoEm(x, z, 2.5)) return null;
   const g = s.grupos[p.bando[i]];
   const noAcampamento = g && dist(g.x, g.z, x, z) < 40;
+  // Jangada longe da água não serve para nada.
+  if (tipo === TipoConstrucao.Jangada && !(s.campoAgua.distanciaEm(x, z) < 14)) return null;
   return s.cabe(tipo, x, z, noAcampamento ? g : undefined) ? [x, z] : null;
 }
 
@@ -262,13 +366,28 @@ export function comecarOficio(s: Simulacao, i: number, e: Encarnado, id: string)
       if (naFrente(s, i, tipo)) {
         tarefa(Acao.Construir, 6);
         p.tarefa[i] = Tarefa.Marcar;
-      } else e.aviso = 'Aqui não dá: o chão é torto, molhado ou já tem algo.';
+      } else if (tipo === TipoConstrucao.Jangada) e.aviso = 'Jangada se faz em chão seco, na beira da água.';
+      else e.aviso = 'Aqui não dá: o chão é torto, molhado ou já tem algo.';
       return true;
     }
+    case 'testar':
+      e.testando = numero(id);
+      return true;
     case 'inventar':
-      tarefa(Acao.FazerFerramenta, 10);
+      if (id.startsWith('inventar:p:')) {
+        tarefa(Acao.Experimentar, 10);
+        p.alvoRecurso[i] = numero(id);
+      } else tarefa(Acao.FazerFerramenta, 10);
       p.tarefa[i] = Tarefa.Trabalhar;
       return true;
+    case 'jangada': {
+      const k = jangadaLivre(s, i, JANGADA_PERTO);
+      if (k < 0) return true;
+      e.antes = p.carregando[i];
+      comecar(Acao.Pescar, 3);
+      irAJangada(s, i, k);
+      return true;
+    }
     case 'entregar':
     case 'largar':
       tarefa(Acao.Construir, 2);
@@ -329,7 +448,7 @@ export function fazerTarefa(s: Simulacao, i: number, e: Encarnado, dt: number): 
     const k = p.alvoRecurso[i];
     if (!ehObra(s, k)) {
       // Quem ajudava deu o último toque.
-      if (k >= 0 && s.construcoes.ativo[k] && s.construcoes.tipo[k] <= TipoConstrucao.Celeiro)
+      if (k >= 0 && s.construcoes.ativo[k] && ERGUIDAS.has(s.construcoes.tipo[k]))
         e.aviso = `Pronto: vocês ergueram ${umaObra(s.construcoes.tipo[k])}.`;
       return terminar(s, i);
     }
@@ -405,6 +524,7 @@ function terminarTarefa(s: Simulacao, i: number, e: Encarnado): void {
       return;
     }
     case 'inventar': {
+      if (qual === 'p') return terminarProva(s, i, e, numero(e.tarefa));
       const k = inventoDe(s, i, Number(qual));
       if (k < 0) return;
       if (experiencia(s, i, k, PRATICA)) {

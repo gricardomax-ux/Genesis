@@ -1,6 +1,7 @@
 import { dx } from '../mundo/geo';
 import type { Simulacao } from '../simulacao';
-import { Acao, Fase } from '../pessoas/pessoas';
+import { Tarefa } from '../ia/oficio';
+import { Acao, Fase, Lamina } from '../pessoas/pessoas';
 import { T } from '../pessoas/tracos';
 import { CONHECIMENTOS, K, N_CONHECIMENTOS } from './conhecimentos';
 import { ehObra } from '../obras';
@@ -58,6 +59,11 @@ const MOTIVOS: Record<number, string> = {
   [K.Ceramica]: 'viu o barro endurecer no fogo',
   [K.Casa]: 'cansou de molhar e cobriu a parede de barro',
   [K.Celeiro]: 'viu a colheita apodrecer no chão e quis guardá-la no alto',
+  [K.Cola]: 'viu que a resina quente gruda e endurece',
+  [K.Machado]: 'prendeu a pedra num cabo e bateu com muito mais força',
+  [K.Jangada]: 'amarrou troncos que boiam e subiu em cima',
+  [K.Forno]: 'fechou o fogo entre paredes de barro para esquentar mais',
+  [K.Cobre]: 'tirou metal de uma pedra verde',
 };
 
 /** O que passa pela cabeça de quem tem a ideia (aparece num balão sobre a pessoa). */
@@ -84,6 +90,11 @@ export const FALAS_IDEIA: Record<number, string[]> = {
   [K.Ceramica]: ['O barro endureceu no fogo! Dá pra fazer um pote.'],
   [K.Casa]: ['Se eu cobrir os galhos com barro, a chuva não entra mais.'],
   [K.Celeiro]: ['Se a comida ficar no alto e seca, os ratos não pegam. Vai durar o inverno!'],
+  [K.Cola]: ['A resina quente gruda em tudo... e depois não solta mais!'],
+  [K.Machado]: ['Com um cabo, a pedra bate muito mais forte!'],
+  [K.Jangada]: ['Um tronco boia. Vários amarrados aguentam a gente em cima!'],
+  [K.Forno]: ['Se eu fechar o fogo com barro, o calor não escapa.'],
+  [K.Cobre]: ['A pedra verde chorou uma gota que brilha... e ela endureceu!'],
 };
 
 /**
@@ -153,6 +164,9 @@ export function experienciasDiarias(s: Simulacao): void {
   }
 }
 
+const derrubando = (s: Simulacao, j: number) =>
+  s.pessoas.tarefa[j] === Tarefa.Derrubar && s.pessoas.sabe(j, K.Machado) ? K.Machado : -1;
+
 /** Conhecimento que fica visível quando alguém faz a ação (para quem observa), ou -1. */
 export function conhecimentoVisivel(s: Simulacao, j: number): number {
   const p = s.pessoas;
@@ -161,10 +175,20 @@ export function conhecimentoVisivel(s: Simulacao, j: number): number {
     case Acao.FazerFogo:
       return K.Fogo;
     case Acao.FazerFerramenta:
-      return p.sabe(j, K.Lanca) ? K.Lanca : K.Ferramenta;
+      return p.lamina[j] === Lamina.Cobre && p.sabe(j, K.Cobre)
+        ? K.Cobre
+        : p.sabe(j, K.Lanca)
+          ? K.Lanca
+          : K.Ferramenta;
+    case Acao.Juntar:
+      return derrubando(s, j);
+    case Acao.Fundir:
+      return K.Cobre;
     case Acao.Pescar:
+      if (p.tarefa[j] === Tarefa.Navegar) return p.sabe(j, K.Jangada) ? K.Jangada : -1;
       return p.sabe(j, K.Pesca) ? K.Pesca : -1;
     case Acao.Construir:
+      if (p.tarefa[j] === Tarefa.Derrubar) return derrubando(s, j);
       if (!ehObra(s, p.alvoRecurso[j])) return -1;
       switch (s.construcoes.aux[p.alvoRecurso[j]]) {
         case TipoConstrucao.Cabana:
@@ -173,6 +197,10 @@ export function conhecimentoVisivel(s: Simulacao, j: number): number {
           return K.Casa;
         case TipoConstrucao.Celeiro:
           return K.Celeiro;
+        case TipoConstrucao.Jangada:
+          return K.Jangada;
+        case TipoConstrucao.Forno:
+          return K.Forno;
       }
       return K.Abrigo;
     case Acao.Ritual:

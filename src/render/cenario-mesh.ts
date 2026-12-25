@@ -4,6 +4,7 @@ import type { DadosCenario, DadosTerreno } from '../shared/tipos';
 import { tubo } from './formas';
 import { Tx, vestir } from './materiais';
 import { materialNatural } from './texturas';
+import { Rocha, rochaEm } from '../shared/materiais';
 import { alturaEm } from '../shared/terreno-util';
 
 /**
@@ -247,6 +248,18 @@ export function geometriaPedra(): THREE.BufferGeometry {
   return geo.scale(1.2, 0.7, 1);
 }
 
+/** Tom de cada pedra conforme o que há dentro dela (ver rochaEm): dá para achar as boas olhando. */
+export function corDaPedra(x: number, z: number, tom: number, cor: THREE.Color): THREE.Color {
+  const v = 0.75 + tom * 0.3;
+  const [r, g, b] = {
+    [Rocha.Comum]: [1, 1, 1],
+    [Rocha.Silex]: [0.33, 0.33, 0.37],
+    [Rocha.Ocre]: [1.0, 0.45, 0.24],
+    [Rocha.Malaquita]: [0.2, 1.0, 0.62],
+  }[rochaEm(x, z)];
+  return cor.setRGB(r * v, g * v, b * v);
+}
+
 /** Morro de pedra com a boca escura virada para +z. */
 export function geometriaCaverna(): THREE.BufferGeometry {
   const rocha = new THREE.DodecahedronGeometry(1, 0);
@@ -363,7 +376,8 @@ export class CenarioMesh {
     const nPedras = c.pedras.length / 4;
     if (nPedras > 0) {
       const geo = geometriaPedra();
-      const matPedra = materialNatural({ flatShading: true }, 'pedra');
+      const cor = new THREE.Color();
+      const matPedra = materialNatural({ flatShading: true }, 'pedra', { veios: true });
       const inst = new THREE.InstancedMesh(geo, matPedra, nPedras);
       for (let i = 0; i < nPedras; i++) {
         const x = c.pedras[i * 4];
@@ -373,6 +387,7 @@ export class CenarioMesh {
         q.setFromAxisAngle(eixoY, c.pedras[i * 4 + 3]);
         s.set(e, e, e);
         inst.setMatrixAt(i, m.compose(p, q, s));
+        inst.setColorAt(i, corDaPedra(x, z, (i * 0.618) % 1, cor));
       }
       inst.computeBoundingSphere();
       this.grupo.add(inst);
