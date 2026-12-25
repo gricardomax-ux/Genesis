@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { AMBIENTE, RUIDO } from '../render/texturas';
+import { GLSL_MATERIAIS, PILHA, Tx } from '../render/materiais';
 import { RAIO } from './esfera';
 import { SOL_REAL } from './espaco';
 import { AFINA_RIO, ALTURA, LARGURA, NC, NR, PASSO_BEIRA, subir, type DadosTerra } from './dados';
@@ -124,6 +125,7 @@ export function materialTerra(
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, AMBIENTE, globo, {
       uRuido: RUIDO,
+      uPilha: PILHA,
       uAgua: { value: agua },
       uCor: { value: tons },
       uRelevo: { value: relevo },
@@ -155,7 +157,8 @@ export function materialTerra(
         uniform vec3 uJanela;
         uniform float uTempo;
         uniform vec3 uSol;
-        uniform vec3 uLuzSol;`,
+        uniform vec3 uLuzSol;
+        ${GLSL_MATERIAIS}`,
       )
       .replace(
         '#include <color_fragment>',
@@ -176,7 +179,6 @@ export function materialTerra(
         float larga = texture2D(uRuido, pm / ${volta(256)}).r;
         float media = texture2D(uRuido, pm / ${volta(1312)} + 0.37).r;
         float grao = texture2D(uRuido, pm / ${volta(8888)}).g;
-        float fino = texture2D(uRuido, pm.yx / ${volta(34784)}).g;
         // Beira da água, em metros (positivo = terra), com um recorte miúdo que os dados não têm.
         float beira = (texture2D(uAgua, uvm).r * 255.0 - 128.0) * ${PASSO_BEIRA.toFixed(3)} + ((media - 0.5) * 3.4 + (grao - 0.5) * 0.7) * medio;
         float borda = max(fwidth(beira), 0.12);
@@ -199,23 +201,32 @@ export function materialTerra(
         float m1 = texture2D(uRuido, mat2(0.81, 0.59, -0.59, 0.81) * pm / 2300.0).r;
         float m2 = texture2D(uRuido, mat2(0.36, -0.93, 0.93, 0.36) * pm / 870.0 + 0.21).r;
         chao *= 1.0 + ((m1 - 0.5) * 0.55 + (m2 - 0.5) * 0.45) * (1.0 - smoothstep(2500.0, 9000.0, longe));
-        chao *= 1.0 + (fino - 0.5) * 0.8 * perto;
+        // De que é feito este ponto do chão: a troca é irregular, sem linha de emenda.
+        float troca = (grao - 0.5) * 0.7;
+        // Capim seco também é capim, só que dourado.
+        float camada = max(verde, smoothstep(0.80, 0.90, chao.g / max(chao.r, 0.01))) + troca > 0.4 ? ${Tx.Capim}.0 : chao.r + troca * 0.4 > 0.52 ? ${Tx.Areia}.0 : ${Tx.Terra}.0;
         float gelo = smoothstep(0.55, 0.8, min(chao.r, min(chao.g, chao.b)));
         // Gelo com ondulações, sem estourar no branco.
         chao = mix(chao, vec3(0.70, 0.76, 0.82) * (0.84 + 0.22 * larga + 0.12 * media), gelo * 0.85);
         float rocha = smoothstep(0.74, 0.54, nChao.y + (grao - 0.5) * 0.2) * (1.0 - gelo) * medio;
         chao = mix(chao, vec3(0.25, 0.225, 0.20) * (0.6 + media * 0.5 + grao * 0.5), rocha * 0.8);
+        if (gelo > 0.5) camada = ${Tx.Liso}.0;
+        if (rocha + troca > 0.5) camada = ${Tx.Pedra}.0;
         // Onde muita gente pisa, o capim dá lugar a terra batida.
         vec2 tj = (vMapa - uJanela.xy) * uJanela.z;
         if (uJanela.z > 0.0 && min(tj.x, tj.y) > 0.0 && max(tj.x, tj.y) < 1.0) {
           float gasto = texture2D(uTrilha, tj).r;
           gasto = smoothstep(0.12, 0.75, gasto + (media - 0.5) * 0.35 + (grao - 0.5) * 0.25) * step(0.03, gasto);
-          chao = mix(chao, vec3(0.36, 0.25, 0.155) * (0.72 + fino * 0.4 + media * 0.2), gasto * 0.85 * (1.0 - gelo * 0.5));
+          chao = mix(chao, vec3(0.36, 0.25, 0.155) * (0.92 + media * 0.2), gasto * 0.85 * (1.0 - gelo * 0.5));
+          if (gasto + troca > 0.45) camada = ${Tx.Terra}.0;
         }
         // Praia só no mar; na água doce, margem de terra úmida.
         float maritimo = smoothstep(0.02, 0.12, foto.a);
         float areia = smoothstep(5.5, 2.0, beira + (media - 0.5) * 2.0) * medio;
-        chao = mix(chao, mix(chao * 0.62, vec3(0.70, 0.58, 0.36) * (0.85 + fino * 0.3), maritimo * (1.0 - gelo)), areia * 0.85);
+        chao = mix(chao, mix(chao * 0.62, vec3(0.70, 0.58, 0.36), maritimo * (1.0 - gelo)), areia * 0.85);
+        if (areia + troca > 0.5) camada = maritimo > 0.5 ? ${Tx.Areia}.0 : ${Tx.Terra}.0;
+        vec4 tMat = lerMaterial(pm / ${volta(40000)}, camada);
+        chao = mix(chao, tingir(chao, tMat), perto * 0.9);
         chao *= mix(0.66, 1.0, smoothstep(0.0, 1.4, beira));
 
         // Água: rasa e clara na beira, funda e escura longe; espuma onde encosta na praia.
@@ -230,10 +241,8 @@ export function materialTerra(
       )
       .replace(
         '#include <normal_fragment_begin>',
-        `float e = 0.35;
-        float hx = texture2D(uRuido, (pm + vec2(e, 0.0)) / ${volta(8888)}).g - grao;
-        float hz = texture2D(uRuido, (pm + vec2(0.0, e)) / ${volta(8888)}).g - grao;
-        nChao = normalize(nChao - vec3(hx, 0.0, hz) * (0.8 + 2.4 * rocha) * perto);
+        `        vec2 mi = (tMat.ba * 2.0 - 1.0) * 0.75 * perto;
+        nChao = normalize(nChao + vec3(mi.x, 0.0, mi.y));
         float o1 = texture2D(uRuido, ${girada(34, 0.5)} + uTempo * vec2(0.011, 0.007)).r;
         float o2 = texture2D(uRuido, ${girada(13, 1.9)} - uTempo * vec2(0.013, 0.019)).r;
         float o3 = texture2D(uRuido, ${girada(190, 1.1)} + uTempo * 0.002).r;

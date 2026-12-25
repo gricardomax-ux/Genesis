@@ -128,6 +128,7 @@ export function materialChao(t: DadosTerreno, c: DadosCenario): THREE.MeshLamber
   mat.addEventListener('dispose', () => sombra.value.dispose());
   mat.onBeforeCompile = (s) => {
     s.uniforms.uRuido = RUIDO;
+    s.uniforms.uPilha = PILHA;
     s.uniforms.uSombra = sombra;
     s.uniforms.uTrilha = TRILHA;
     s.vertexShader = s.vertexShader
@@ -141,7 +142,8 @@ export function materialChao(t: DadosTerreno, c: DadosCenario): THREE.MeshLamber
         varying float vPlano;
         uniform sampler2D uRuido;
         uniform sampler2D uSombra;
-        uniform sampler2D uTrilha;`,
+        uniform sampler2D uTrilha;
+        ${GLSL_MATERIAIS}`,
       )
       .replace(
         '#include <color_fragment>',
@@ -151,21 +153,26 @@ export function materialChao(t: DadosTerreno, c: DadosCenario): THREE.MeshLamber
         float larga = texture2D(uRuido, pm / 310.0).r;
         float media = texture2D(uRuido, pm / 61.0 + 0.37).r;
         float grao = texture2D(uRuido, pm / 9.0).g;
-        float fino = texture2D(uRuido, pm.yx / 2.3).g;
         float verde = smoothstep(0.02, 0.12, diffuseColor.g - max(diffuseColor.r, diffuseColor.b));
         // Capim: tons quentes e frios em manchas, com tufos de perto.
         vec3 tom = mix(vec3(0.72, 0.86, 0.70), vec3(1.22, 1.10, 0.86), smoothstep(0.3, 0.7, larga * 0.5 + media * 0.5));
         diffuseColor.rgb *= mix(vec3(0.88 + 0.24 * media), tom, verde);
         diffuseColor.rgb *= 1.0 + (grao - 0.5) * mix(0.5, 0.75, verde) * mix(0.35, 1.0, perto);
-        diffuseColor.rgb *= 1.0 + (fino - 0.5) * 0.9 * perto;
+        // De que é feito este ponto do chão: a troca é irregular, sem linha de emenda.
+        float troca = (grao - 0.5) * 0.7;
+        float camada = verde + troca > 0.4 ? ${Tx.Capim}.0 : diffuseColor.r + troca * 0.3 > 0.4 ? ${Tx.Areia}.0 : ${Tx.Terra}.0;
         // Trilha: o capim falha aos poucos, com a borda irregular, até sobrar terra batida.
         float pisado = texture2D(uTrilha, pm / ${t.tamanho.toFixed(1)} + 0.5).r;
-        float terra = smoothstep(0.10, 0.62, pisado + (grao - 0.5) * 0.35 + (fino - 0.5) * 0.18) * step(0.004, pisado);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.245, 0.165, 0.095) * (0.72 + media * 0.3 + fino * 0.4), terra * 0.88);
+        float terra = smoothstep(0.10, 0.62, pisado + (grao - 0.5) * 0.45) * step(0.004, pisado);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.245, 0.165, 0.095) * (0.92 + media * 0.3), terra * 0.88);
+        if (terra + troca > 0.45) camada = ${Tx.Terra}.0;
         // Encostas: a terra some e aparece a pedra, em camadas.
         float rocha = smoothstep(0.80, 0.62, vPlano + (grao - 0.5) * 0.22);
         float veio = texture2D(uRuido, vec2(vMundo.y / 14.0, (pm.x + pm.y) / 160.0)).r;
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.25, 0.225, 0.20) * (0.55 + veio * 0.6 + grao * 0.5), rocha * 0.85);
+        if (rocha + troca > 0.5) camada = ${Tx.Pedra}.0;
+        vec4 tMat = lerMaterial(pm / 2.0, camada);
+        diffuseColor.rgb = mix(diffuseColor.rgb, tingir(diffuseColor.rgb, tMat), perto * 0.9);
         // Areia molhada na beira.
         diffuseColor.rgb *= mix(0.62, 1.0, smoothstep(-0.1, 1.1, vMundo.y + (media - 0.5) * 0.8));
         diffuseColor.rgb *= 1.0 - 0.55 * texture2D(uSombra, pm / ${t.tamanho.toFixed(1)} + 0.5).r;`,
@@ -175,11 +182,8 @@ export function materialChao(t: DadosTerreno, c: DadosCenario): THREE.MeshLamber
         `#include <normal_fragment_begin>
         {
           // Relevo miúdo: inclina a luz conforme o grão, sem criar mais triângulos.
-          float e = 0.35;
-          float hx = texture2D(uRuido, (pm + vec2(e, 0.0)) / 9.0).g - grao;
-          float hz = texture2D(uRuido, (pm + vec2(0.0, e)) / 9.0).g - grao;
-          vec3 inclina = (viewMatrix * vec4(hx, 0.0, hz, 0.0)).xyz;
-          normal = normalize(normal - inclina * (0.8 + 2.4 * rocha) * perto);
+          vec2 mi = (tMat.ba * 2.0 - 1.0) * 0.75 * perto;
+          normal = normalize(normal + (viewMatrix * vec4(mi.x, 0.0, mi.y, 0.0)).xyz);
         }`,
       );
   };

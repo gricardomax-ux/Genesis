@@ -4,7 +4,7 @@
  * materiais do acampamento.
  */
 import { M, MATERIAIS, quantos, RECEITAS, type Etapa } from '../shared/materiais';
-import { NOMES_CONSTRUCAO, TipoConstrucao } from './mundo/construcoes';
+import { NOMES_CONSTRUCAO, RAIO_CONSTRUCAO, TipoConstrucao } from './mundo/construcoes';
 import { dist, leste } from './mundo/geo';
 import type { Simulacao } from './simulacao';
 
@@ -35,7 +35,11 @@ export function abrirObra(
   uid: number,
   alcance = 5,
 ): number {
-  const k = s.erguer(tipo, x, z, g, 0, rot, uid, alcance);
+  // Entre escolher o lugar e chegar nele, outra pessoa pode ter marcado a mesma vaga.
+  const cerca = tipo === TipoConstrucao.Cerca;
+  const lugar = s.lugarSeco(x, z, RAIO_CONSTRUCAO[tipo], cerca ? 0 : alcance);
+  if (!lugar || (!cerca && !s.cabe(tipo, ...lugar))) return -1;
+  const k = s.erguer(tipo, ...lugar, g, 0, rot, uid, 0);
   if (k < 0) return -1;
   const c = s.construcoes;
   c.tipo[k] = TipoConstrucao.Obra;

@@ -15,11 +15,11 @@ const PALHAS = ['#d0ad6c', '#c4a060', '#b89456', '#ab884d', '#a07f48'];
 /** Volta completa em fração (0 na porta, crescendo com o ângulo). */
 const volta = (x: number, z: number) => (Math.atan2(x, z) / (Math.PI * 2) + 1) % 1;
 
-/** Chão limpo e batido, marcado antes de tudo. */
-function chao(raio: number, y = 0.07): THREE.BufferGeometry {
+/** Chão batido do lado de dentro (na encosta, sem parede em volta, ele apareceria cortado). */
+function chao(raio: number, fase: number, y = 0.07): THREE.BufferGeometry {
   return naFase(
     pintar(new THREE.CircleGeometry(raio, 22).rotateX(-Math.PI / 2).translate(0, y, 0), '#5b432e', Tx.Terra),
-    -1,
+    fase,
   );
 }
 
@@ -41,7 +41,7 @@ function lona(raio: number, altura: number, topo: number, abre: number, cor: str
 
 /** Tenda: varas amarradas no alto, cobertas de baixo para cima com o que houver. */
 export function geoAbrigo(): THREE.BufferGeometry {
-  const l = [chao(1.8)];
+  const l = [chao(1.8, 2.5)];
   const varas = 10;
   for (let k = 0; k < varas; k++) {
     const a = (k / varas) * Math.PI * 2 + 0.32;
@@ -103,7 +103,7 @@ function saiote(r0: number, r1: number, alto: number, y: number, cor: string, n:
 
 /** Cabana redonda: esteios, parede de varas trançadas, barro por cima e telhado de palha. */
 export function geoCabana(): THREE.BufferGeometry {
-  const l = [chao(2.1)];
+  const l = [chao(2.1, 1.8)];
   const porta = 0.42;
   const parede = (r: number, alto: number, amassa: number) => {
     const g = new THREE.CylinderGeometry(r - 0.07, r, alto, 32, 7, true, porta / 2, Math.PI * 2 - porta);
@@ -238,7 +238,7 @@ export function geoCasa(): THREE.BufferGeometry {
         '#5b432e',
         Tx.Terra,
       ),
-      -1,
+      2.6,
     ),
   ];
   // 0: fiada de pedras no pé da parede.

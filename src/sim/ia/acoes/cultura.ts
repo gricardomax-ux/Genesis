@@ -101,16 +101,14 @@ export const ritual: DefAcao = {
         0 &&
       !obrasDoTipo(s, g.id, TipoConstrucao.Totem)
     ) {
-      const k = abrirObra(
-        s,
-        TipoConstrucao.Totem,
-        g.x + 4,
-        g.z + 4,
-        g.id,
-        s.rng.entre(0, 6.28),
-        p.uid[i],
-        14,
-      );
+      // Perto do fogo, no primeiro canto que estiver livre.
+      const rot = s.rng.entre(0, 6.28);
+      let k = -1;
+      for (let n = 0; n < 16 && k < 0; n++) {
+        const r = 5 + Math.floor(n / 8) * 4;
+        const [x, z] = [g.x + Math.sin(rot + n * 0.785) * r, g.z + Math.cos(rot + n * 0.785) * r];
+        k = abrirObra(s, TipoConstrucao.Totem, x, z, g.id, rot, p.uid[i], 3);
+      }
       if (k >= 0) s.balao(p.uid[i], 'Os espíritos merecem um lugar aqui. Vamos erguer um totem!');
     }
     terminar(s, i);
