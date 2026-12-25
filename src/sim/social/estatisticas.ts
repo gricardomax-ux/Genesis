@@ -1,6 +1,7 @@
 import type { Simulacao } from '../simulacao';
 import { MAX_CRENCAS } from '../pessoas/pessoas';
-import { OBJETIVOS, nomeCom } from './grupos';
+import { type Grupo, OBJETIVOS, nomeCom } from './grupos';
+import { somarCrentes } from '../multidao/contas';
 import { descreverObras, parceirosDeTroca } from './aldeias';
 import { guerrasDe } from './guerras';
 import { SEGUNDOS_POR_ANO } from '../../shared/calendario';
@@ -10,6 +11,8 @@ import type { EstatisticasVistas } from '../../shared/protocolo';
 const CRENTE = 0.3;
 /** Quantas amostras diárias guardar antes de juntar de duas em duas. */
 const MAX_AMOSTRAS = 800;
+/** Povos na lista da tela: os maiores. */
+const MAX_NA_LISTA = 100;
 
 /**
  * Estatísticas da sociedade: uma amostra por dia (população, nascimentos, mortes, violência,
@@ -66,6 +69,11 @@ export class Estatisticas {
         if (id >= 0 && p.crencaForca[o + k] >= CRENTE) crentes.set(id, (crentes.get(id) ?? 0) + 1);
       }
     }
+    for (const r of s.multidao.resumos.values()) {
+      vivos += r.gente.length;
+      fel += r.felicidade * r.gente.length;
+    }
+    somarCrentes(s, crentes, CRENTE);
     const n = this.dias.length;
     this.dias.push(dia);
     this.populacao.push(vivos);
@@ -104,7 +112,7 @@ export class Estatisticas {
 
   /** Resumo para a tela de estatísticas. */
   vista(s: Simulacao): EstatisticasVistas {
-    const p = s.pessoas;
+    const temLider = (g: Grupo) => g.lideranca && s.vive(g.lider);
     const atual = new Map<number, number>();
     for (const [id, serie] of this.crencas) atual.set(id, serie[serie.length - 1] ?? 0);
     const top = [...atual]
@@ -112,16 +120,17 @@ export class Estatisticas {
       .sort((a, b) => b[1] - a[1])
       .slice(0, 6)
       .map(([id, c]) => ({ id, texto: s.crencas.texto(id), crentes: c, serie: this.crencas.get(id)! }));
-    const grupos = s.grupos
-      .filter((g) => g.ativo && (s.membros[g.id]?.length ?? 0) > 0)
+    const vivos = s.grupos.filter((g) => g.ativo && s.tamanho(g.id) > 0);
+    const grupos = vivos
+      .sort((a, b) => s.tamanho(b.id) - s.tamanho(a.id) || a.id - b.id)
+      .slice(0, MAX_NA_LISTA)
       .map((g) => {
-        const li = g.lider ? p.indiceDoUid(g.lider) : -1;
         return {
           id: g.id,
           nome: g.nome,
-          tamanho: s.membros[g.id].length,
-          lider: li >= 0 && p.vivo[li] && g.lideranca ? p.nomes[li] : '',
-          liderUid: li >= 0 && p.vivo[li] && g.lideranca ? p.uid[li] : 0,
+          tamanho: s.tamanho(g.id),
+          lider: temLider(g) ? s.nomeConhecido(g.lider) : '',
+          liderUid: temLider(g) ? g.lider : 0,
           objetivo: g.objetivo >= 0 ? OBJETIVOS[g.objetivo] : '',
           cor: g.cor,
           x: g.x,
@@ -132,8 +141,7 @@ export class Estatisticas {
           guerras: guerrasDe(s, g.id).map((w) => nomeCom(s.grupos[w.a === g.id ? w.b : w.a], 'o')),
           trocas: parceirosDeTroca(s, g.id).map((o) => nomeCom(s.grupos[o], 'o')),
         };
-      })
-      .sort((a, b) => b.tamanho - a.tamanho);
+      });
     return {
       dias: this.dias,
       populacao: this.populacao,
@@ -142,6 +150,8 @@ export class Estatisticas {
       violencia: this.violencia,
       felicidade: this.felicidade,
       grupos,
+      totalGrupos: vivos.length,
+      comLider: vivos.filter(temLider).length,
       crencas: top,
       causas: [...this.causas].sort((a, b) => b[1] - a[1]),
       totalNascimentos: s.nascimentos,

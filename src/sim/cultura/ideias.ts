@@ -434,8 +434,7 @@ export function efeitosDiarios(s: Simulacao): void {
     }
   }
   // Limpa quem morreu da contagem.
-  for (const def of s.ideias.values())
-    for (const u of def.crentes) if (p.indiceDoUid(u) < 0) def.crentes.delete(u);
+  for (const def of s.ideias.values()) for (const u of def.crentes) if (!s.vive(u)) def.crentes.delete(u);
 }
 
 /** Quantas pessoas vivas acreditam em cada ideia (para a tela). */

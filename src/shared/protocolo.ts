@@ -94,6 +94,8 @@ export interface BuscaPessoas {
   /** O texto procurado, para descartar respostas atrasadas. */
   texto: string;
   total: number;
+  /** Quantos ainda não têm nome porque ninguém os viu de perto. */
+  semNome: number;
   /** Como o texto foi entendido ("mulher", "coragem alta"...). */
   filtros: string[];
   lista: {
@@ -117,6 +119,9 @@ export interface EstatisticasVistas {
   mortes: number[];
   violencia: number[];
   felicidade: number[];
+  /** Quantos povos existem (`grupos` traz os maiores) e quantos têm líder. */
+  totalGrupos: number;
+  comLider: number;
   grupos: {
     id: number;
     nome: string;
@@ -306,9 +311,12 @@ export type MsgDaSim =
       trilhasTerra?: { dados: Uint8Array; x: number; z: number; lado: number };
       /** Aldeias, para os nomes no mapa, de tempos em tempos. */
       aldeias?: AldeiaVista[];
+      /** Povos que vivem longe, em resumo: [x, z, quanta gente]. Vem junto com as aldeias. */
+      longe?: Float32Array;
     }
   | { tipo: 'aparencias'; dados: Float32Array; uids: Uint32Array }
-  | { tipo: 'detalhes'; detalhes: DetalhesPessoa | null; uid: number }
+  /** `lugar`: onde a pessoa está no mapa. */
+  | { tipo: 'detalhes'; detalhes: DetalhesPessoa | null; uid: number; lugar?: [number, number] }
   | { tipo: 'construcao'; construcao: ConstrucaoVista | null }
   | { tipo: 'descobertas'; lista: DescobertaVista[]; populacao: number }
   | { tipo: 'estatisticas'; dados: EstatisticasVistas }

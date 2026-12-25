@@ -147,7 +147,7 @@ export class Pessoas {
   readonly uid = new Uint32Array(this.cap);
   readonly sexo = new Uint8Array(this.cap); // 0 = mulher, 1 = homem
   readonly idade = new Float32Array(this.cap); // anos
-  readonly bando = new Int16Array(this.cap); // grupo/tribo
+  readonly bando = new Int32Array(this.cap); // grupo/tribo
   readonly mae = new Uint32Array(this.cap); // uids (0 = nenhum)
   readonly pai = new Uint32Array(this.cap);
   readonly parceiro = new Uint32Array(this.cap);
@@ -260,7 +260,9 @@ export class Pessoas {
     bando: number;
     x: number;
     z: number;
-    aparencia: Aparencia;
+    aparencia: Aparencia | null;
+    /** Quem já existia (vivia em resumo) continua com o mesmo uid. */
+    uid?: number;
   }): number {
     let i = this.vivos < this.usados ? this.vivo.indexOf(0) : -1;
     if (i < 0 || i >= this.usados) {
@@ -268,7 +270,7 @@ export class Pessoas {
       i = this.usados++;
     }
     this.vivo[i] = 1;
-    this.uid[i] = this.proximoUid++;
+    this.uid[i] = dados.uid ?? this.proximoUid++;
     this.#mapaUid.set(this.uid[i], i);
     this.sexo[i] = dados.sexo;
     this.idade[i] = dados.idade;
@@ -336,6 +338,18 @@ export class Pessoas {
     this.#mapaUid.delete(this.uid[i]);
     this.causaMorte[i] = causa;
     this.vivos--;
+  }
+
+  /** A pessoa passa a viver em resumo (ver multidao/): deixa o lugar dela livre, mas não morre. */
+  sair(i: number): void {
+    if (!this.vivo[i]) return;
+    this.vivo[i] = 0;
+    this.#mapaUid.delete(this.uid[i]);
+    this.vivos--;
+    // As listas agora são da ficha dela.
+    this.memorias[i] = [];
+    this.filhos[i] = [];
+    this.historico[i] = [];
   }
 
   /** Índice atual de uma pessoa pelo uid (ou -1 se morreu). */

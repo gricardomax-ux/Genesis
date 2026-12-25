@@ -5,10 +5,12 @@ import { Acao, Fase, MAX_RELACOES, Visual } from '../../pessoas/pessoas';
 import { T } from '../../pessoas/tracos';
 import { C } from '../../cultura/crencas';
 import {
+  acabarGrupo,
   afetoPeloGrupo,
   ajustarRelacaoGrupos,
   criarGrupo,
   escolherAcampamento,
+  juntarHerancas,
   mudarAcampamento,
   OBJETIVOS,
   recontarMembros,
@@ -383,8 +385,8 @@ function outroLiderPerto(s: Simulacao, i: number, aliado: boolean): number {
   const p = s.pessoas;
   let melhor = -1;
   let dm = 400;
-  for (const g of s.grupos) {
-    if (!g.ativo || g.id === p.bando[i] || !g.lider || saoAliados(s, p.bando[i], g.id) !== aliado) continue;
+  for (const g of s.gruposCheios) {
+    if (g.id === p.bando[i] || !g.lider || saoAliados(s, p.bando[i], g.id) !== aliado) continue;
     if (emGuerra(s, p.bando[i], g.id)) continue;
     const j = p.indiceDoUid(g.lider);
     if (j < 0 || Math.abs(p.z[j] - p.z[i]) > dm) continue;
@@ -538,8 +540,8 @@ function familiaParaConvidar(s: Simulacao, i: number): number {
   const meus = s.membros[meu.id].length;
   let melhor = -1;
   let dm = 320;
-  for (const g of s.grupos) {
-    if (!g.ativo || g.id === meu.id || Math.abs(g.z - meu.z) > dm) continue;
+  for (const g of s.gruposCheios) {
+    if (g.id === meu.id || Math.abs(g.z - meu.z) > dm) continue;
     const n = s.membros[g.id].length;
     // Um bando não alimenta muita gente; uma aldeia, sim.
     if (n === 0 || g.aldeia || n + meus > (meu.aldeia ? 100 : 50)) continue;
@@ -663,10 +665,8 @@ export function juntarFamilias(s: Simulacao, i: number, g: number, objetivo: num
     p.ajustarRelacao(m, p.uid[i], 0.1, 0.15, 0.2);
     p.registrar(m, `${s.dataCurta()}: foi viver com ${nomeCom(meu, 'o')}, liderado por ${p.nomes[i]}.`);
   }
-  deles.lider = 0;
-  deles.ativo = false;
-  deles.campo = null;
-  for (const outro of s.grupos) outro.aliados = outro.aliados.filter((a) => a !== g);
+  juntarHerancas(deles, meu);
+  acabarGrupo(s, g);
   // Gente nova se conhece aos poucos.
   const antigos = s.membros[meu.id];
   for (const m of novos)

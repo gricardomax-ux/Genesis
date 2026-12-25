@@ -191,9 +191,9 @@ function fartura(s: Simulacao, x: number, z: number): void {
       c.valor[k] = ROCA_CHEIA;
   let perto = -1;
   let d2 = 80 * 80;
-  for (const g of s.grupos) {
+  for (const g of s.gruposPerto(x, z, 80)) {
     const d = dist2(g.x, g.z, x, z);
-    if (g.ativo && d < d2) {
+    if (d < d2) {
       d2 = d;
       perto = g.id;
     }

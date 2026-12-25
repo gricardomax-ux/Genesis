@@ -104,6 +104,8 @@ const paraCena = (x: number, z: number): THREE.Vector3 =>
 /** Últimos quadros da simulação, com x e z do mapa. */
 let ultimasPosicoes: Float32Array = new Float32Array(0);
 let penultimasPosicoes: Float32Array = new Float32Array(0);
+/** Povos que vivem longe, em resumo: [x, z, quanta gente]. */
+let ultimosDeLonge: Float32Array = new Float32Array(0);
 let ultimosAnimais: Float32Array = new Float32Array(0);
 let ultimasAldeias: AldeiaVista[] = [];
 /** Onde uma pessoa está no mapa, mesmo longe da câmera. */
@@ -593,11 +595,16 @@ function tocar(x: number, y: number): void {
   enviar({ tipo: 'detalhes', uid: uidSelecionado });
 }
 
+/** Alguém que não está na tela e o jogador quer ver (0 = ninguém). */
+let procurado = 0;
+
 /** Seleciona uma pessoa pelo uid (ex.: tocando numa relação ou num acontecimento). */
 function selecionarUid(uid: number, irAte: boolean): void {
   const i = Array.prototype.indexOf.call(pessoas.uids, uid) as number;
+  procurado = i < 0 ? uid : 0;
   if (i < 0) {
-    hud.mostrarAviso('Essa pessoa já morreu.');
+    // Morreu, ou vive longe: a simulação sabe.
+    enviar({ tipo: 'detalhes', uid });
     return;
   }
   selecionado = i;
@@ -727,21 +734,23 @@ function porRotulos(): void {
 function povosDoAlto(): AldeiaVista[] {
   const povos: AldeiaVista[] = [];
   const d = ultimasPosicoes;
-  for (let o = 0; o < d.length; o += CAMPOS_QUADRO) {
-    if (d[o + 3] < 0) continue;
-    const p = povos.find((q) => Math.abs(q.x - d[o]) + Math.abs(q.z - d[o + 1]) < 2500);
-    if (p) p.gente++;
+  const somar = (x: number, z: number, gente: number) => {
+    const p = povos.find((q) => Math.abs(q.x - x) + Math.abs(q.z - z) < 2500);
+    if (p) p.gente += gente;
     else
       povos.push({
         id: -1 - povos.length,
         nome: 'Povo',
-        x: d[o],
-        z: d[o + 1],
-        gente: 1,
+        x,
+        z,
+        gente,
         cor: [1, 0.84, 0.48],
         emGuerra: false,
       });
-  }
+  };
+  for (let o = 0; o < d.length; o += CAMPOS_QUADRO) if (d[o + 3] >= 0) somar(d[o], d[o + 1], 1);
+  const l = ultimosDeLonge;
+  for (let o = 0; o < l.length; o += 3) somar(l[o], l[o + 1], l[o + 2]);
   return povos;
 }
 
@@ -960,7 +969,7 @@ worker.onmessage = (ev: MessageEvent<MsgDaSim>) => {
       ultimasAldeias = [];
       rotulos.receber([]);
       definirTrilhas(null);
-      ultimasPosicoes = penultimasPosicoes = new Float32Array(0);
+      ultimasPosicoes = penultimasPosicoes = ultimosDeLonge = new Float32Array(0);
       const escolhendo = !!planeta?.escolha;
       if (msg.mapa) abrirMapa(msg.mapa.terreno, msg.mapa.cenario);
       else entrarNaTerra(msg.casa, msg.config, escolhendo);
@@ -1031,6 +1040,7 @@ worker.onmessage = (ev: MessageEvent<MsgDaSim>) => {
       if (msg.trilhasTerra && naTerra) planeta!.definirTrilhas(msg.trilhasTerra);
       if (msg.aldeias) {
         ultimasAldeias = msg.aldeias;
+        ultimosDeLonge = msg.longe ?? ultimosDeLonge;
         porRotulos();
       }
       if (msg.eventos) feed.adicionar(msg.eventos);
@@ -1051,6 +1061,17 @@ worker.onmessage = (ev: MessageEvent<MsgDaSim>) => {
       cartaoObra.mostrar(msg.construcao);
       break;
     case 'detalhes':
+      if (msg.uid === procurado) {
+        procurado = 0;
+        if (!msg.detalhes || !msg.lugar) {
+          hud.mostrarAviso('Essa pessoa já morreu.');
+          break;
+        }
+        uidSelecionado = msg.uid;
+        cartaoObra.fechar();
+        painel.abrir(msg.uid);
+        camera.posicionar(msg.lugar[0], msg.lugar[1], 40);
+      }
       if (msg.uid !== uidSelecionado) break;
       if (!msg.detalhes) {
         hud.mostrarAviso('Essa pessoa morreu.');

@@ -1,3 +1,4 @@
+import { inventario } from '../multidao/erguer';
 import { dist, dx, leste } from '../mundo/geo';
 import type { Simulacao } from '../simulacao';
 import { K } from '../cultura/conhecimentos';
@@ -16,6 +17,12 @@ export function obrasDoGrupo(s: Simulacao, g: number): { casas: number; rocas: n
   const c = s.construcoes;
   const grupo = s.grupos[g];
   const o = { casas: 0, rocas: 0, animais: 0 };
+  const r = s.multidao.resumos.get(g);
+  if (r?.obras) {
+    const { tem } = inventario(s, g, r);
+    for (const q of r.obras) if (q.tipo === TipoConstrucao.Curral) o.animais += q.valor;
+    return { ...o, casas: tem[TipoConstrucao.Casa], rocas: tem[TipoConstrucao.Roca] };
+  }
   for (let k = 0; k < c.usados; k++) {
     if (!c.ativo[k] || c.grupo[k] !== g) continue;
     if (
@@ -41,28 +48,29 @@ export function estoqueDoGrupo(s: Simulacao, g: number): number {
  * passa a ser uma aldeia. Se as casas caem ou quase todos vão embora, deixa de ser.
  */
 export function rotinaAldeias(s: Simulacao): void {
-  const p = s.pessoas;
-  for (const g of s.grupos) {
-    if (!g.ativo) continue;
+  for (const g of s.gruposCheios) {
     const membros = s.membros[g.id];
     const obras = obrasDoGrupo(s, g.id);
     if (!g.aldeia) {
       const parado = s.tempo - g.fundado > SEGUNDOS_POR_ANO;
       if (obras.casas < 2 || membros.length < 12 || !parado || (!obras.rocas && obras.animais < 2)) continue;
-      const antes = nomeCom(g, 'O');
-      g.aldeia = true;
-      g.aldeiaDesde = s.tempo;
-      g.nome = `Aldeia ${s.nomes.gerar(true)}`;
-      const sustento = obras.rocas ? 'a roça' : 'a criação';
-      s.evento(
-        'aldeia',
-        `${antes} não anda mais atrás de comida. Com ${obras.casas} casas de barro e ${sustento}, o lugar virou ${nomeCom(g, 'o')}.`,
-        g.lider ? [g.lider] : [],
-      );
-      for (const i of membros)
-        p.registrar(i, `${s.dataCurta()}: o lugar onde vive virou ${nomeCom(g, 'o')}.`);
+      virarAldeia(s, g, obras.casas, obras.rocas > 0);
     } else if (obras.casas === 0 || membros.length < 6) deixarDeSerAldeia(s, g);
   }
+}
+
+export function virarAldeia(s: Simulacao, g: Grupo, casas: number, daRoca: boolean): void {
+  const antes = nomeCom(g, 'O');
+  g.aldeia = true;
+  g.aldeiaDesde = s.tempo;
+  g.nome = `Aldeia ${s.nomes.gerar(true)}`;
+  s.evento(
+    'aldeia',
+    `${antes} não anda mais atrás de comida. Com ${casas} casas de barro e ${daRoca ? 'a roça' : 'a criação'}, o lugar virou ${nomeCom(g, 'o')}.`,
+    g.lider ? [g.lider] : [],
+  );
+  for (const i of s.membros[g.id])
+    s.pessoas.registrar(i, `${s.dataCurta()}: o lugar onde vive virou ${nomeCom(g, 'o')}.`);
 }
 
 /** O povo perdeu as casas ou foi embora: volta a ser só um bando. */
@@ -73,20 +81,24 @@ export function deixarDeSerAldeia(s: Simulacao, g: Grupo): void {
   let ref = l;
   if (ref < 0) for (const i of s.membros[g.id]) if (ref < 0 || p.idade[i] > p.idade[ref]) ref = i;
   g.aldeia = false;
-  g.nome = ref >= 0 ? `Bando de ${p.nomes[ref]}` : 'Bando sem nome';
+  const nome = ref >= 0 ? p.nomes[ref] : g.lider ? s.nomeConhecido(g.lider) : '';
+  g.nome = nome ? `Bando de ${nome}` : `Bando de ${s.nomes.gerar(false)}`;
   s.evento('aldeia', `${antes} foi abandonada. Quem sobrou vive como ${nomeCom(g, 'o')}.`, []);
 }
 
 /** Nome e lugar de cada aldeia, para o mapa. */
 export function aldeiasNoMapa(s: Simulacao): AldeiaVista[] {
-  return s.grupos
+  const { olhar } = s;
+  // No planeta, só as que dá para ler na tela.
+  const perto = olhar && s.globo ? s.gruposPerto(olhar.x, olhar.z, 7000) : s.grupos;
+  return perto
     .filter((g) => g.ativo && g.aldeia)
     .map((g) => ({
       id: g.id,
       nome: g.nome,
       x: g.x,
       z: g.z,
-      gente: s.membros[g.id].length,
+      gente: s.tamanho(g.id),
       cor: g.cor,
       emGuerra: s.guerras.some((w) => w.a === g.id || w.b === g.id),
     }));
@@ -102,7 +114,7 @@ export function descreverObras(s: Simulacao, g: number): string[] {
   n(o.animais, 'bicho no curral', 'bichos no curral');
   const k = s.pilhaDoGrupo(g, false);
   if (k >= 0 && s.construcoes.tipo[k] === TipoConstrucao.Celeiro) {
-    const porPessoa = s.construcoes.valor[k] / Math.max(1, s.membros[g].length);
+    const porPessoa = s.construcoes.valor[k] / Math.max(1, s.tamanho(g));
     l.push(porPessoa > 60 ? 'celeiro cheio' : porPessoa > 15 ? 'celeiro com comida' : 'celeiro quase vazio');
   }
   return l;
@@ -180,12 +192,13 @@ export const chaveGrupos = (a: number, b: number) => (a < b ? `${a}:${b}` : `${b
  * que aqui sobra. Só vale a pena se os dois lados ganham.
  */
 export function procurarNegocios(s: Simulacao): void {
-  const bens = s.grupos.map((g) => (g.ativo && s.membros[g.id].length >= 5 ? bensDoGrupo(s, g.id) : []));
+  const bens: Bem[][] = s.grupos.map(() => []);
+  for (const g of s.gruposCheios) if (s.membros[g.id].length >= 5) bens[g.id] = bensDoGrupo(s, g.id);
   s.negocios = s.grupos.map((g) => {
     if (!bens[g.id].length) return null;
     let melhor: Negocio | null = null;
     let nota = 0;
-    for (const o of s.grupos) {
+    for (const o of s.gruposCheios) {
       if (o === g || !bens[o.id].length || Math.abs(o.z - g.z) > 420) continue;
       const d = dist(o.x, o.z, g.x, g.z);
       const rel = relacaoGrupos(s, g.id, o.id);

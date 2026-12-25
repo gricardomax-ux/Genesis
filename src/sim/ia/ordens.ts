@@ -490,8 +490,8 @@ function acompanhar(s: Simulacao, i: number): boolean {
 /** Metros até o acampamento de outro povo mais perto do ponto. */
 function vizinhoMaisPerto(s: Simulacao, x: number, z: number, menos: number): number {
   let m = Infinity;
-  for (const g of s.grupos)
-    if (g.ativo && g.id !== menos && s.membros[g.id].length) m = Math.min(m, dist(g.x, g.z, x, z));
+  for (const g of s.gruposPerto(x, z, 3000))
+    if (g.id !== menos && s.tamanho(g.id)) m = Math.min(m, dist(g.x, g.z, x, z));
   return m;
 }
 

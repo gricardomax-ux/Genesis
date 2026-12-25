@@ -1,6 +1,7 @@
 import type { Simulacao } from '../simulacao';
 import { MAX_CRENCAS } from '../pessoas/pessoas';
 import { nomeCom } from './grupos';
+import { somarCrentes } from '../multidao/contas';
 import type { ItemLegenda, ModoCamada } from '../../shared/protocolo';
 import { CORES_SERIE, DIVERGENTE, empacotar } from '../../shared/cores';
 
@@ -44,11 +45,11 @@ export function coresDaCamada(
       cores[i] = (corGrupo.get(p.bando[i]) ?? SEM_GRUPO) + 1;
     }
     const grandes = s.grupos
-      .filter((g) => g.ativo && (s.membros[g.id]?.length ?? 0) > 0)
-      .sort((a, b) => s.membros[b.id].length - s.membros[a.id].length)
+      .filter((g) => g.ativo && s.tamanho(g.id) > 0)
+      .sort((a, b) => s.tamanho(b.id) - s.tamanho(a.id))
       .slice(0, 8);
     for (const g of grandes)
-      legenda.push({ cor: corGrupo.get(g.id)!, texto: `${nomeCom(g, 'O')} (${s.membros[g.id].length})` });
+      legenda.push({ cor: corGrupo.get(g.id)!, texto: `${nomeCom(g, 'O')} (${s.tamanho(g.id)})` });
     legenda.push({ cor: SEM_GRUPO, texto: 'Sem grupo' });
     return { cores, legenda };
   }
@@ -91,6 +92,7 @@ export function coresDaCamada(
     dominante[i] = melhor;
     if (melhor >= 0) contagem.set(melhor, (contagem.get(melhor) ?? 0) + 1);
   }
+  somarCrentes(s, contagem, FORTE + 0.1);
   const top = [...contagem].sort((a, b) => b[1] - a[1]).slice(0, CORES_SERIE.length);
   const corDe = new Map<number, number>();
   top.forEach(([id, n], k) => {
@@ -120,6 +122,7 @@ export function crencasComuns(s: Simulacao, max = 10): { id: number; texto: stri
       if (id >= 0 && Math.abs(p.crencaForca[o + k]) >= FORTE) n.set(id, (n.get(id) ?? 0) + 1);
     }
   }
+  somarCrentes(s, n, FORTE);
   return [...n]
     .sort((a, b) => b[1] - a[1])
     .slice(0, max)

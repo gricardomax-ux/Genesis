@@ -113,7 +113,32 @@ export function criarGrupo(s: Simulacao, nome: string, x: number, z: number): nu
     ...GRUPO_NOVO,
   });
   s.membros.push([]);
+  s.versaoGrupos++;
   return id;
+}
+
+/** O povo g não existe mais (acabou, ou se juntou a outro). */
+export function acabarGrupo(s: Simulacao, g: number): void {
+  const grupo = s.grupos[g];
+  grupo.ativo = false;
+  grupo.lider = 0;
+  grupo.campo = null;
+  for (const outro of s.grupos)
+    if (outro.aliados.includes(g)) outro.aliados = outro.aliados.filter((a) => a !== g);
+  // O que só servia a ele não precisa ir para o mundo salvo.
+  grupo.provas = [];
+  grupo.inventos = [];
+  grupo.errosVistos = {};
+  grupo.modelos = {};
+  s.versaoGrupos++;
+}
+
+/** Quem muda de povo conta aos outros o que já viu dar certo e dar errado. */
+export function juntarHerancas(de: Grupo, para: Grupo): void {
+  if (de.provas.length) para.provas = [...new Set([...para.provas, ...de.provas])];
+  para.modelos = { ...de.modelos, ...para.modelos };
+  for (const [k, n] of Object.entries(de.errosVistos))
+    if (n > (para.errosVistos[+k] ?? 0)) para.errosVistos = { ...para.errosVistos, [k]: n };
 }
 
 /** Muda o acampamento do grupo (recalcula o caminho até ele). */
@@ -122,6 +147,7 @@ export function mudarAcampamento(s: Simulacao, g: number, x: number, z: number):
   grupo.x = x;
   grupo.z = z;
   grupo.campo = null;
+  s.versaoGrupos++;
 }
 
 /** Relação entre dois grupos (-1 a 1). */
@@ -145,6 +171,12 @@ export function recontarMembros(s: Simulacao): void {
   for (const m of s.membros) m.length = 0;
   const p = s.pessoas;
   for (let i = 0; i < p.usados; i++) if (p.vivo[i]) s.membros[p.bando[i]]?.push(i);
+  verGruposCheios(s);
+}
+
+/** Anota os povos com gente vivendo por inteiro. */
+export function verGruposCheios(s: Simulacao): void {
+  s.gruposCheios = s.grupos.filter((g) => g.ativo && s.membros[g.id].length > 0);
 }
 
 /** Afeto médio de i pelos membros do seu grupo que ele conhece. */
@@ -168,14 +200,8 @@ export function trocarDeGrupo(s: Simulacao, i: number, g: number): void {
   const p = s.pessoas;
   const antigo = p.bando[i];
   p.bando[i] = g;
-  // Quem chega conta o que já viu dar certo e dar errado.
   const [de, para] = [s.grupos[antigo], s.grupos[g]];
-  if (de && para && de !== para && de.provas.length)
-    para.provas = [...new Set([...para.provas, ...de.provas])];
-  if (de && para && de !== para) para.modelos = { ...de.modelos, ...para.modelos };
-  if (de && para && de !== para)
-    for (const [k, n] of Object.entries(de.errosVistos))
-      if (n > (para.errosVistos[+k] ?? 0)) para.errosVistos = { ...para.errosVistos, [k]: n };
+  if (de && para && de !== para) juntarHerancas(de, para);
   for (const uidFilho of p.filhos[i]) {
     const f = p.indiceDoUid(uidFilho);
     if (f >= 0 && p.idade[f] < 12 && p.bando[f] === antigo) p.bando[f] = g;
@@ -191,7 +217,7 @@ export function trocarDeGrupo(s: Simulacao, i: number, g: number): void {
  */
 export function elegerLideres(s: Simulacao): void {
   const p = s.pessoas;
-  for (const g of s.grupos) {
+  for (const g of s.gruposCheios) {
     // Só escolhe líder quem já conhece a ideia de liderança (ela nasce de alguém, não vem pronta).
     if (!g.ativo || !g.lideranca) continue;
     const membros = s.membros[g.id];
@@ -277,8 +303,8 @@ export function escolherAcampamento(
     }
     const frutas = s.recursos.emVolta(cx, cz, 140, true);
     let vizinhos = 0;
-    for (const g of s.grupos) {
-      if (!g.ativo || g.id === ignorarGrupo) continue;
+    for (const g of s.gruposPerto(cx, cz, 120)) {
+      if (g.id === ignorarGrupo) continue;
       const dg = dist(g.x, g.z, cx, cz);
       if (dg < 120) vizinhos += (120 - dg) / 120;
     }

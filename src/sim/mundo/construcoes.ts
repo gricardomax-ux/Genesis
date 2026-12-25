@@ -67,7 +67,7 @@ export const RAIO_CERCA = 18;
 /** Comida que cabe numa roça madura. */
 export const ROCA_CHEIA = 300;
 
-const CAP = 6000;
+const CAP = 9000;
 /** Quadrados da busca por perto (metros do mapa). */
 const CELULA = 64;
 /**
@@ -108,7 +108,7 @@ export class Construcoes {
   readonly tipo = new Uint8Array(CAP);
   readonly x = new Float32Array(CAP);
   readonly z = new Float32Array(CAP);
-  readonly grupo = new Int16Array(CAP);
+  readonly grupo = new Int32Array(CAP);
   readonly valor = new Float32Array(CAP);
   readonly rot = new Float32Array(CAP);
   /** uid relacionado (dono do corpo, autor da pintura...). */

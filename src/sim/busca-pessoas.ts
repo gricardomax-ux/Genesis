@@ -1,3 +1,4 @@
+import { comPessoa } from './multidao/trazer';
 import type { Simulacao } from './simulacao';
 import type { BuscaPessoas } from '../shared/protocolo';
 import { normalizar } from '../ideias/gramatica';
@@ -108,11 +109,11 @@ termo('medo, com medo, assustado', {
 });
 termo('casado, com parceiro, casal', {
   rotulo: 'com parceiro',
-  vale: (s, i) => s.pessoas.indiceDoUid(s.pessoas.parceiro[i]) >= 0,
+  vale: (s, i) => s.vive(s.pessoas.parceiro[i]),
 });
 termo('solteiro, sem parceiro, viúvo', {
   rotulo: 'adulto sem parceiro',
-  vale: (s, i) => s.pessoas.idade[i] >= 18 && s.pessoas.indiceDoUid(s.pessoas.parceiro[i]) < 0,
+  vale: (s, i) => s.pessoas.idade[i] >= 18 && !s.vive(s.pessoas.parceiro[i]),
 });
 
 const crer = (formas: string, rotulo: string, c: number, sinal: number) =>
@@ -293,13 +294,15 @@ export function buscarPessoas(s: Simulacao, texto: string, limite = 60): BuscaPe
             .map((c) => c.id),
         ),
   );
-  type Achado = { i: number; pontos: number; crenca: string };
+  type Item = BuscaPessoas['lista'][number];
+  type Achado = { pontos: number; ordem: number[]; item: Item };
+  const ordens = filtros.flatMap((f) => (f.ordem ? [f.ordem] : []));
+  const { multidao } = s;
 
   const procurar = (tolerante: boolean): Achado[] => {
     const achados: Achado[] = [];
-    pessoa: for (let i = 0; i < p.usados; i++) {
-      if (!p.vivo[i]) continue;
-      for (const f of filtros) if (!f.vale(s, i)) continue pessoa;
+    const olhar = (i: number) => {
+      for (const f of filtros) if (!f.vale(s, i)) return;
       const nome = normalizar(p.nomes[i]);
       let pontos = 0;
       let crenca = '';
@@ -321,41 +324,47 @@ export function buscarPessoas(s: Simulacao, texto: string, limite = 60): BuscaPe
             pontos += melhor;
             crenca = s.crencas.texto(qual);
           } else if (tolerante && w.length >= 4 && quaseIgual(nome, w)) pontos += 1;
-          else continue pessoa;
+          else return;
         }
       }
-      achados.push({ i, pontos, crenca });
-    }
+      achados.push({
+        pontos,
+        ordem: ordens.map((o) => o(s, i)),
+        item: {
+          uid: p.uid[i],
+          nome: p.nomes[i],
+          sexo: p.sexo[i] === 0 ? 'Mulher' : 'Homem',
+          idade: Math.floor(p.idade[i]),
+          povo: s.grupos[p.bando[i]]?.nome ?? '',
+          lider: lider(s, i),
+          marcado: s.marcados.has(p.uid[i]),
+          detalhes: [
+            ...filtros.flatMap((f) => (f.detalhe ? [f.detalhe(s, i)] : [])),
+            ...(crenca ? [`Acredita: ${crenca}`] : []),
+          ],
+        },
+      });
+    };
+    for (let i = 0; i < p.usados; i++) if (p.vivo[i]) olhar(i);
+    // Quem vive longe, mas já tem nome.
+    for (let q = 0; q < multidao.usados; q++) if (multidao.fichas[q]) comPessoa(s, q, olhar);
     return achados;
   };
   let achados = procurar(false);
   if (!achados.length && soltas.length) achados = procurar(true);
 
-  const ordens = filtros.flatMap((f) => (f.ordem ? [f.ordem] : []));
   achados.sort((a, b) => {
     if (a.pontos !== b.pontos) return b.pontos - a.pontos;
-    for (const o of ordens) {
-      const d = o(s, b.i) - o(s, a.i);
-      if (d) return d;
-    }
-    return p.nomes[a.i].localeCompare(p.nomes[b.i], 'pt-BR') || p.uid[a.i] - p.uid[b.i];
+    for (let k = 0; k < ordens.length; k++) if (a.ordem[k] !== b.ordem[k]) return b.ordem[k] - a.ordem[k];
+    return a.item.nome.localeCompare(b.item.nome, 'pt-BR') || a.item.uid - b.item.uid;
   });
+  let semNome = multidao.total;
+  for (const f of multidao.fichas) if (f) semNome--;
   return {
     texto,
     total: achados.length,
+    semNome,
     filtros: [...filtros.map((f) => f.rotulo), ...soltas.map((w) => `“${w}”`)],
-    lista: achados.slice(0, limite).map(({ i, crenca }) => ({
-      uid: p.uid[i],
-      nome: p.nomes[i],
-      sexo: p.sexo[i] === 0 ? 'Mulher' : 'Homem',
-      idade: Math.floor(p.idade[i]),
-      povo: s.grupos[p.bando[i]]?.nome ?? '',
-      lider: lider(s, i),
-      marcado: s.marcados.has(p.uid[i]),
-      detalhes: [
-        ...filtros.flatMap((f) => (f.detalhe ? [f.detalhe(s, i)] : [])),
-        ...(crenca ? [`Acredita: ${crenca}`] : []),
-      ],
-    })),
+    lista: achados.slice(0, limite).map((a) => a.item),
   };
 }

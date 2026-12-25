@@ -14,6 +14,8 @@ import { ajustarRelacaoGrupos } from '../social/grupos';
  */
 
 /** Velocidade de mudança das crenças por dia. */
+/** Até onde um povo sabe do outro (m). */
+const SE_CONHECEM = 3000;
 const TAXA = 0.05;
 
 let soma = new Float64Array(64);
@@ -88,8 +90,9 @@ export function influenciaDiaria(s: Simulacao): void {
 /** Média das crenças de cada grupo, dissidência de cada pessoa e desconfiança entre grupos diferentes. */
 function tensaoEntreGrupos(s: Simulacao, nCrencas: number): void {
   const p = s.pessoas;
-  const medias = s.grupos.map(() => new Float64Array(nCrencas));
-  const contagem = s.grupos.map(() => 0);
+  const medias: Float64Array[] = [];
+  for (const g of s.gruposCheios) medias[g.id] = new Float64Array(nCrencas);
+  const contagem = new Int32Array(s.grupos.length);
   for (let i = 0; i < p.usados; i++) {
     if (!p.vivo[i] || p.idade[i] < 12) continue;
     const g = p.bando[i];
@@ -118,10 +121,11 @@ function tensaoEntreGrupos(s: Simulacao, nCrencas: number): void {
     p.dissidencia[i] = n ? Math.min(1, d / n / 1.2) : 0;
   }
   // Grupos parecidos se aproximam; grupos com crenças opostas se estranham.
-  for (let a = 0; a < s.grupos.length; a++) {
-    if (!s.grupos[a].ativo || !contagem[a]) continue;
-    for (let b = a + 1; b < s.grupos.length; b++) {
-      if (!s.grupos[b].ativo || !contagem[b]) continue;
+  for (const { id: a, x, z } of s.gruposCheios) {
+    if (!contagem[a]) continue;
+    // Quem vive longe demais nem sabe que o outro existe.
+    for (const { id: b } of s.gruposPerto(x, z, SE_CONHECEM)) {
+      if (b <= a || !contagem[b]) continue;
       let d = 0;
       let n = 0;
       for (let id = 0; id < nCrencas; id++) {

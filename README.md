@@ -119,6 +119,11 @@ No Android, abra o link no Chrome e use **⋮ → Adicionar à tela inicial** (o
   - O jogador não constrói, só inspira, até no jeito: "faça uma casa de pedra com duas portas". A ordem só se cumpre quando a obra fica de pé.
   - Tocar numa construção mostra quem fez, de quem copiou, o que mudou e de que peças é feita. De longe as peças viram formas simples.
   - A receita fica em `shared/plano.ts`, a escolha em `sim/planejar.ts`, o desgaste em `sim/desgaste.ts` e o desenho em `render/pecas-mesh.ts`. Jangada e forno ainda têm receita fixa.
+- **Atualização: multidão.** O mundo pode ter muito mais gente do que o celular consegue mostrar vivendo passo a passo.
+  - Quem está perto da câmera vive por inteiro. Quem está longe vive em resumo: cada pessoa continua existindo, com idade, família e o que sabe, e a vida do povo dela é contada a cada 5 dias (nascer, casar, aprender, descobrir, brigar, se dividir, mudar de lugar, erguer casas).
+  - Quando a câmera chega, todos aparecem, com as mesmas famílias e tudo o que ergueram nesse tempo. É aí que ganham nome, rosto e jeito, e dali em diante são essa pessoa para sempre. Quem faz algo grande longe (descobre algo, vira líder) ganha nome na hora.
+  - Vivem sempre por inteiro: os 500 mais perto, todos à vista (até uns 1.700), o corpo em que o jogador está, quem cumpre uma ordem ou está em guerra e os povos dos marcados.
+  - As chances vêm da simulação completa, medida em três lugares do mundo, para o rumo não mudar por ninguém estar olhando. O código fica em `sim/multidao/`.
 - **Desempenho.** Só vai para a placa de vídeo o que a câmera vê (`render/peneira.ts`), com uma forma simples para o que está longe, e cada ponto das malhas é calculado uma vez só (`render/malha-leve.ts`). Se o fps cai de 50, o jogo corta sozinho um pouco de detalhe e de nitidez, e devolve quando há folga.
 
 ## Como rodar
@@ -146,6 +151,7 @@ src/
 │  ├─ mundo/    terreno, navegação, recursos, animais, construções, trilhas
 │  ├─ pessoas/  dados das pessoas (arrays tipados), traços, aparência, nomes
 │  ├─ cultura/  crenças, conhecimentos, descobertas e influência social
+│  ├─ multidao/ quem vive longe da câmera, em resumo
 │  ├─ social/   grupos, líderes, alianças, aldeias, trocas, guerras, diário de acontecimentos
 │  └─ ia/       contexto (o que cada um percebe), movimento e as 47 ações (ia/acoes)
 ├─ render/   three.js: cena, terreno, cenário instanciado, câmera
@@ -175,7 +181,7 @@ src/
 
 ### Como o salvamento funciona
 
-`src/sim/salvar.ts` tira uma "foto" só do que muda: pessoas, grupos, crenças, construções, animais, diário, estatísticas e o estado do gerador de números aleatórios. Terreno, cenário e caminhos são refeitos pela semente. Ao abrir, um mundo novo é criado com a mesma configuração e a foto é aplicada por cima. Um teste garante que o mundo aberto continua idêntico ao que nunca foi salvo.
+`src/sim/salvar.ts` tira uma "foto" só do que muda: pessoas, grupos, crenças, construções, animais, quem vive longe, diário, estatísticas e o estado do gerador de números aleatórios. Terreno, cenário e caminhos são refeitos pela semente. Ao abrir, um mundo novo é criado com a mesma configuração e a foto é aplicada por cima. Um teste garante que o mundo aberto continua idêntico ao que nunca foi salvo.
 
 **Cuidado ao mudar o jogo:** os mundos salvos dependem de o gerador de terreno dar sempre o mesmo resultado para a mesma semente. Ações, conhecimentos e traços novos devem entrar no **fim** das listas, para não embaralhar os mundos antigos.
 

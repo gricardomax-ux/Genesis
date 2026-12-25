@@ -18,7 +18,7 @@ import { CAMA } from './ia/acoes/sobrevivencia';
 import { conferirObra } from './obras';
 import { planoAntigo } from './planejar';
 import { Fase } from './pessoas/pessoas';
-import { GRUPO_NOVO, mudarAcampamento } from './social/grupos';
+import { GRUPO_NOVO, mudarAcampamento, verGruposCheios } from './social/grupos';
 import { Simulacao } from './simulacao';
 
 /** Partes que vêm da configuração ou são recalculadas: ficam de fora da foto. */
@@ -30,7 +30,12 @@ const FORA = new Set([
   'aguaGrade',
   'globo',
   'natureza',
-  'relogio',
+  'multidao',
+  'gruposCheios',
+  'versaoGrupos',
+  'gradeVelha',
+  'faltaTrazer',
+  'indiceGrupos',
   'campoAgua',
   'gradePessoas',
   'gradePedras',
@@ -99,6 +104,7 @@ export function fotografar(s: Simulacao): Foto {
     Object.entries(gente).map(([k, v]) => [k, ArrayBuffer.isView(v) ? v : copiar(v)]),
   );
   if (s.natureza) f.natureza = s.natureza.foto();
+  if (s.multidao.resumos.size) f.multidao = copiar(s.multidao.foto(s.pessoas));
   return f;
 }
 
@@ -254,6 +260,9 @@ export function restaurar(config: ConfigMundo, foto: Foto, terra?: Terra): Simul
     delete foto.recursos;
     foto.versaoTerreno = s.versaoTerreno;
   }
+  const semRelogio = !foto.relogio;
+  const longe = foto.multidao as Obj | undefined;
+  delete foto.multidao;
   // Antes dos planos, a cama de cada um era contada de oito em oito.
   const semPlanos = !(foto.construcoes as Obj).planos;
   abrirGente(s, foto);
@@ -262,6 +271,10 @@ export function restaurar(config: ConfigMundo, foto: Foto, terra?: Terra): Simul
   s.construcoes.refazerQuadrados();
   // Grupos de antes das aldeias não tinham esses campos.
   s.grupos.forEach((g, k) => (s.grupos[k] = { ...GRUPO_NOVO, ...g }));
+  if (longe) s.multidao.restaurar(longe, s.pessoas);
+  verGruposCheios(s);
+  s.versaoGrupos++;
+  if (semRelogio) s.atualizarRelogio();
   if (semPlanos) darPlanos(s);
   if (antigo) acomodar(s);
   s.gradePessoas.reconstruir(s.pessoas.usados, s.pessoas.vivo, s.pessoas.x, s.pessoas.z);

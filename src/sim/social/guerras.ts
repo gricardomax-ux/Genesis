@@ -79,6 +79,12 @@ export function contarBaixa(s: Simulacao, morto: number, assassino: number): voi
   }
 }
 
+/** Soma os mortos de um ataque contado em resumo; `g` é um dos lados. */
+export function ajustarBaixas(w: Guerra, g: number, nossos: number, deles: number): void {
+  w.mortesA += w.a === g ? nossos : deles;
+  w.mortesB += w.a === g ? deles : nossos;
+}
+
 /** O ataque de que i participa (atacando ou defendendo), se houver. */
 export function ataqueDe(s: Simulacao, i: number): Ataque | undefined {
   const p = s.pessoas;
@@ -149,7 +155,10 @@ function juntar(l: string[]): string {
 
 /** Uma vez por dia: rixas esfriam com o tempo e guerras sem luta são esquecidas. */
 export function rotinaGuerras(s: Simulacao): void {
-  for (const [k, v] of s.relGrupos) s.relGrupos.set(k, v * 0.996);
+  for (const [k, v] of s.relGrupos)
+    // O que já quase não se sente deixa de ser lembrado.
+    if (Math.abs(v) < 0.004) s.relGrupos.delete(k);
+    else s.relGrupos.set(k, v * 0.996);
   for (const w of [...s.guerras]) {
     const [a, b] = [s.grupos[w.a], s.grupos[w.b]];
     if (!a.ativo || !b.ativo) {

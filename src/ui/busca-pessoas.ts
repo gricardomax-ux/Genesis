@@ -90,7 +90,7 @@ export class PaginaPessoas {
       n
         ? `<div class="lista">${itens}</div>${n > r.lista.length ? `<p class="nota">Mostrando ${r.lista.length} de ${n}. Escreva mais para achar quem você quer.</p>` : ''}`
         : '<p class="nota">Tente o começo do nome, o povo, a idade (“mais de 40 anos”), o jeito (“teimoso”), o que sabe (“sabe pescar”) ou no que acredita.</p>'
-    }`;
+    }${r.semNome ? `<p class="nota">Mais ${r.semNome.toLocaleString('pt-BR')} ${r.semNome === 1 ? 'pessoa vive' : 'pessoas vivem'} longe e você ainda não viu. Chegue perto para conhecer.</p>` : ''}`;
     // Atualiza ao vivo, mas só se mudou: refazer a lista à toa engoliria um toque.
     if (html === this.html) return;
     this.html = html;

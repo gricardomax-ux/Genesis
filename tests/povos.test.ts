@@ -167,12 +167,16 @@ describe('muita gente', () => {
     const s = new Simulacao(config(5.4, 36.2, 1500), terra);
     const p = s.pessoas;
     expect(p.vivos).toBe(1500);
-    const idade = p.idade[0];
-    // A câmera olha outro continente: todos em passos maiores.
+    const [uid, idade] = [p.uid[0], p.idade[0]];
+    // A câmera olha outro continente: uns vivem em passos maiores, os outros em resumo.
     s.olhar = { x: 30000, z: 0, raio: 0 };
     for (let k = 0; k < 1200; k++) s.passo(4);
-    expect(p.idade[0] - idade).toBeCloseTo((1200 * 0.4) / SEGUNDOS_POR_ANO, 3);
-    expect(p.vivos).toBeGreaterThan(1480);
+    const [i, q] = [p.indiceDoUid(uid), s.multidao.registro(uid)];
+    const agora = i >= 0 ? p.idade[i] : (s.tempo - s.multidao.nasc[q]) / SEGUNDOS_POR_ANO;
+    expect(agora - idade).toBeCloseTo((1200 * 0.4) / SEGUNDOS_POR_ANO, 3);
+    expect(s.populacao).toBeGreaterThan(1480);
+    expect(p.vivos).toBeGreaterThan(300);
+    expect(s.multidao.total).toBeGreaterThan(800);
     let com = 0;
     for (let i = 0; i < p.usados; i++) if (p.vivo[i] && p.agua[i] > 15) com++;
     expect(com).toBeGreaterThan(p.vivos * 0.95);

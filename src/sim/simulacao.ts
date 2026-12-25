@@ -14,6 +14,11 @@ import {
 import { NaturezaTerra } from './mundo/terra-natureza';
 import { TrilhasTerra } from './mundo/terra-trilhas';
 import { nomeCom } from './social/grupos';
+import { IndiceGrupos } from './multidao/indice-grupos';
+import { Multidao } from './multidao/multidao';
+import { arrumarMultidao, trazerPovo } from './multidao/trazer';
+import { viverMultidao, viverResumo } from './multidao/vida';
+import { juntarFamilias } from './ia/acoes/grupo';
 import { acimaDaAgua, indiceMaisProximo } from '../shared/terreno-util';
 import { BERCO, Bioma } from '../shared/tipos';
 import { Rng } from '../shared/rng';
@@ -65,6 +70,7 @@ import { Diario, type TipoEvento } from './social/diario';
 import { Estatisticas } from './social/estatisticas';
 import { surgirPovos } from './social/povos';
 import {
+  acabarGrupo,
   ajustarRelacaoGrupos,
   criarGrupo,
   elegerLideres,
@@ -238,7 +244,20 @@ export class Simulacao {
   readonly pessoas = new Pessoas();
   readonly nomes: GeradorNomes;
   readonly grupos: Grupo[] = [];
-  /** Índices dos membros vivos de cada grupo. */
+  /** Quem vive longe da câmera, em resumo (ver multidao/). */
+  readonly multidao = new Multidao();
+  /** Povos com gente vivendo por inteiro. */
+  gruposCheios: Grupo[] = [];
+  /** Alguém entrou ou saiu do mundo: a lista de quem está perto de quem precisa ser refeita. */
+  gradeVelha = false;
+  /** Ainda há povos à vista da câmera esperando a vez de aparecer (ver multidao/trazer.ts). */
+  faltaTrazer = false;
+  /** Muda quando um povo nasce, acaba ou muda de lugar. */
+  versaoGrupos = 0;
+  /** Povos trazidos para viver algo por inteiro, e até quando ficam assim. */
+  readonly acordados = new Map<number, number>();
+  private readonly indiceGrupos = new IndiceGrupos();
+  /** Índices dos membros vivos de cada grupo que vivem por inteiro. */
   readonly membros: number[][] = [];
   /** Último dia em que Deus mexeu na mente de cada pessoa (para o histórico). */
   private readonly ultimaEdicao = new Map<number, number>();
@@ -349,7 +368,7 @@ export class Simulacao {
   private dtConstrucoes = 0;
   private readonly calorAlvo = new Float32Array(this.pessoas.cap).fill(70);
   private readonly vizinhosPerto = new Uint8Array(this.pessoas.cap);
-  private readonly ultimoParto = new Float32Array(this.pessoas.cap).fill(-1e9);
+  readonly ultimoParto = new Float32Array(this.pessoas.cap).fill(-1e9);
   private readonly pontos = new Float64Array(N_ACOES);
   private readonly nomesMortos = new Map<number, string>();
   private readonly descobertos = new Set<number>();
@@ -392,7 +411,7 @@ export class Simulacao {
       this.gradePedras = natureza.gradePedras;
       this.gradePessoas = new GradeTerra(16, this.pessoas.cap);
       this.animais = new Animais(globo, rngAnimais, config.abundancia, {
-        povos: () => this.grupos.filter((g) => g.ativo),
+        povos: () => this.gruposCheios,
         caca: (x, z) => caca(terra.clima(x, z)),
         elefante: (x, z) => !terraDeMamute(terra.clima(x, z)),
       });
@@ -717,7 +736,7 @@ export class Simulacao {
   }
 
   /** Liga mãe, pai e filho (uids, listas de filhos e afeto). */
-  private ligarFamilia(mae: number, pai: number, filho: number): void {
+  ligarFamilia(mae: number, pai: number, filho: number): void {
     const p = this.pessoas;
     p.mae[filho] = p.uid[mae];
     p.filhos[mae].push(p.uid[filho]);
@@ -745,7 +764,7 @@ export class Simulacao {
     return v * (p.saude[i] < 30 ? 0.6 : 1);
   }
 
-  private atualizarRelogio(): void {
+  atualizarRelogio(): void {
     const d = dataDoTempo(this.tempo);
     this.hora = d.hora + d.minuto / 60;
     this.ehNoite = this.hora >= 20 || this.hora < 6;
@@ -773,9 +792,98 @@ export class Simulacao {
   }
 
   nomeDoMorto(uid: number): string {
+    return this.nomeConhecido(uid) || 'alguém';
+  }
+
+  /** O nome de alguém, vivo ou morto, ou vazio se ninguém o conheceu. */
+  nomeConhecido(uid: number): string {
+    if (!uid) return '';
     const i = this.pessoas.indiceDoUid(uid);
     if (i >= 0) return this.pessoas.nomes[i];
-    return this.nomesMortos.get(uid) ?? 'alguém';
+    const q = this.multidao.registro(uid);
+    return (q >= 0 ? this.multidao.fichas[q]?.nome : this.nomesMortos.get(uid)) ?? '';
+  }
+
+  lembrarNome(uid: number, nome: string): void {
+    this.nomesMortos.set(uid, nome);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Povos vistos e em resumo
+  // ---------------------------------------------------------------------------
+
+  /** Todos os vivos, perto e longe. */
+  get populacao(): number {
+    return this.pessoas.vivos + this.multidao.total;
+  }
+
+  tamanho(g: number): number {
+    return (this.membros[g]?.length ?? 0) + this.multidao.tamanho(g);
+  }
+
+  /** Vive, por inteiro ou em resumo? */
+  vive(uid: number): boolean {
+    return this.pessoas.indiceDoUid(uid) >= 0 || this.multidao.registro(uid) >= 0;
+  }
+
+  /** Povos com acampamento a menos de `raio` metros. */
+  gruposPerto(x: number, z: number, raio: number): Grupo[] {
+    return this.indiceGrupos.perto(this, x, z, raio);
+  }
+
+  viverResumo(g: number): void {
+    viverResumo(this, g);
+  }
+
+  /** `par` perdeu o companheiro `uid`, que vivia noutro lugar. */
+  enviuvar(par: number, uid: number): void {
+    const q = this.multidao.registro(par);
+    if (q >= 0 && this.multidao.par[q] === uid) this.multidao.par[q] = 0;
+  }
+
+  /** Quantas pessoas do povo sabem cada coisa. */
+  saberDoGrupo(g: number): Uint16Array {
+    const n = new Uint16Array(N_CONHECIMENTOS);
+    for (const i of this.membros[g] ?? [])
+      for (let k = 0; k < N_CONHECIMENTOS; k++) if (this.pessoas.conheceBits[i] & (1 << k)) n[k]++;
+    return n;
+  }
+
+  /** A família `de` vai viver com o povo `para`; quem fala por ele é o líder, ou o mais velho. */
+  receberFamilia(para: number, de: number): void {
+    const p = this.pessoas;
+    if (!this.membros[de]?.length || !this.membros[para]?.length) return;
+    let chefe = p.indiceDoUid(this.grupos[para].lider);
+    if (chefe < 0)
+      for (const i of this.membros[para]) if (chefe < 0 || p.idade[i] > p.idade[chefe]) chefe = i;
+    juntarFamilias(this, chefe, de, Math.max(0, this.grupos[para].objetivo));
+  }
+
+  /** Traz para viver por inteiro o povo de alguém, ou o povo g, porque o jogador quer mexer com ele. */
+  acordar(alvo: { uid: number } | { grupo: number }): void {
+    const m = this.multidao;
+    const q = 'uid' in alvo ? m.registro(alvo.uid) : -1;
+    const i = 'uid' in alvo ? this.pessoas.indiceDoUid(alvo.uid) : -1;
+    const g = 'grupo' in alvo ? alvo.grupo : q >= 0 ? m.grupo[q] : i >= 0 ? this.pessoas.bando[i] : -1;
+    if (g < 0 || !this.olhar) return;
+    usarGeometria(this.globo ? RAIO_TERRA : 0);
+    if (m.resumos.has(g)) trazerPovo(this, g);
+    this.arrumarGrade();
+    this.acordados.set(g, Math.max(this.acordados.get(g) ?? 0, this.tempo + SEGUNDOS_POR_DIA / 2));
+  }
+
+  private arrumarGrade(): void {
+    if (!this.gradeVelha) return;
+    this.gradeVelha = false;
+    const p = this.pessoas;
+    this.gradePessoas.reconstruir(p.usados, p.vivo, p.x, p.z);
+  }
+
+  /** Põe para viver por inteiro quem a câmera vê, e em resumo quem ficou longe. */
+  arrumarMultidao(): void {
+    usarGeometria(this.globo ? RAIO_TERRA : 0);
+    arrumarMultidao(this);
+    this.arrumarGrade();
   }
 
   // ---------------------------------------------------------------------------
@@ -797,6 +905,8 @@ export class Simulacao {
     this.tempo += dt;
     const p = this.pessoas;
     if (escala >= 4 || this.tick % 3 === 0) this.gradePessoas.reconstruir(p.usados, p.vivo, p.x, p.z);
+
+    if (this.tick % 25 === 0) this.arrumarMultidao();
 
     this.dtAnimais += dt;
     if (this.tick % (this.pulando ? 10 : 5) === 0) {
@@ -1778,6 +1888,8 @@ export class Simulacao {
     const p = this.pessoas;
     let bits = 0;
     for (let i = 0; i < p.usados; i++) if (p.vivo[i]) bits |= p.conheceBits[i];
+    const m = this.multidao;
+    for (let q = 0; q < m.usados; q++) if (m.uid[q]) bits |= m.sabe[q];
     for (const k of [...this.descobertos]) {
       if (bits & (1 << k)) continue;
       this.descobertos.delete(k);
@@ -1796,6 +1908,12 @@ export class Simulacao {
       vivos++;
       const b = p.conheceBits[i];
       for (let k = 0; k < N_CONHECIMENTOS; k++) if (b & (1 << k)) conta[k]++;
+    }
+    const m = this.multidao;
+    for (let q = 0; q < m.usados; q++) {
+      if (!m.uid[q]) continue;
+      vivos++;
+      for (let k = 0; k < N_CONHECIMENTOS; k++) if (m.sabe[q] & (1 << k)) conta[k]++;
     }
     return this.linhaDoTempo.map((d) => ({
       nome: CONHECIMENTOS[d.k].nome,
@@ -1960,6 +2078,7 @@ export class Simulacao {
       p.rumo[i],
       uid,
     );
+    this.enviuvar(p.parceiro[i], uid);
     const g = this.grupos[p.bando[i]];
     if (g && g.lider === uid) g.lider = 0;
     this.evento(
@@ -2005,7 +2124,7 @@ export class Simulacao {
     const p = this.pessoas;
     const rng = this.rng;
     const pai = p.indiceDoUid(p.paiBebe[m]);
-    const nomePai = pai >= 0 ? p.nomes[pai] : (this.nomesMortos.get(p.paiBebe[m]) ?? '');
+    const nomePai = this.nomeConhecido(p.paiBebe[m]);
     p.gravidez[m] = 0;
     this.ultimoParto[m] = this.tempo;
     const sexo = rng.chance(0.5) ? 1 : 0;
@@ -2149,8 +2268,9 @@ export class Simulacao {
       // Casais que se odeiam se separam.
       if (p.parceiro[i]) {
         const par = p.indiceDoUid(p.parceiro[i]);
-        if (par < 0) p.parceiro[i] = 0;
-        else if (p.afeto(i, p.parceiro[i]) < -0.3) {
+        if (par < 0) {
+          if (this.multidao.registro(p.parceiro[i]) < 0) p.parceiro[i] = 0;
+        } else if (p.afeto(i, p.parceiro[i]) < -0.3) {
           p.parceiro[i] = 0;
           p.parceiro[par] = 0;
           this.evento('casal', `${p.nomes[i]} e ${p.nomes[par]} se separaram.`, [p.uid[i], p.uid[par]]);
@@ -2159,6 +2279,8 @@ export class Simulacao {
         }
       }
     }
+    viverMultidao(this);
+    this.arrumarGrade();
     surgirPovos(this);
     this.situarEmCasa();
     this.adotarOrfaos();
@@ -2175,10 +2297,8 @@ export class Simulacao {
     this.trilhas.diario();
     recontarMembros(this);
     for (const g of this.grupos) {
-      if (g.ativo && this.membros[g.id].length === 0) {
-        g.ativo = false;
-        g.campo = null;
-        for (const outro of this.grupos) outro.aliados = outro.aliados.filter((a) => a !== g.id);
+      if (g.ativo && this.membros[g.id].length === 0 && !this.multidao.resumos.has(g.id)) {
+        acabarGrupo(this, g.id);
         this.evento('grupo', `${nomeCom(g, 'O')} deixou de existir.`);
       }
     }
@@ -2283,7 +2403,7 @@ export class Simulacao {
     const p = this.pessoas;
     for (let f = 0; f < p.usados; f++) {
       if (!p.vivo[f] || p.idade[f] >= 10) continue;
-      const temCuidador = !p.abandonado[f] && (p.indiceDoUid(p.mae[f]) >= 0 || p.indiceDoUid(p.pai[f]) >= 0);
+      const temCuidador = !p.abandonado[f] && (this.vive(p.mae[f]) || this.vive(p.pai[f]));
       if (temCuidador) continue;
       // Já foi adotada por alguém vivo?
       let adotada = false;
@@ -2522,7 +2642,8 @@ export class Simulacao {
       const u = p.relUid[o + k];
       if (!u) continue;
       const jj = p.indiceDoUid(u);
-      const fj = jj >= 0 ? p.sexo[jj] === 0 : false;
+      const q = jj < 0 ? this.multidao.registro(u) : -1;
+      const fj = (jj >= 0 ? p.sexo[jj] : q >= 0 ? this.multidao.sexo[q] : 1) === 0;
       let papel = '';
       if (u === p.mae[i]) papel = 'Mãe';
       else if (u === p.pai[i]) papel = 'Pai';
@@ -2539,13 +2660,13 @@ export class Simulacao {
       else if (g && u === g.lider) papel = 'Líder';
       relacoes.push({
         uid: u,
-        nome: jj >= 0 ? p.nomes[jj] : (this.nomesMortos.get(u) ?? '?'),
+        nome: this.nomeConhecido(u) || '?',
         papel,
         afeto: p.relAfeto[o + k],
         confianca: p.relConfianca[o + k],
         respeito: p.relRespeito[o + k],
         medo: p.relMedo[o + k],
-        vivo: jj >= 0,
+        vivo: jj >= 0 || q >= 0,
       });
     }
     relacoes.sort((a, b) => (b.papel ? 1 : 0) - (a.papel ? 1 : 0) || Math.abs(b.afeto) - Math.abs(a.afeto));
@@ -2565,9 +2686,8 @@ export class Simulacao {
     const tracos: number[] = [];
     for (let t = 0; t < N_TRACOS; t++) tracos.push(p.traco(i, t));
 
-    const parceiro = p.indiceDoUid(p.parceiro[i]);
     let filhos = 0;
-    for (const u of p.filhos[i]) if (p.indiceDoUid(u) >= 0) filhos++;
+    for (const u of p.filhos[i]) if (this.vive(u)) filhos++;
 
     return {
       uid,
@@ -2603,7 +2723,7 @@ export class Simulacao {
           return { texto: m.texto, forca: m.forca, quando: `Ano ${d.ano}, ${d.estacao}` };
         }),
       historico: [...p.historico[i]].reverse(),
-      parceiro: parceiro >= 0 ? p.nomes[parceiro] : '',
+      parceiro: this.nomeConhecido(p.parceiro[i]),
       filhos,
       gravida: p.gravidez[i] > 0,
       carregando: Math.round(p.carregando[i]),

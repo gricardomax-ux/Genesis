@@ -162,10 +162,9 @@ export class PainelEstatisticas {
     if (this.aba === 'geral') {
       const pop = d.populacao[n - 1] ?? 0;
       const fel = d.felicidade[n - 1] ?? 0;
-      const lideres = d.grupos.filter((g) => g.lider).length;
       this.dinamico.geral.innerHTML = `<div class="blocos">
         <div><b>${pop}</b><span>pessoas vivas</span></div>
-        <div><b>${d.grupos.length}</b><span>grupos · ${lideres} com líder</span></div>
+        <div><b>${d.totalGrupos}</b><span>grupos · ${d.comLider} com líder</span></div>
         <div><b>${d.totalNascimentos}</b><span>nascimentos</span></div>
         <div><b>${d.totalMortes}</b><span>mortes</span></div>
         <div><b>${Math.round(fel)}%</b><span>felicidade média</span></div>

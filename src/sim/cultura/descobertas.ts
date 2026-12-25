@@ -44,7 +44,7 @@ export function mente(s: Simulacao, i: number): number {
   );
 }
 
-const MOTIVOS: Record<number, string> = {
+export const MOTIVOS: Record<number, string> = {
   [K.Fogo]: 'entendeu como fazer fogo',
   [K.Ferramenta]: 'percebeu que pedra lascada corta',
   [K.Lanca]: 'teve a ideia de prender uma ponta num pau',

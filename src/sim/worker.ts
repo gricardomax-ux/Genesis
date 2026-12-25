@@ -7,7 +7,7 @@ import { verConstrucao } from './ver-construcao';
  * no máximo ~30 vezes por segundo, só o necessário em arrays transferíveis.
  */
 import { tocosPerto } from './mundo/arvores';
-import type { AldeiaVista, ModoCamada, MsgDaSim, MsgParaSim } from '../shared/protocolo';
+import type { AldeiaVista, AlvoIdeia, ModoCamada, MsgDaSim, MsgParaSim } from '../shared/protocolo';
 import { coresDaCamada, crencasComuns } from './social/camadas';
 import { aldeiasNoMapa } from './social/aldeias';
 import { dataDoTempo, SEGUNDOS_POR_ANO } from '../shared/calendario';
@@ -103,6 +103,13 @@ function enviarCamada(): void {
   enviar({ tipo: 'camada', modo: camada, cores, legenda, crencas: crencasComuns(sim) }, [cores.buffer]);
 }
 
+/** Onde vive quem está em resumo, e quanta gente é. */
+function povosDeLonge(s: Simulacao): Float32Array {
+  const l: number[] = [];
+  for (const [g, r] of s.multidao.resumos) l.push(s.grupos[g].x, s.grupos[g].z, r.gente.length);
+  return new Float32Array(l);
+}
+
 /** O pedaço do mundo em que dá para ver as pessoas (do alto, nenhum). */
 const vista = () => ({ x: olhar.x, z: olhar.z, raio: olhar.dist < VE_GENTE ? 900 + olhar.dist : 0 });
 
@@ -182,9 +189,12 @@ function enviarQuadro(agora: number): void {
   }
   let aldeias: AldeiaVista[] | undefined;
   let nuvens: Float32Array | undefined;
+  let longe: Float32Array | undefined;
   if (agora - ultimoAldeias > INTERVALO_ALDEIAS_MS) {
     aldeias = aldeiasNoMapa(sim);
     nuvens = sim.ceus?.nuvens(sim.tempo);
+    longe = povosDeLonge(sim);
+    transf.push(longe.buffer);
     ultimoAldeias = agora;
   }
   const eventos = sim.eventosNovos();
@@ -197,7 +207,7 @@ function enviarQuadro(agora: number): void {
       tipo: 'quadro',
       tempo: sim.tempo,
       posicoes,
-      populacao: sim.pessoas.vivos,
+      populacao: sim.populacao,
       mortes: sim.mortes,
       frutos,
       frutas,
@@ -218,11 +228,32 @@ function enviarQuadro(agora: number): void {
       trilhas,
       trilhasTerra,
       aldeias,
+      longe,
     },
     transf,
   );
   ultimoQuadro = agora;
   if (camada !== 'nenhuma' && agora - ultimaCamada > INTERVALO_CAMADA_MS) enviarCamada();
+}
+
+/** Manda como a pessoa está. Se ela vivia longe, em resumo, volta a viver por inteiro. */
+function mostrarPessoa(s: Simulacao, uid: number): void {
+  const longe = s.multidao.registro(uid) >= 0;
+  s.acordar({ uid });
+  if (longe) {
+    // A tela precisa saber onde ela está antes de ir até lá.
+    versaoAparenciaEnviada = -1;
+    enviarQuadro(performance.now());
+  }
+  const i = s.pessoas.indiceDoUid(uid);
+  const lugar: [number, number] | undefined = i >= 0 ? [s.pessoas.x[i], s.pessoas.z[i]] : undefined;
+  enviar({ tipo: 'detalhes', uid, detalhes: s.detalhes(uid), lugar });
+}
+
+/** Quem vai ouvir Deus precisa estar vivendo por inteiro. */
+function acordarAlvo(s: Simulacao, alvo: AlvoIdeia): void {
+  if (alvo.tipo === 'pessoa') s.acordar({ uid: alvo.uid });
+  else if (alvo.tipo === 'grupo') s.acordar({ grupo: alvo.id });
 }
 
 /** Começa a passar anos de uma vez. */
@@ -259,7 +290,7 @@ function laco(): void {
     // Modo "pular anos": roda o máximo possível, avisando o progresso.
     let k = 0;
     // Ninguém está vendo: todos podem viver em passos maiores.
-    sim.olhar = { x: 0, z: 0, raio: 0 };
+    sim.olhar = { ...vista(), raio: 0 };
     if (pararPulo) ticksPulo = 0;
     while (ticksPulo > 0) {
       sim.passo(ESCALA_PULO);
@@ -276,6 +307,7 @@ function laco(): void {
     });
     if (ticksPulo === 0) {
       sim.olhar = sim.globo ? vista() : null;
+      sim.arrumarMultidao();
       // As ideias dos anos pulados não viram balão (já passaram).
       sim.baloesNovos();
       sim.efeitos = [];
@@ -285,6 +317,9 @@ function laco(): void {
     }
     return;
   }
+
+  // Chegando num lugar cheio, os povos aparecem em poucas voltas, mesmo com o tempo parado.
+  if (sim.faltaTrazer) sim.arrumarMultidao();
 
   // Acima de 20x, cada tick vale mais tempo (no máximo 200 ticks por segundo real).
   // Num corpo, os passos são mais curtos: ele responde mais rápido ao dedo.
@@ -352,12 +387,13 @@ function comecar(nova: Simulacao, id: string, config: ConfigMundo, criadoEm: num
   // O jogo fechou com o jogador num corpo: a pessoa segue a vida, com a lembrança.
   soltar(sim);
   for (const u of marcados) sim.marcados.add(u);
-  const mais = sim.membros.reduce((m, l, g) => (l.length > sim!.membros[m].length ? g : m), 0);
+  const mais = sim.grupos.reduce((m, g) => (sim!.tamanho(g.id) > sim!.tamanho(m) ? g.id : m), 0);
   const g = sim.grupos[mais];
   const casa: [number, number] = sim.tempo > 0 && g ? [g.x, g.z] : sim.casa;
   if (sim.globo) {
     olhar = { x: casa[0], z: casa[1], dist: 200 };
     sim.olhar = vista();
+    sim.arrumarMultidao();
     enviar({ tipo: 'mundoPronto', config, mapa: null, casa });
   } else mandarMapa(sim, config);
   versaoAparenciaEnviada = -1;
@@ -387,7 +423,7 @@ async function salvar(): Promise<void> {
     return;
   }
   try {
-    const resumo = { ...mundo, tempo: sim.tempo, populacao: sim.pessoas.vivos, salvoEm: Date.now() };
+    const resumo = { ...mundo, tempo: sim.tempo, populacao: sim.populacao, salvoEm: Date.now() };
     await gravarMundo(resumo, fotografar(sim));
     enviar({ tipo: 'salvo' });
   } catch (e) {
@@ -419,7 +455,10 @@ self.onmessage = (ev: MessageEvent<MsgParaSim>) => {
         // Andou bastante: as trilhas do lugar novo vão já.
         if (Math.abs(msg.x - olhar.x) + Math.abs(msg.z - olhar.z) > 150) ultimoTrilhas = -1e9;
         olhar = msg;
-        if (sim) sim.olhar = vista();
+        if (!sim || ticksPulo > 0) break;
+        sim.olhar = vista();
+        // Quem a câmera alcança já aparece vivendo, mesmo com o tempo parado.
+        sim.arrumarMultidao();
         break;
       case 'abrirMundo':
         void abrir(msg.id);
@@ -445,7 +484,7 @@ self.onmessage = (ev: MessageEvent<MsgParaSim>) => {
         if (sim && ticksPulo === 0) pular(msg.anos);
         break;
       case 'detalhes':
-        if (sim) enviar({ tipo: 'detalhes', uid: msg.uid, detalhes: sim.detalhes(msg.uid) });
+        if (sim) mostrarPessoa(sim, msg.uid);
         break;
       case 'construcao':
         if (sim) enviar({ tipo: 'construcao', construcao: verConstrucao(sim, msg.lugar) });
@@ -485,12 +524,14 @@ self.onmessage = (ev: MessageEvent<MsgParaSim>) => {
         break;
       case 'plantarIdeia':
         if (sim) {
+          acordarAlvo(sim, msg.alvo);
           const r = plantarIdeia(sim, msg.ideia, msg.alvo);
           enviar({ tipo: 'ideiaPlantada', texto: r.texto, resultados: r.resultados });
         }
         break;
       case 'plantarFrase':
         if (sim) {
+          acordarAlvo(sim, msg.alvo);
           const r = plantarResolvida(sim, msg.ideia, msg.alvo, msg.veredito, msg.falas);
           enviar({ tipo: 'ideiaPlantada', texto: r.texto, resultados: r.resultados });
         }
@@ -503,6 +544,7 @@ self.onmessage = (ev: MessageEvent<MsgParaSim>) => {
         break;
       case 'encarnar':
         if (sim && ticksPulo === 0) {
+          sim.acordar({ uid: msg.uid });
           encarnar(sim, msg.uid);
           enviarCorpo();
         }
@@ -538,6 +580,8 @@ self.onmessage = (ev: MessageEvent<MsgParaSim>) => {
         break;
       case 'nascer':
         if (sim && !sim.encarnado && ticksPulo === 0) {
+          if (msg.mae) sim.acordar({ uid: msg.mae });
+          else if (msg.povo !== undefined && msg.povo >= 0) sim.acordar({ grupo: msg.povo });
           const uid = renascer(sim, msg.mae, msg.povo);
           // A tela precisa conhecer o bebê antes de entrar no corpo dele.
           enviarQuadro(performance.now());
@@ -555,6 +599,8 @@ self.onmessage = (ev: MessageEvent<MsgParaSim>) => {
           const p = sim.pessoas;
           const pessoas: { uid: number; nome: string }[] = [];
           for (let i = 0; i < p.usados; i++) if (p.vivo[i]) pessoas.push({ uid: p.uid[i], nome: p.nomes[i] });
+          const m = sim.multidao;
+          m.fichas.forEach((f, q) => f && pessoas.push({ uid: m.uid[q], nome: f.nome }));
           const grupos = sim.grupos.filter((g) => g.ativo).map((g) => ({ id: g.id, nome: g.nome }));
           enviar({ tipo: 'nomes', pessoas, grupos, ideias: resumoIdeias(sim) });
         }
@@ -568,7 +614,7 @@ self.onmessage = (ev: MessageEvent<MsgParaSim>) => {
             tipo: 'descobertas',
             lista: sim.descobertas(),
 
-            populacao: sim.pessoas.vivos,
+            populacao: sim.populacao,
           });
         break;
     }

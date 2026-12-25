@@ -55,6 +55,7 @@ export function surgirPovos(s: Simulacao): void {
   const p = s.pessoas;
   const habitadas = new Set<Parte>();
   for (let i = 0; i < p.usados; i++) if (p.vivo[i]) habitadas.add(parteDoMundo(p.x[i], p.z[i]));
+  for (const g of s.multidao.resumos.keys()) habitadas.add(parteDoMundo(s.grupos[g].x, s.grupos[g].z));
   for (const parte of ['americas', 'australia', 'velho'] as const) {
     if (habitadas.has(parte)) continue;
     const { nome, lugares } = TERRAS[parte];
