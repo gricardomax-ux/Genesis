@@ -1,0 +1,210 @@
+# lugar: o mínimo de peças para ele funcionar (o resto é gosto de quem constrói)
+Chão onde se cata: chão limpo
+Barreiro: rampa, estrado
+Pedreira de mão: rampa 2, escora 2
+Salina: canal 2, chão limpo 4
+Pedreira com guindaste: rampa 2, guindaste montado, faixa de pedra
+Pedreira com explosivo: rampa 3, guindaste montado 2, parede 4, telhado
+Cova rasa: rampa
+Poço de mina: túnel escavado, escora 4, cobertura leve
+Mina com galerias escoradas: túnel escavado 4, escora 12, polia de puxar, luz 4
+Mina com bomba e trilho: túnel escavado 8, escora 20, bomba 2, motor a vapor, caldeira fechada, chaminé, trilho no chão 6
+Mina moderna: túnel escavado 12, escora 30, caixa que sobe, luz 20, faixa de asfalto, caixa de energia
+Mata de catar galho: chão limpo
+Clareira de corte: chão limpo 2, estrado
+Serraria de mão: estaca 4, cobertura leve, bancada 2
+Serraria a água: roda na água, parede 4, telhado, bancada 2
+Oficina de papel: tacho 2, prensa grande, parede 4, telhado
+Fábrica de papel: caldeira fechada, motor a vapor, tanque de mistura 2, rolo de aço 4, chaminé, parede 8, telhado 2
+Monte de lenha: estrado
+Carvoaria: fogueira 2, chão limpo 2
+Coqueria: fornalha 8, chaminé 2, faixa de terra 2
+Campo de poços: torre 3, bomba 3, tanque de combustível
+Refinaria: torre de destilar 4, tanque de combustível 6, cano 12, chaminé 3
+Tanques de combustível: tanque de combustível 3, cano 2, muro grosso
+Cano de longa distância: cano 30, bomba 4
+Plataforma no mar: coluna 6, piso 3, torre, guindaste montado 2, tanque de combustível
+Fogueira de bater metal: fogueira, pedra de bater
+Forno de cobre: fornalha, chaminé, estrado
+Casa de fundição: fornalha 2, chaminé, bancada, telhado, coluna 4
+Forno de ferro: fornalha, chaminé, sopro 2, estrado
+Ferraria da vila: fornalha, sopro, chaminé, pedra de bater, telhado, coluna 4
+Alto-forno da cidade: torre de fundir, sopro 4, chaminé, rampa, parede 6, telhado
+Usina de aço: panela de aço 2, torre de fundir 2, chaminé 4, trilho no chão 4, guindaste montado 2, parede 12, telhado 3
+Laminação de chapas e vigas: rolo de aço 6, fornalha 2, chaminé 2, motor a vapor, caldeira fechada, parede 10, telhado 3
+Fábrica de alumínio: forno a eletricidade 8, caixa de energia 3, parede 10, telhado 3
+Fornos elétricos: forno a eletricidade 4, caixa de energia 2, guindaste montado, parede 8, telhado 2
+Fogueira de queimar pote: fogueira, chão limpo
+Olaria: fornalha 2, chaminé, bancada 2, telhado, coluna 4
+Forno de cal: fornalha 2, chaminé, rampa
+Vidraria: fornalha 2, sopro, chaminé, bancada 2, parede 4, telhado
+Forno de vidro antigo: fornalha, sopro, chaminé
+Casa de porcelana: fornalha 3, sopro, chaminé 2, bancada 4, parede 6, telhado 2
+Forno de porcelana: fornalha 2, sopro, chaminé
+Fábrica de cimento: fornalha 4, chaminé 3, motor a vapor, caldeira fechada, estrado 6, parede 8, telhado 2
+Forno de cimento: fornalha 2, chaminé 2, pedra de moer grande
+Canto de trabalho: bancada
+Oficina de carpinteiro: bancada 2, estrado, telhado, coluna 4
+Oficina de peças finas: bancada 3, janela 3, parede 4, telhado, porta
+Varal de peles: estaca 4
+Curtume: tacho 3, canal, cobertura leve, estaca 4
+Casa de tear: tear montado 2, parede 4, telhado, janela 2, porta
+Tecelagem a água ou a vapor: tear montado 20, janela 12, parede 10, telhado 3, piso 2
+Fábrica de roupa: máquina de fábrica 20, janela 12, parede 10, telhado 3, luz 20, andar
+Casa do inventor: bancada 2, pedra de bater, parede 4, telhado, janela 2, porta
+Oficina mecânica: torno 3, bancada 3, fornalha, chaminé, parede 6, telhado, portão grande
+Fábrica de máquinas: torno 10, máquina de fábrica 6, motor a vapor 2, caldeira fechada, chaminé 2, treliça 4, parede 14, telhado 4, trilho no chão
+Fábrica com linha de montagem: esteira 8, máquina de fábrica 12, motor elétrico grande 6, luz 30, treliça 8, parede 20, telhado 8, caixa de energia
+Barracão de montagem: bancada 4, polia de puxar 2, viga 4, parede 6, telhado 2, portão grande
+Fábrica com robôs: braço de robô 20, esteira 8, computador grande, luz 20, treliça 8, parede 20, telhado 8, caixa de energia 2
+Fogareiro de ervas: fogueira, bancada
+Banca do alquimista: torre de destilar, fornalha, bancada, parede 4, telhado
+Laboratório: tanque de mistura 3, bancada 4, janela 4, parede 4, telhado, porta
+Casa de ácido: tanque de mistura 3, chaminé, parede 4, telhado
+Fábrica química: tanque de mistura 8, torre de destilar 3, cano 10, chaminé 3, parede 10, telhado 3
+Fábrica de plástico: tanque de mistura 6, prensa grande 8, cano 10, caixa de energia, parede 12, telhado 4
+Fábrica de remédio: tanque de mistura 8, filtro de areia, câmara fria, bancada 10, parede 12, telhado 3, caixa de energia
+Bancada de eletricidade: bancada 3, janela 2, parede 4, telhado
+Fábrica de lâmpadas e motores: máquina de fábrica 8, fornalha 2, bancada 10, luz 12, parede 10, telhado 3
+Fábrica de rádio e televisão: bancada 20, esteira 2, luz 20, caixa de energia, parede 12, telhado 3
+Fábrica de silício: forno a eletricidade 4, tanque de mistura 4, caixa de energia 2, parede 10, telhado 3
+Sala limpa de chips: sala sem pó 2, bancada 6, tanque de mistura 2, filtro de areia, caixa de energia, parede 8, laje 2
+Fábrica de chips: sala sem pó 8, tanque de mistura 6, filtro de areia 2, caixa de energia 3, parede 16, laje 6
+Fábrica de bateria: tanque de mistura 6, esteira 4, caixa de energia 2, parede 14, telhado 5
+Montagem de eletrônicos: esteira 12, bancada 40, luz 40, parede 16, laje 6, caixa de energia
+Praia de fazer barco: estaca 6, rampa, estrado
+Estaleiro de madeira: rampa 2, escora 10, guindaste montado, cobertura leve 2, estrado 2
+Estaleiro de aço: rampa 2, guindaste montado 4, trilho no chão 2, treliça 4, parede 8, telhado 3
+Fábrica de locomotivas: trilho no chão 4, guindaste montado 2, torno 8, treliça 4, parede 12, telhado 4, portão grande 2
+Galpão do aviador: bancada 2, viga 4, parede 4, telhado, portão grande
+Fábrica de avião: treliça 10, guindaste montado 3, prensa grande 4, luz 30, parede 16, telhado 8, portão grande 3
+Fábrica de foguete: treliça 12, guindaste montado 4, sala sem pó, computador grande 2, parede 18, telhado 8, portão grande 2
+Arsenal: fornalha, pedra de bater 3, prateleira 4, muro grosso 4, telhado, grade
+Fábrica de armas: torno 10, máquina de fábrica 10, prateleira 6, muro grosso 4, parede 12, telhado 4
+Complexo secreto: máquina de fábrica 40, muro grosso 8, grade 6, tanque de mistura 8, computador grande, parede 20, laje 8
+Mato de coleta: chão limpo
+Campo de caça e pesca: chão limpo
+Roça: canteiro de terra 4
+Curral: cerca 6, estrado
+Campo irrigado: canteiro de terra 10, canal 4
+Fazenda: canteiro de terra 16, cerca 8, parede 4, telhado, estrado 2
+Fazenda com máquinas: canteiro de terra 60, torre de grão 2, parede 6, telhado 2, portão grande
+Estufa grande: parede de vidro 12, canteiro de terra 8, cano 4, viga 6
+Fogo de cozinhar: fogueira
+Pedra de moer: bancada
+Cozinha com forno: fornalha, chaminé, mesa, estrado
+Casa de cerveja e vinho: pote grande 6, tacho 2, parede 4, telhado
+Moinho da vila: pedra de moer grande, roda na água, parede 4, telhado, estrado 2
+Matadouro e frigorífico: câmara fria 3, polia de puxar 4, bancada 8, canal, parede 10, telhado 3, caixa de energia
+Fábrica de comida: tacho 6, caldeira fechada, chaminé, máquina de fábrica 4, prateleira 6, parede 8, telhado 2
+Depósito do povo: estrado 2
+Celeiro: estaca 4, piso, parede 4, telhado, estrado 3
+Galpão: coluna 6, viga 4, parede 4, telhado 2, prateleira 4
+Silo: torre de grão 2, rampa
+Armazém frio: câmara fria 6, parede 8, telhado 2, plataforma 2, caixa de energia
+Centro de distribuição: prateleira 40, esteira 6, plataforma 10, computador grande, parede 16, telhado 8, faixa de asfalto 2
+Beira do rio: chão limpo
+Poço de água: poço cavado, estaca 2
+Cisterna e aqueduto: arco 20, canal 20, caixa d'água
+Estação de tratamento de água: filtro de areia 4, bomba 2, caixa d'água 2, parede 4, telhado
+Rede de canos: cano 40, bomba 2, caixa d'água
+Monte de lixo: chão limpo
+Vala: canal 2
+Galeria de esgoto: arco 10, canal 10, fossa
+Estação de esgoto: filtro de areia 4, bomba 3, fossa 4, caixa de energia, parede 4, telhado
+Aterro e reciclagem: fossa 6, rampa 2, prensa grande, faixa de asfalto, cerca 8
+Trilha: chão limpo
+Caminho de terra: faixa de terra 10
+Estrada de pedra: faixa de pedra 20, canal 4
+Rodovia de asfalto: faixa de asfalto 40, canal 8
+Posto e oficina de carro: tanque de combustível 2, bomba 2, coluna 4, telhado, bancada
+Tronco deitado: chão limpo
+Ponte de madeira: estaca 8, viga 6, escora 4, plataforma 4
+Ponte de pedra: arco 3, alicerce 4, faixa de pedra 4
+Ponte de ferro: treliça 6, alicerce 4, coluna 4, faixa de pedra 4
+Túnel de serra: túnel escavado 20, arco 20, escora 20, luz 10
+Ponte pendurada em cabos: torre 2, cabo esticado 12, alicerce 4, treliça 6
+Praia de encostar: chão limpo
+Cais de madeira: estaca 10, tablado na água 4
+Porto de pedra: tablado na água 8, muro grosso 6, guindaste montado 2, faixa de pedra 2
+Farol: alicerce, torre 3, luz 2
+Porto a vapor: tablado na água 14, muro grosso 10, guindaste montado 6, trilho no chão 4, plataforma 4, motor a vapor 2
+Porto de contêiner: tablado na água 20, guindaste montado 10, faixa de asfalto 8, luz 20, caixa de energia 2
+Canal com comportas: canal 20, comporta 6, muro grosso 10
+Linha de carroças em trilho: trilho no chão 10, plataforma 2
+Linha de trem a vapor: trilho no chão 60, caixa d'água 3, plataforma 4, torre
+Estação de trem: plataforma 4, trilho no chão 4, treliça 4, parede 6, parede de vidro 4, telhado 3, banco 6
+Linha de trem elétrico: trilho no chão 80, fio no poste 40, caixa de energia 4, plataforma 6
+Metrô da cidade: túnel escavado 40, trilho no chão 40, plataforma 10, fio no poste 20, luz 40, degrau 20
+Campo de pouso: pista longa, cobertura leve
+Aeroporto: pista longa 2, torre 2, antena alta, parede de vidro 8, telhado 4, luz 30, tanque de combustível 3
+Base espacial: plataforma 2, torre 2, tanque de combustível 6, antena alta 3, computador grande 4, muro grosso 4, laje 4
+Braço e bicho: chão limpo
+Roda-d'água no rio: roda na água, canal, estaca 4
+Casa de máquinas a vapor: caldeira fechada, motor a vapor, chaminé, bomba, parede 4, telhado
+Rede de gás da rua: cano 20, tanque de combustível, luz 20
+Usina de força a carvão: caldeira fechada 4, turbina 2, gerador grande 2, chaminé 3, trilho no chão 2, parede 12, telhado 4
+Barragem com usina: muro grosso 40, comporta 4, turbina 4, gerador grande 4, parede 4, laje 2
+Rede de postes e subestação: fio no poste 40, caixa de energia 4, cerca 4
+Usina nuclear do país: bloco do reator 2, turbina 4, gerador grande 4, chaminé 2, caixa de energia 4, muro grosso 8, laje 6
+Campo de sol e vento: placa de sol 40, pás no vento 6, torre 6, fio no poste 6, caixa de energia 2
+Fogo de sinal: fogueira, estrado
+Casa do mensageiro: parede 4, telhado, porta, cerca 2, esteira de dormir 2
+Linha de telégrafo: fio no poste 40, mesa 4, parede 4, telhado
+Central de telefone: fio no poste 20, mesa 10, parede 6, telhado 2
+Tipografia: prensa grande 4, bancada 4, prateleira 4, janela 4, parede 6, telhado 2
+Oficina do impressor: prensa grande, bancada 2, prateleira, parede 4, telhado, janela 2
+Torre de rádio e TV: antena alta 3, caixa de energia, parede 4, telhado
+Torre de celular: antena alta, computador grande, caixa de energia, cerca 4
+Centro de dados: computador grande 60, câmara fria 6, caixa de energia 4, muro grosso 4, laje 4
+Cabo no fundo do mar: cabo esticado 60, parede 4, telhado, computador grande 2
+Abrigo de galhos em pé: estaca 2, cobertura leve, parede leve
+Cabana de estacas: estaca 6, parede 4, telhado, porta, esteira de dormir 2
+Casa de barro da vila: estaca 4, parede 4, telhado, porta, janela, esteira de dormir 4
+Casa de tijolo da cidade: alicerce, parede 6, telhado 2, porta, janela 4, piso, chaminé
+Prédio de andares: alicerce 4, andar 4, parede 16, telhado 2, janela 20, degrau 4, porta 2
+Casa ligada às redes: alicerce 2, parede 8, telhado 2, porta 2, janela 6, piso 3, cano 4, luz 8
+Torre de vidro e aço: alicerce 12, coluna 16, andar 30, parede de vidro 60, caixa que sobe 4, cano 20, luz 60
+Obra no braço: rampa, estrado
+Canteiro de pedra: rampa 3, escora 8, estrado 4
+Canteiro com máquinas: guindaste montado 2, escora 20, estrado 6, faixa de asfalto
+Chão de troca: chão limpo
+Praça da feira: chão limpo 4, cobertura leve 6, balcão 6
+Rua de lojas: parede 12, telhado 4, porta 4, balcão 4, prateleira 6, faixa de pedra 2
+Casa da moeda: fornalha, pedra de bater 2, muro grosso 4, telhado, porta
+Casa do banco: muro grosso 4, telhado, porta, balcão 2, cofre, grade
+Supermercado de bairro: prateleira 20, câmara fria 3, balcão 6, porta 2, parede de vidro 2, parede 6, telhado 3, luz 20
+Roda do conselho: banco 6
+Casa do chefe: estaca 6, parede 6, telhado 2, porta, banco 4, enfeite 2
+Palácio: alicerce 6, parede 20, arco 6, coluna 12, telhado 6, janela 20, portão grande, enfeite 10
+Tribunal e prisão: alicerce 2, muro grosso 6, telhado 2, grade 6, mesa 2, banco 8, porta 2
+Quartel dos bombeiros: parede 6, telhado 2, portão grande 2, torre, caixa d'água
+Sede do governo: alicerce 6, andar 2, coluna 12, parede 16, telhado 4, janela 20, mesa 20, banco 20
+Cerca de espinho: cerca 10
+Paliçada: estaca 40, vala funda 4, porta 2
+Muralha com portão: muro grosso 40, torre 6, portão grande 2
+Quartel: parede 10, telhado 3, esteira de dormir 40, prateleira 6, cerca 6
+Forte com canhões: muro grosso 20, ponto de canhão 8, torre 4, portão grande, vala funda 4
+Base militar: pista longa, parede 20, telhado 8, antena alta 2, grade 10, tanque de combustível 3
+Roda da fogueira: fogueira, banco 4
+Casa de quem anota: parede 4, telhado, janela, mesa, estrado
+Escola da vila: parede 4, telhado, porta, janela 3, banco 8, quadro de ensinar
+Casa dos livros: parede 8, telhado 2, janela 6, estante de livros 12, mesa 4
+Universidade da cidade: alicerce 4, parede 20, telhado 6, janela 24, banco 60, quadro de ensinar 8, estante de livros 20, mesa 20
+Observatório: alicerce, parede 4, cúpula, aparelho de ver
+Centro de pesquisa: parede 16, laje 4, janela 20, bancada 20, aparelho de ver 6, luz 30, caixa de energia
+Canto do doente: esteira de dormir, cobertura leve
+Casa de cura: esteira de dormir 4, parede 4, telhado, mesa, porta
+Hospital da cidade: alicerce 2, parede 10, telhado 3, janela 12, esteira de dormir 30, mesa 4, porta 2
+Hospital com cirurgia: alicerce 6, andar 4, parede 24, janela 40, esteira de dormir 100, mesa de operar 6, aparelho de ver 4, cano 12, luz 40, caixa de energia
+Sala de operação: mesa de operar, janela 2, parede 4, telhado, tacho
+Chão dos mortos: cova 4
+Pedra sagrada: altar
+Casa de oração: parede 4, telhado, porta, altar, banco 6
+Templo da cidade: alicerce 6, coluna 16, muro grosso 8, telhado 4, altar 2, degrau 6, enfeite 8
+Terreiro de festa: chão limpo 3, fogueira
+Ateliê: parede 4, telhado, janela 2, bancada 2
+Teatro da cidade: palco, arquibancada 6, parede 6, degrau 4
+Campo de jogo com arquibancada: chão limpo 6, arquibancada 10, cerca 4
+Cinema: tela, banco 60, parede 6, telhado 2, porta 2
+Parque com brinquedos: treliça 8, motor elétrico grande 4, luz 40, cerca 8, enfeite 12

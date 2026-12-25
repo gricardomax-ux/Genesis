@@ -52,7 +52,7 @@
 4. Fábrica de cimento < cimento moderno; *Pedreira com guindaste / *Pedreira com explosivo; *Casa de máquinas a vapor | 120 | pedreira com ferrovia | concreto, concreto armado
 4. Forno de cimento < cal; forno quente; carvão mineral; *Forno de cal | 15 | pedreira | cimento moderno
 == Oficinas de mão | Fazem o objeto do dia a dia | Cada um só tem o que sabe fazer sozinho
-1. Canto de trabalho | 1 | sombra ou beira do fogo | ferramenta de pedra, pedra polida, corda, cola, lança, machado, arco e flecha, armadilha, anzol, rede de pesca, lamparina, vela, agulha, pilão, broca de arco, cesto, couro, fuso, fio, roupa de pele, botão, costura, faca, fole, martelo, alavanca, eixo, trenó, tronco cavado, jangada, remo, canoa, escudo, colar, cama, boneco e brinquedo, jogo de tabuleiro, bola, lã, sabão, sapato, tinta de planta, tinta mineral, pintura, flauta e tambor, corneta, estátua, cosmético, rampa e rolos, tinta de escrever, pena de escrever
+1. Canto de trabalho < pedra | 1 | sombra ou beira do fogo | ferramenta de pedra, pedra polida, corda, cola, lança, machado, arco e flecha, armadilha, anzol, rede de pesca, lamparina, vela, agulha, pilão, broca de arco, cesto, couro, fuso, fio, roupa de pele, botão, costura, faca, fole, martelo, alavanca, eixo, trenó, tronco cavado, jangada, remo, canoa, escudo, colar, cama, boneco e brinquedo, jogo de tabuleiro, bola, lã, sabão, sapato, tinta de planta, tinta mineral, pintura, flauta e tambor, corneta, estátua, cosmético, rampa e rolos, tinta de escrever, pena de escrever
 2. Oficina de carpinteiro < machado; pedra polida / serra; *Clareira de corte | 3 | vila | carpintaria, serra, roda, roda com raios, carroça, canga, arado de madeira, mesa e cadeira, armário, engrenagem, polia, esquadro, nível d'água, balança, régua de desenho, prensa, instrumento musical, sela, arreio, besta, catapulta, carro de guerra, vela de barco, leme, roda de fiar, carimbo de madeira, relógio d'água, pipa, bigorna
 3. Oficina de peças finas < latão; ferraria; geometria; *Ferraria da vila | 5 | cidade | parafuso, torno de metal, régua fina, relógio mecânico, peso e escapamento, relógio de pêndulo, relógio de bolso, relógio de navio, bússola, astrolábio, lente, óculos, luneta, telescópio, microscópio, termômetro, barômetro, joia, agulha de aço, periscópio, estetoscópio, carta de baralho, lápis, piano, pistão, bomba d'água, prótese, máquina de calcular, guarda-chuva, balão, planador, correia
 == Fio, couro e roupa | Vestem o povo e dão correia, vela e saco | Todos passam o tempo costurando pele
@@ -207,8 +207,8 @@
 == Mandar, julgar e proteger | Dão ordem quando já não se conhece todo mundo | Cada briga vira vingança de família
 1. Roda do conselho < conselho | 0 | centro do acampamento |
 2. Casa do chefe < chefe; *Casa de barro da vila | 3 | vila |
-3. Palácio < rei; *Canteiro de pedra | 80 | capital |
-3. Tribunal e prisão < juiz; prisão; *Casa de tijolo da cidade | 15 | cidade |
+3. Palácio < rei; portão; *Canteiro de pedra | 80 | capital |
+3. Tribunal e prisão < juiz; prisão; ferraria; *Casa de tijolo da cidade | 15 | cidade |
 3. Quartel dos bombeiros < bombeiro; *Poço de água / *Rede de canos | 10 | cidade |
 4. Sede do governo < votação; imposto; *Prédio de andares | 100 | capital |
 == Defesa | Segura ataque e guarda a tropa | Um só ataque acaba com o povo
@@ -227,7 +227,7 @@
 4. Observatório < telescópio; *Universidade da cidade | 5 | alto do morro |
 5. Centro de pesquisa < física quântica; *Universidade da cidade; *Rede de postes e subestação; *Laboratório | 300 | cidade grande | física nuclear, ciência dos materiais, transistor, silício puro, laser, computador, programa de computador, linguagem de programação, sala limpa, filtro de ar, fibra óptica, rede de computadores, relógio atômico, GPS, combustível de foguete, leitura do DNA, robô de fábrica
 == Curar | Faz mais gente viver até ficar velha | Uma febre leva metade das crianças
-1. Canto do doente | 1 | perto do fogo | ajuda no parto, parteira
+1. Canto do doente < folha | 1 | perto do fogo | ajuda no parto, parteira
 2. Casa de cura < remédio de ervas; *Cabana de estacas / *Casa de barro da vila | 2 | vila | cirurgia antiga, estudo do corpo, dentista
 3. Hospital da cidade < hospital; *Casa de tijolo da cidade; *Poço de água | 30 | cidade | limpeza das mãos, fervura contra germes
 5. Hospital com cirurgia < cirurgia limpa; *Rede de canos; *Rede de postes e subestação | 300 | cidade | raio X, transfusão de sangue, ambulância, transplante, ressonância

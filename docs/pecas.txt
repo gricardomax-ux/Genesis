@@ -1,0 +1,120 @@
+# @ Grupo
+# peça < saber que pede | materiais que servem (qualquer um) | o que faz | o que muda se usar mais
+@ Chão e base
+chão limpo | o próprio chão | lugar plano para o resto | cabe mais coisa em volta
+estaca | galho / madeira | prende no chão | aguenta mais vento, gasta mais madeira
+alicerce < muro de pedra | pedra / tijolo / concreto | segura peso sem afundar | pode subir mais alto
+piso < cabana | madeira / tábua / pedra / tijolo / azulejo / concreto | tira do chão molhado | mais espaço, menos doença
+degrau | madeira / pedra / tijolo / concreto | sobe a pé | chega mais alto
+rampa | areia / pedra / madeira / concreto | sobe carga e roda | mais comprida, menos esforço
+canteiro de terra | água | terra revolvida para plantar | mais comida, mais trabalho
+@ Paredes e aberturas
+parede leve | galho / folha / pele / tecido | corta o vento | fecha melhor, mas o fogo pega
+parede < cabana | argila / tijolo cru / madeira / tábua / pedra / tijolo / concreto / chapa de aço | protege do frio e do ladrão | mais grossa: segura calor e ataque, custa tempo
+parede de vidro < vidro plano | vidro plano | deixa entrar luz e calor | mais claro, quebra fácil
+muro grosso < muro de pedra | pedra / tijolo / concreto | segura ataque e enchente | demora anos, quase não cai
+cerca | galho / madeira / arame | separa bicho e gente | cerca uma área maior
+porta < cabana | pele / madeira / tábua / ferro / vidro plano | entra e fecha | passa mais gente, segura menos ataque
+portão grande < portão | tábua / ferro / aço | passa carroça e navio | passa mais rápido, vira ponto fraco
+janela < cabana | madeira / vidro plano | luz e ar | mais saúde, mais frio no inverno
+@ Segurar peso
+coluna | madeira / pedra / tijolo / ferro fundido / viga de aço / concreto armado | leva o peso ao chão | aguenta mais andares
+viga < cabana | madeira / ferro fundido / viga de aço / concreto armado | atravessa o vão | vão maior sem parede no meio
+escora < machado | madeira / viga de aço | segura terra e obra | menos desabamento
+arco < arco de pedra | pedra / tijolo / concreto | vence vão grande com pedra | passa rio mais largo
+treliça < engenharia | madeira / ferro fundido / viga de aço | vão enorme com pouco peso | cobre galpão e ponte longa
+cabo esticado < corda | corda / cabo de aço | pendura o peso | ponte mais longa, balança mais
+andar < carpintaria | madeira / viga de aço / concreto armado | mais um piso em cima | mora mais gente; sem base, cai
+@ Cobrir
+cobertura leve | folha / galho / pele / tecido | sombra e pouca chuva | troca todo ano
+telhado < cabana | folha / telha / tábua / chapa de aço | chuva não entra | mais inclinado escorre melhor
+cúpula < arco de pedra | pedra / tijolo / concreto | cobre um salão sem coluna | impressiona, é difícil de acertar
+laje < concreto armado | concreto armado | teto que vira piso | permite subir mais
+túnel escavado < mineração | pedra | passagem por dentro da terra | vai mais fundo, pede mais escora
+@ Fogo e calor
+fogueira < fogo | galho / madeira | luz, calor e comida | mais quente, risco de incêndio
+fornalha < forno | argila / tijolo / tijolo refratário | guarda o calor | derrete mais de uma vez
+chaminé < forno | argila / pedra / tijolo / aço | puxa o ar e tira a fumaça | mais quente, come mais carvão
+sopro < fole | couro / ferro | empurra ar no fogo | mais quente, precisa de mais braço
+torre de fundir < alto-forno | tijolo refratário / tijolo | metal sai líquido dia e noite | mais metal, não pode apagar
+panela de aço < sopro de ar no ferro | tijolo refratário | transforma ferro em aço | mais aço por dia
+tacho < pote de barro | cerâmica / cobre / ferro | ferve e mistura | faz mais de uma vez
+forno a eletricidade < forno elétrico | aço / tijolo refratário | calor limpo e exato | mais liga, muita energia
+torre de destilar < destilação | cerâmica / cobre / aço | separa líquidos | sai mais puro
+@ Água
+poço cavado < ferramenta de pedra | pedra / tijolo / madeira | alcança água funda | não seca no verão
+canal < ferramenta de pedra | argila / pedra / tijolo / concreto | leva água aberta | rega mais longe
+cano < cano de metal | cerâmica / chumbo / ferro / plástico | leva água fechada | chega em mais casas
+bomba < bomba d'água | cobre / ferro / aço | faz a água subir | sobe mais alto
+caixa d'água < argamassa | pedra / tijolo / concreto / aço | guarda água | aguenta mais dias de seca
+comporta < portão | madeira / ferro / aço | abre e fecha a água | controla enchente
+filtro de areia < tratamento da água | areia | limpa a água | menos doença
+fossa < ferramenta de pedra | pedra / tijolo / concreto | recebe a sujeira | enche mais devagar
+@ Força
+polia de puxar < polia | madeira / ferro | levanta peso | levanta mais com menos gente
+roda na água < roda-d'água | madeira / ferro | gira com o rio | mais força, pede mais rio
+pás no vento < moinho de vento | tecido / madeira / fibra de carbono / fibra sintética | gira com o vento | mais força quando venta
+caldeira fechada < caldeira | cobre / ferro / aço | faz vapor | mais força; malcuidada, explode
+motor a vapor < máquina a vapor | ferro fundido / aço | gira sem rio nem vento | move mais máquinas, come carvão
+turbina < turbina a vapor / usina de rio | aço | gira muito rápido | mais energia
+gerador grande < gerador | cobre | vira movimento em energia | acende mais casas
+motor elétrico grande < motor elétrico | cobre | gira onde chega fio | move mais máquinas
+fio no poste < rede elétrica / telégrafo | arame / cabo de aço | leva energia ou recado | vai mais longe
+caixa de energia < transformador | aço / ferro | ajusta a força do fio | aguenta mais casas
+placa de sol < painel solar | vidro plano | energia do sol | mais energia de dia
+bloco do reator < usina nuclear | concreto armado | calor sem fogo | energia para um país; erro é desastre
+@ Trabalhar
+bancada | pedra / madeira / tábua | apoio para fazer coisas | trabalha mais gente junta
+pedra de bater < martelo | pedra / ferro | bate metal | mais ferreiros ao mesmo tempo
+pedra de moer grande < pilão | pedra | vira grão em farinha | mais farinha, mais força
+tear montado < tear | madeira / ferro | faz tecido | mais pano por dia
+prensa grande < prensa | madeira / ferro / aço | aperta e carimba | mais cópias e chapas
+torno < torno de metal / torno de oleiro | madeira / ferro / aço | faz peça redonda e igual | mais peças certas
+rolo de aço < laminação | ferro fundido / aço | achata o metal quente | chapa mais fina
+máquina de fábrica < fábrica | ferro fundido / aço | repete o mesmo trabalho | produz mais, cansa mais gente
+esteira < linha de montagem | borracha vulcanizada / aço | leva a peça até a pessoa | mais rápido, trabalho mais chato
+braço de robô < robô de fábrica | aço / alumínio | trabalha sem parar | produz mais, emprega menos
+sala sem pó < sala limpa | plástico / vidro plano | nada suja a peça | menos peça perdida
+tanque de mistura < química | garrafa de vidro / aço / aço inox | junta líquidos com cuidado | faz mais, vaza pior
+@ Guardar
+estrado | galho / madeira / tábua | tira a carga do chão molhado | guarda mais
+prateleira < carpintaria | madeira / aço | guarda em altura | cabe mais no mesmo lugar
+pote grande < pote de barro | cerâmica | guarda grão e bebida | dura mais meses
+torre de grão < concreto / chapa de aço | concreto / chapa de aço | grão seco e longe do rato | aguenta um ano ruim
+câmara fria < geladeira | aço / plástico | comida não estraga | guarda mais, gasta energia
+tanque de combustível < chapa de aço / ferro fundido | chapa de aço / ferro fundido | guarda óleo e gás | guarda mais, o fogo é pior
+cofre < fechadura | ferro / aço | guarda valor | mais difícil de roubar
+@ Carregar e passar
+faixa de terra < ferramenta de pedra | areia / pedra / argila | caminho firme | passa mais gente
+faixa de pedra < estrada | pedra | roda não atola | anda na chuva
+faixa de asfalto < asfalto | asfalto | carro corre | passa mais carro
+pista longa < estrada | areia / concreto / asfalto | avião pousa | recebe avião maior
+trilho no chão < trilho | ferro fundido / aço | carga pesada rola fácil | mais trens
+plataforma < ferramenta de pedra | madeira / pedra / concreto | sobe e desce carga | carrega mais ao mesmo tempo
+tablado na água < carpintaria | madeira / pedra / concreto | o barco encosta | recebe navio maior
+guindaste montado < guindaste | madeira / ferro / aço | tira carga do navio e ergue parede | descarrega mais rápido
+caixa que sobe < elevador | aço | leva gente aos andares | espera menos
+@ Gente
+esteira de dormir | folha / pele / tecido | dorme | cabe mais gente
+banco < ferramenta de pedra | pedra / madeira | senta e conversa | junta mais gente
+mesa < ferramenta de pedra | pedra / madeira | come, escreve, atende | atende mais gente
+balcão < troca | pedra / madeira / vidro plano | vende e recebe | fila menor
+estante de livros < livro copiado à mão / livro impresso | madeira / aço | guarda o saber | menos saber se perde
+quadro de ensinar < escola | pedra / madeira | mostra para muitos | ensina mais crianças
+arquibancada < carpintaria / concreto | madeira / pedra / concreto | muita gente vê | mais alegria e mais briga
+palco | pedra / madeira | todos veem uma pessoa | aparece mais
+altar < ritual | pedra / madeira / mármore | lugar da fé | mais fé, ou mais poder para quem manda
+cova < enterro | pedra / madeira | guarda os mortos | lembra mais gente
+luz < fogo | lamparina / vela / tocha / lâmpada / LED | trabalha de noite | rende mais, dorme menos
+enfeite | ocre / concha / pedra / folha / vidro / ouro trabalhado | mostra quem somos | orgulho e inveja
+@ Defender e vigiar
+vala funda < ferramenta de pedra | água / madeira | atrasa o inimigo | mais difícil de atravessar
+torre < muro de pedra / cabana | madeira / pedra / tijolo / aço | vê longe | vê mais longe; sem base, cai
+ponto de canhão < canhão | pedra / concreto | atira de dentro | defende mais lados
+antena alta < antena | aço | fala longe sem fio | alcança mais longe
+grade < arame / ferraria | ferro / aço | prende e protege | mais segura
+@ Aparelhos
+tela < televisão / filme de cinema | tecido / vidro plano | mostra imagem | mais gente vê
+computador grande < computador | aço / plástico | calcula | calcula mais, esquenta mais
+aparelho de ver < telescópio / microscópio / raio X | latão / aço | vê o que o olho não vê | descobre mais
+mesa de operar < cirurgia limpa / cirurgia antiga | madeira / aço | cuida por dentro | salva mais
