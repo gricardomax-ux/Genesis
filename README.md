@@ -108,6 +108,11 @@ No Android, abra o link no Chrome e use **⋮ → Adicionar à tela inicial** (o
   - Conhecimentos novos: cola de resina, machado com cabo, jangada, forno de barro e cobre. O tronco que boia leva à jangada; a pedra verde só escurece na fogueira, mas no forno com carvão escorre cobre.
   - A jangada é montada na margem, vai para a água e leva um pescador até o meio. O cobre vira machado e lança que quase não quebram.
   - Encarnado, em "Tentar algo novo", o jogador escolhe um material que está à mão e o que fazer com ele.
+- **Atualização: ideias viram tentativas.** Aceitar uma técnica não ensina mais na hora.
+  - Quem aceita começa pelo que falta saber, vai atrás do material (até longe, se não houver perto), tenta, erra, muda alguma coisa e tenta de novo. Pode acertar, desistir ou não achar o que precisa. O que cada técnica pede e como costuma dar errado fica em `sim/cultura/ensaios.ts`; o passo a passo, em `sim/ia/tentar.ts`.
+  - O povo lembra dos erros já vistos, e quem está por perto aprende um pouco. Falando com muita gente, uma pessoa de cada povo tenta.
+  - Frases livres podem pedir uma mistura ("misture resina com carvão") ou algo que o jogo não conhece ("uma roda"). A IA só conta o que daria errado e se é possível; a coisa nova entra na história e na memória do povo, sem efeito prático no mundo.
+  - Agricultura só se entende depois de ver a roça crescer. Na lupa há ideias prontas de experimentos.
 
 ## Como rodar
 

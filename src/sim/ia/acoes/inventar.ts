@@ -23,13 +23,14 @@ import type { Simulacao } from '../../simulacao';
 import { chegarNaFonte, colher, irBuscar, precisaParar, Tarefa } from '../oficio';
 import { fazerAqui, irPara, irParaAgua, Modo, terminar } from '../util';
 import { falta, IMPOSSIVEL, type DefAcao } from './tipos';
+import { antesDeTentar, emTentativa, verTentativa } from '../tentar';
 import { irGuardar } from './trabalho';
 
 /** Dias entre uma tentativa e outra da mesma pessoa, e entre as de um povo. */
 const DESCANSO = 1.2 * 600;
 const VEZ = 0.12 * 600;
 /** Até onde se vai para pôr algo na água. */
-const AGUA_PERTO = 160;
+export const AGUA_PERTO = 160;
 /** O que uma fornada pede e quanto tempo o forno fica aceso. */
 const MINERIO = 2;
 const CARVAO = 2;
@@ -42,7 +43,7 @@ export function fornoDoGrupo(s: Simulacao, g: number): number {
 }
 
 /** Onde se queima algo: no forno com carvão, se houver; senão, na fogueira. Devolve -1 se não há fogo. */
-function lugarDoFogo(s: Simulacao, g: number): { k: number; quente: boolean } {
+export function lugarDoFogo(s: Simulacao, g: number): { k: number; quente: boolean } {
   const forno = fornoDoGrupo(s, g);
   if (forno >= 0 && s.construcoes.quantos(deposito(s, g), M.Carvao) >= 1) return { k: forno, quente: true };
   return { k: s.fogueiraDoGrupo(g), quente: false };
@@ -81,7 +82,7 @@ export function verNoQueDeu(s: Simulacao, i: number, prova: Prova, quente: boole
 }
 
 export const experimentar: DefAcao = {
-  nome: ['Querendo testar uma coisa', 'Testando uma mistura'],
+  nome: ['Querendo testar uma coisa', 'Testando uma ideia'],
   idadeMin: 9,
   pontuar: (s, i) => {
     const p = s.pessoas;
@@ -102,17 +103,20 @@ export const experimentar: DefAcao = {
     p.provouEm[i] = s.tempo - DESCANSO * 0.7;
     if (dep < 0) return false;
     const fogo = lugarDoFogo(s, g);
-    const prova = escolherProva(
-      s,
-      {
-        tem: (m) => c.quantos(dep, m),
-        fogo: fogo.k >= 0,
-        agua: s.campoAgua.distanciaEm(c.x[dep], c.z[dep]) < AGUA_PERTO,
-      },
-      situacao(s, i, fogo.quente),
-      p.traco(i, T.Inteligencia) * (0.4 + p.traco(i, T.Criatividade)),
-      s.grupos[g].provas,
-    );
+    const mandada = emTentativa(s, i);
+    const prova = mandada
+      ? provaDoCodigo(mandada.passo!.prova)
+      : escolherProva(
+          s,
+          {
+            tem: (m) => c.quantos(dep, m),
+            fogo: fogo.k >= 0,
+            agua: s.campoAgua.distanciaEm(c.x[dep], c.z[dep]) < AGUA_PERTO,
+          },
+          situacao(s, i, fogo.quente),
+          p.traco(i, T.Inteligencia) * (0.4 + p.traco(i, T.Criatividade)),
+          s.grupos[g].provas,
+        );
     if (!prova) return false;
     s.ultimaProva.set(g, s.tempo);
     irBuscar(s, i, prova.a, { tarefa: Tarefa.Pegar, x: c.x[dep], z: c.z[dep], k: dep, custo: 0 });
@@ -138,8 +142,9 @@ export const experimentar: DefAcao = {
       if (f.k < 0) return void (irGuardar(s, i) || terminar(s, i));
       p.rumo[i] = rumoAte(p.x[i], p.z[i], s.construcoes.x[f.k], s.construcoes.z[f.k]);
     }
-    s.balao(p.uid[i], perguntaDaProva(prova));
-    fazerAqui(s, i, 14);
+    const o = emTentativa(s, i);
+    s.balao(p.uid[i], o ? antesDeTentar(o) : perguntaDaProva(prova));
+    fazerAqui(s, i, o ? 22 : 14);
   },
   fazer: (s, i, dt) => {
     const p = s.pessoas;
@@ -174,8 +179,9 @@ export const experimentar: DefAcao = {
       c.valor[fogo.k] = 30;
       c.versao++;
     }
-    const r = verNoQueDeu(s, i, prova, fogo.quente);
-    if (!r.entendeu) s.balao(p.uid[i], r.texto);
+    const o = emTentativa(s, i);
+    const r = o ? verTentativa(s, i, o, fogo.quente) : verNoQueDeu(s, i, prova, fogo.quente);
+    if ('entendeu' in r && !r.entendeu) s.balao(p.uid[i], r.texto);
     if (r.gasta) {
       p.carga[i] = p.cargaQtd[i] = 0;
       if (!deUmSo(prova.jeito)) c.mexer(dep, prova.b, -1);
@@ -186,6 +192,8 @@ export const experimentar: DefAcao = {
   },
   pensar: (s, i, indo) => {
     if (s.pessoas.tarefa[i] === Tarefa.Guardar) return 'Vou guardar isso. Nunca se sabe.';
+    const o = emTentativa(s, i);
+    if (o) return antesDeTentar(o);
     const prova = provaDoCodigo(s.pessoas.alvoRecurso[i]);
     return indo ? perguntaDaProva(prova) : `${nomeDaProva(prova)}... vamos ver.`;
   },

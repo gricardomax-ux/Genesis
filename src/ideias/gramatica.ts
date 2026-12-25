@@ -1,4 +1,4 @@
-import type { OrdemPedida } from '../shared/ordens';
+import type { OrdemPedida, Pedido } from '../shared/ordens';
 import { INTENSIDADES, INTENSIDADE_PADRAO, MODIFICADORES } from './partes';
 import { VERBOS, type TipoRelacao, type Verbo } from './verbos';
 import { ALVOS, alvoGrupo, alvoPessoa, type Alvo } from './alvos';
@@ -48,6 +48,8 @@ export interface IdeiaResolvida {
   alvoTexto: string;
   /** O que quem aceitar vai fazer (só nas frases livres; nas prontas, sai do efeito). */
   ordem?: OrdemPedida;
+  /** Uma mistura para testar, ou uma coisa nova que a frase pede (os conhecimentos ficam em `efeito`). */
+  tentar?: Omit<Pedido, 'ks'>;
   /** Quem aceitar passa a obedecer à voz em tudo. */
   juramento?: boolean;
 }
@@ -143,12 +145,14 @@ export function resolver(e: IdeiaEscolhida): IdeiaResolvida {
   const int = INTENSIDADES[e.int] ?? INTENSIDADES[INTENSIDADE_PADRAO];
   if (e.tipo === 'preset') {
     const p = PRESETS[e.id];
+    const efeito = lerEfeito(p.efeito);
     return {
       texto: textoIdeia(e),
       chave: crencaDePronta(p.texto),
       pensamento: ehAfirmacao(p.texto) ? p.texto : p.texto.split(':')[0],
       forca: int.forca,
-      efeito: lerEfeito(p.efeito),
+      efeito,
+      tentar: efeito.prova === undefined ? undefined : { prova: efeito.prova },
       contagio: 1,
       val: 1,
       verboTexto: '',

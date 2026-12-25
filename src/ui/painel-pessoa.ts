@@ -285,7 +285,7 @@ export class PainelPessoa {
         return `
           <div class="acao-atual">${escapar(d.acao)}</div>
           <div class="pensamento">“${escapar(d.pensamento)}”</div>
-          ${d.ordem ? `<div class="ordem"><b>Sua ordem:</b> “${escapar(d.ordem.texto)}”<span>${escapar(d.ordem.situacao)}</span></div>` : ''}
+          ${d.ordem ? `<div class="ordem"><b>Sua ordem:</b> “${escapar(d.ordem.texto)}”<span>${escapar(d.ordem.situacao)}</span>${d.ordem.licao ? `<span class="licao">${escapar(d.ordem.licao)}</span>` : ''}</div>` : ''}
           <div class="barras">${nec}</div>
           ${info.length ? `<div class="etiquetas">${info.map((x) => `<span>${x}</span>`).join('')}</div>` : ''}`;
       }

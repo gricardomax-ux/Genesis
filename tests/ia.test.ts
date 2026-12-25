@@ -1,3 +1,5 @@
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import Anthropic from '@anthropic-ai/sdk';
 import {
@@ -147,7 +149,46 @@ describe('pedido para a IA', () => {
 });
 
 describe('frase julgada na simulação', () => {
-  it('o veredito da IA vale: aceitar muda a pessoa, rejeitar não ensina nada', () => {
+  it('se a IA recusa o formato completo, o servidor pergunta de novo sem as tentativas', async () => {
+    const pedidos: { output_config: { format: { schema: { properties: object } } } }[] = [];
+    const api = createServer((req, res) => {
+      let corpo = '';
+      req.on('data', (d) => (corpo += d));
+      req.on('end', () => {
+        pedidos.push(JSON.parse(corpo));
+        const recusa = pedidos.length === 1;
+        res.writeHead(recusa ? 400 : 200, { 'content-type': 'application/json' });
+        res.end(
+          JSON.stringify(
+            recusa
+              ? { type: 'error', error: { type: 'invalid_request_error', message: 'Schema is too complex' } }
+              : {
+                  type: 'message',
+                  stop_reason: 'end_turn',
+                  content: [{ type: 'text', text: '{"ok":true}' }],
+                },
+          ),
+        );
+      });
+    });
+    await new Promise<void>((ok) => api.listen(0, '127.0.0.1', ok));
+    const { port } = api.address() as AddressInfo;
+    const r = await servidor.fetch(
+      new Request('http://localhost/', {
+        method: 'POST',
+        headers: { Origin: 'http://localhost:5173' },
+        body: JSON.stringify({ modo: 'pessoa', frase: 'faça uma roda', quem: 'Ana' }),
+      }),
+      { ANTHROPIC_API_KEY: 'teste', ANTHROPIC_BASE_URL: `http://127.0.0.1:${port}` },
+    );
+    api.close();
+    expect(await r.json()).toEqual({ ok: true });
+    const campos = pedidos.map((q) => Object.keys(q.output_config.format.schema.properties));
+    expect(campos[0]).toContain('tentativa');
+    expect(campos[1]).toEqual(campos[0].filter((n) => n !== 'tentativa'));
+  });
+
+  it('o veredito da IA vale: aceitar muda a pessoa, rejeitar não', () => {
     const s = new Simulacao(cfg('veredito'));
     const p = s.pessoas;
     const [a, b] = [0, 1];
@@ -157,8 +198,10 @@ describe('frase julgada na simulação', () => {
     const r2 = plantarResolvida(s, nao.ideia, { tipo: 'pessoa', uid: p.uid[b] }, nao.veredito);
     expect(r1.resultados).toEqual([{ uid: p.uid[a], resultado: 2, frase: 'Essa voz tem razão.' }]);
     expect(r2.resultados[0]).toMatchObject({ resultado: 0, frase: 'Não quero.' });
-    expect(p.sabe(a, K.Agricultura)).toBe(true);
-    expect(p.sabe(b, K.Agricultura)).toBe(false);
+    // Aceitar não ensina na hora: ela vai tentar.
+    expect(p.sabe(a, K.Agricultura)).toBe(false);
+    expect(s.ordens.get(p.uid[a])?.tentar?.ks).toEqual([K.Agricultura]);
+    expect(s.ordens.has(p.uid[b])).toBe(false);
     const id = s.crencas.lista.findIndex((c) => c.texto === 'Devemos plantar perto do rio');
     expect(p.crenca(a, id)).toBeCloseTo(0.75);
     expect(p.crenca(b, id)).toBeLessThan(0);

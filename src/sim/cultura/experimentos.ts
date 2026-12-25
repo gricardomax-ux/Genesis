@@ -5,41 +5,17 @@
  * vira entendimento de um conhecimento. O povo lembra do que já foi testado e não repete à toa.
  */
 import { M, MATERIAIS, N_MATERIAIS, PROPRIEDADES, type Propriedades } from '../../shared/materiais';
+import { codigoDaProva, Jeito, type Prova, provaDoCodigo } from '../../shared/provas';
 import type { Simulacao } from '../simulacao';
 import { K } from './conhecimentos';
 import { podeAprender } from './descobertas';
 
-/** O que se faz com as coisas. A ordem vale nos mundos salvos. */
-export const enum Jeito {
-  Bater,
-  Amarrar,
-  Fogo,
-  Agua,
-  Misturar,
-}
-const N_JEITOS = 5;
-/** No lugar do segundo material, quando é um só. */
-const SO = 31;
+export { codigoDaProva, Jeito, type Prova, provaDoCodigo };
 
-export interface Prova {
-  jeito: Jeito;
-  a: number;
-  /** -1 quando se testa uma coisa só. */
-  b: number;
-}
+const N_JEITOS = 5;
 
 /** Fogo e água pedem uma coisa só; o resto, duas. */
 export const deUmSo = (j: Jeito) => j === Jeito.Fogo || j === Jeito.Agua;
-
-export const codigoDaProva = ({ jeito, a, b }: Prova): number => {
-  const [x, y] = b < 0 ? [a, SO] : a <= b ? [a, b] : [b, a];
-  return jeito * 1024 + x * 32 + y;
-};
-export const provaDoCodigo = (c: number): Prova => ({
-  jeito: c >> 10,
-  a: (c >> 5) & 31,
-  b: (c & 31) === SO ? -1 : c & 31,
-});
 
 /** O que quem testa já sabe, e com que conta. */
 export interface Situacao {
@@ -212,7 +188,10 @@ function amarrando(a: number, A: Propriedades, b: number, B: Propriedades, s: Si
   if (tem(M.Galho) && a === b) return saida('Os galhos amarrados ficam em pé sozinhos.', [[K.Abrigo, 0.3]]);
   const mole = (m: number) => m === M.Folha || m === M.Palha || m === M.Casca || m === M.Fibra;
   if (mole(a) && mole(b))
-    return saida('Passando um por cima do outro, fica uma trama que segura coisas.', [[K.Cesto, 0.35]]);
+    return saida(
+      `${a === b ? iguais(a).replace(/^./, (l) => l.toUpperCase()) : `${O(a)} e ${o(b)}`}, um por cima do outro, viram uma trama que segura coisas.`,
+      [[K.Cesto, 0.35]],
+    );
   return saida(`${O(a)} amarrad${fim(a)} n${o(b)} não serve para nada.`);
 }
 
@@ -273,6 +252,9 @@ export function possiveis(meios: Meios): Prova[] {
           if (b < a || (a === b && (meios.tem(a) < 2 || jeito === Jeito.Misturar))) continue;
           const preso = (PROPRIEDADES[a].amarra ?? 0) >= 0.5 || (PROPRIEDADES[b].amarra ?? 0) >= 0.5;
           if (jeito === Jeito.Amarrar && !cipo && !preso) continue;
+          // Carvão com carvão, osso com osso: nem passa pela cabeça.
+          if (jeito === Jeito.Amarrar && a === b && !PROPRIEDADES[a].longo && !PROPRIEDADES[a].amarra)
+            continue;
           l.push({ jeito, a, b });
         }
   }

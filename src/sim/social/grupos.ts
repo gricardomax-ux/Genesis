@@ -35,6 +35,10 @@ export interface Grupo {
   potesAte: number;
   /** Misturas que este povo já testou (ver cultura/experimentos.ts), da mais velha à mais nova. */
   provas: number[];
+  /** Quantos erros este povo já viu ao tentar cada conhecimento: quem tenta depois não os repete. */
+  errosVistos: Record<number, number>;
+  /** Coisas que alguém daqui inventou e o jogo não conhece, com o que se viu. */
+  inventos: string[];
 }
 
 /** Campos novos de um grupo, com o valor de quem nunca viveu nada disso (serve para mundos antigos). */
@@ -45,6 +49,8 @@ export const GRUPO_NOVO = {
   ataqueSofrido: -1e9,
   potesAte: 0,
   provas: [] as number[],
+  errosVistos: {} as Record<number, number>,
+  inventos: [] as string[],
 };
 
 /** Nome do grupo com o artigo certo ("do Bando de Ana", "da Família de Beto"). */
@@ -162,6 +168,9 @@ export function trocarDeGrupo(s: Simulacao, i: number, g: number): void {
   const [de, para] = [s.grupos[antigo], s.grupos[g]];
   if (de && para && de !== para && de.provas.length)
     para.provas = [...new Set([...para.provas, ...de.provas])];
+  if (de && para && de !== para)
+    for (const [k, n] of Object.entries(de.errosVistos))
+      if (n > (para.errosVistos[+k] ?? 0)) para.errosVistos = { ...para.errosVistos, [k]: n };
   for (const uidFilho of p.filhos[i]) {
     const f = p.indiceDoUid(uidFilho);
     if (f >= 0 && p.idade[f] < 12 && p.bando[f] === antigo) p.bando[f] = g;

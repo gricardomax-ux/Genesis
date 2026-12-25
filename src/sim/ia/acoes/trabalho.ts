@@ -447,8 +447,13 @@ function desejos(s: Simulacao, i: number): [number, number, number][] {
   return l;
 }
 
+/** O que a pessoa saiu para buscar porque precisa para uma tentativa, ou -1. */
+const paraTentar = (s: Simulacao, i: number): number => s.ordens.get(s.pessoas.uid[i])?.passo?.buscar ?? -1;
+
 /** O desejo mais urgente: [material, quanto falta de 0 a 1 vezes a importância]. */
 function maiorDesejo(s: Simulacao, i: number): [number, number] {
+  const mandado = paraTentar(s, i);
+  if (mandado >= 0) return [mandado, 1];
   const d = deposito(s, s.pessoas.bando[i]);
   let melhor: [number, number] = [-1, 0];
   for (const [m, alvo, peso] of desejos(s, i)) {
@@ -483,7 +488,7 @@ export const juntar: DefAcao = {
   pontuar: (s, i) => {
     const p = s.pessoas;
     const g = s.grupos[p.bando[i]];
-    if (dist(g.x, g.z, p.x[i], p.z[i]) > 320) return IMPOSSIVEL;
+    if (dist(g.x, g.z, p.x[i], p.z[i]) > 320 && paraTentar(s, i) < 0) return IMPOSSIVEL;
     if (p.carga[i]) return 0.55;
     if (precisaParar(s, i)) return IMPOSSIVEL;
     const [m, v] = maiorDesejo(s, i);
@@ -495,7 +500,7 @@ export const juntar: DefAcao = {
     if (p.carga[i]) return irGuardar(s, i);
     const [m] = maiorDesejo(s, i);
     if (m < 0) return false;
-    const a = acharFonte(s, i, m);
+    const a = acharFonte(s, i, m, false, paraTentar(s, i) >= 0);
     if (!a || (a.k >= 0 && s.construcoes.tipo[a.k] === TipoConstrucao.Deposito)) {
       // O mais perto é o próprio monte: hoje não vale a pena.
       return false;
@@ -526,6 +531,7 @@ export const juntar: DefAcao = {
     const m = p.material[i];
     if (p.tarefa[i] === Tarefa.Guardar)
       return m === M.Galho ? 'Lenha para as noites que vêm.' : 'Isso ainda vai servir para alguma coisa.';
+    if (paraTentar(s, i) === m) return `Preciso de ${MATERIAIS[m].varios} para o que quero tentar.`;
     if (!indo)
       return m === M.Pele ? 'Uma pele boa. Não vou deixar para as moscas.' : 'Mais um pouco e chega.';
     return m === M.Galho

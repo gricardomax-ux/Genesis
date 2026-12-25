@@ -1,4 +1,4 @@
-import { ACAO, CONHEC, CRENCA, TRACO } from '../src/ideias/nomes';
+import { ACAO, CONHEC, CRENCA, MATERIAL, TRACO } from '../src/ideias/nomes';
 import { CRENCAS_BASICAS } from '../src/sim/cultura/crencas';
 import { CONHECIMENTOS } from '../src/sim/cultura/conhecimentos';
 import {
@@ -8,6 +8,7 @@ import {
   DISTANCIAS,
   DURACOES,
   FORCAS,
+  JEITOS,
   MAX_EFEITOS,
   MUDANCAS,
   ORDENS,
@@ -60,6 +61,18 @@ const COMUM = {
     prioridade: opcoes(PRIORIDADES),
     duracao: opcoes(DURACOES),
   }),
+  tentativa: objeto({
+    o_que: texto('A coisa nova, com artigo, até 40 letras ("uma roda"), ou vazio.'),
+    jeito: opcoes(['nenhum', ...Object.keys(JEITOS)]),
+    material_1: opcoes(['nenhum', ...Object.keys(MATERIAL)]),
+    material_2: opcoes(['nenhum', ...Object.keys(MATERIAL)]),
+    funciona: { type: 'boolean' },
+    erros: {
+      type: 'array',
+      items: objeto({ deu_errado: texto('Até 70 letras.'), conserto: texto('Até 60 letras.') }),
+    },
+    final: texto('O que se vê no fim, até 90 letras, ou vazio.'),
+  }),
   jura_obedecer: { type: 'boolean' },
 };
 
@@ -91,6 +104,11 @@ export const ESQUEMA_CONVERSA = objeto({
   conhecimento: opcoes(['nenhum', ...Object.keys(CONHEC)], 'Técnica que quem falou explicou como se faz.'),
 });
 
+/** O mesmo formato sem a parte das tentativas, para o caso de a IA recusar o completo. */
+export function semTentativa(esquema: ReturnType<typeof objeto>): ReturnType<typeof objeto> {
+  return objeto(Object.fromEntries(Object.entries(esquema.properties).filter(([n]) => n !== 'tentativa')));
+}
+
 const BASE = `Você é o juiz de um simulador realista de uma sociedade humana que começa na pré-história. O jogador é Deus e fala dentro da cabeça das pessoas. Você recebe a frase dele e diz o que ela muda em quem ouve.
 
 Interprete a frase pelo sentido, mesmo com gírias, erros ou figuras de linguagem, e preencha:
@@ -107,6 +125,10 @@ Todos os efeitos descrevem o que acontece com quem ACEITA. Preencha igual mesmo 
   - distancia: "muito_longe" só se a frase pede algo distante de verdade.
   - prioridade: pedido comum é "importante"; ordem urgente, ameaça ou "agora" é "acima_de_tudo"; sugestão solta é "quando_der".
   - duracao: "uma_vez" para tarefas; "sempre" só quando pedem um hábito.
+- tentativa: ninguém nasce sabendo, então a pessoa vai tentar com as próprias mãos. O jogo já sabe como se tenta cada um dos Conhecimentos: para eles, deixe tudo vazio ou "nenhum" e use só "conhecimentos". Preencha em dois casos:
+  - a frase manda só testar ou misturar materiais ("misture resina com carvão", "ponha a pedra verde no fogo"): jeito e materiais, com o_que vazio, erros vazio e final vazio. Não ponha nada em "conhecimentos".
+  - a frase pede para fazer uma coisa que não está nos Conhecimentos (uma roda, uma escada, asas para voar): o_que, o jeito e os materiais mais próximos do que eles têm, e funciona = true só se gente da pré-história conseguiria mesmo fazer aquilo com esses materiais. erros: 2 ou 3, na ordem em que aconteceriam, cada um com o que deu errado ("A roda partiu ao meio.") e o que a pessoa decide mudar ("Vou cortar de um tronco mais grosso."). final: o que se vê quando dá certo ou, se não funciona, o que mostra que é impossível ("Pulou da pedra com as asas e caiu como pedra.").
+  - Se pede algo que a pessoa nem entende o que é (celular, avião), ou não pede nada novo, tudo vazio.
 - jura_obedecer: true só se a frase pede que obedeçam à voz em tudo, daqui em diante.
 
 Crenças básicas: ${Object.entries(CRENCA)

@@ -1,9 +1,10 @@
 import type { DetalhesPessoa, FalasIdeia, VereditoImposto } from '../shared/protocolo';
 import type { TipoRelacao } from '../ideias/verbos';
 import { maiuscula, normalizar, type IdeiaResolvida } from '../ideias/gramatica';
-import { ACAO, CONHEC, CRENCA, TRACO, efeitoVazio } from '../ideias/nomes';
+import { ACAO, CONHEC, CRENCA, MATERIAL, TRACO, efeitoVazio } from '../ideias/nomes';
 import { acertarOrdem, NUNCA } from '../ideias/ordem';
-import type { Direcao, OrdemPedida } from '../shared/ordens';
+import type { Direcao, OrdemPedida, Pedido } from '../shared/ordens';
+import { codigoDaProva, Jeito } from '../shared/provas';
 import { CRENCAS_BASICAS } from '../sim/cultura/crencas';
 import { T, TRACOS } from '../sim/pessoas/tracos';
 
@@ -41,6 +42,14 @@ export const DISTANCIAS = ['perto', 'longe', 'muito_longe'] as const;
 export const PRIORIDADES = ['quando_der', 'importante', 'acima_de_tudo'] as const;
 export const DURACOES = ['uma_vez', 'alguns_dias', 'sempre'] as const;
 export const COMPANHIAS = ['sozinho', 'com_o_povo', 'com_quem_quiser'] as const;
+/** O que se faz com os materiais para tentar algo. */
+export const JEITOS: Record<string, Jeito> = {
+  bater: Jeito.Bater,
+  amarrar: Jeito.Amarrar,
+  por_no_fogo: Jeito.Fogo,
+  por_na_agua: Jeito.Agua,
+  misturar: Jeito.Misturar,
+};
 /** Ações que podem ser mandadas. */
 export const ACOES_MANDADAS = Object.keys(ACAO).filter((n) => !NUNCA.includes(ACAO[n]));
 
@@ -227,6 +236,40 @@ function lerOrdem(v: unknown, alvo: AlvoCitado): OrdemPedida | undefined {
   });
 }
 
+/** A mistura para testar, ou a coisa nova que a frase pede. */
+function lerTentativa(v: unknown): Omit<Pedido, 'ks'> | undefined {
+  if (!ehObjeto(v)) return undefined;
+  const jeito = doMapa(JEITOS, v.jeito);
+  let a = doMapa(MATERIAL, v.material_1);
+  let b = doMapa(MATERIAL, v.material_2);
+  if (a === undefined) [a, b] = [b, undefined];
+  if (jeito === undefined || a === undefined) return undefined;
+  const so = jeito === Jeito.Fogo || jeito === Jeito.Agua;
+  const par = so ? -1 : (b ?? a);
+  const nome = frase(v.o_que, 40).replace(/[.!]$/, '');
+  // Misturar uma coisa com ela mesma não é mistura.
+  if (!nome)
+    return jeito === Jeito.Misturar && par === a ? undefined : { prova: codigoDaProva({ jeito, a, b: par }) };
+  const certo = frase(v.final, 110);
+  if (!certo) return undefined;
+  const erros = (Array.isArray(v.erros) ? v.erros : [])
+    .filter(ehObjeto)
+    .map((e): [string, string] => [frase(e.deu_errado, 90), frase(e.conserto, 80)])
+    .filter(([x, y]) => x && y)
+    .slice(0, 3);
+  return {
+    invento: {
+      nome: nome.charAt(0).toLowerCase() + nome.slice(1),
+      jeito,
+      a,
+      b: par,
+      erros,
+      certo,
+      possivel: v.funciona === true,
+    },
+  };
+}
+
 /** Confere a resposta da IA e a transforma numa ideia do jogo. Lança erro se não der para usar. */
 export function interpretar(
   bruto: unknown,
@@ -278,6 +321,7 @@ export function interpretar(
     alvoTexto: chave.toLowerCase(),
     ...alvo,
     ordem: lerOrdem(bruto.ordem, citado),
+    tentar: lerTentativa(bruto.tentativa),
     juramento: bruto.jura_obedecer === true,
   };
   if (bruto.veredito !== undefined) {

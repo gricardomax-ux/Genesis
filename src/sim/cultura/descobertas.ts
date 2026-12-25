@@ -35,7 +35,7 @@ export function podeAprender(s: Simulacao, i: number, k: number): boolean {
 }
 
 /** Quanto a cabeça da pessoa aproveita uma experiência (curiosidade, inteligência, criatividade). */
-function mente(s: Simulacao, i: number): number {
+export function mente(s: Simulacao, i: number): number {
   const p = s.pessoas;
   return (
     (0.3 + p.traco(i, T.Curiosidade)) *

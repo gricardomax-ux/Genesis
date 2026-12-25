@@ -25,6 +25,9 @@ import {
 import type { Contexto } from './contexto';
 import { ACOES } from './acoes';
 import { IMPOSSIVEL } from './acoes/tipos';
+import { metaDe, novaTentativa, PRAZO_TENTATIVA, type Tentativa, tentarIdeia } from './tentar';
+import { querObra } from './acoes/trabalho';
+import { SO_ENTENDER } from '../cultura/ensaios';
 import { irAPessoa, irParaAcampamento, irParaOutroGrupo, terminar } from './util';
 
 export interface Ordem extends OrdemPedida {
@@ -44,6 +47,16 @@ export interface Ordem extends OrdemPedida {
   falta: number;
   espera: number;
   tentativas: number;
+  /** A crença que a frase criou: quem desiste acredita menos nela. */
+  crenca: number;
+  /** Tentativa: em que pé está, o que o último erro ensinou e o que fazer quando conseguir. */
+  passo?: Tentativa;
+  licao?: string;
+  depois?: OrdemPedida;
+  /** O que erguer, quando a ação é construir algo certo. */
+  obra?: number;
+  /** Já foi contada: termina sem aviso. */
+  quieta?: boolean;
 }
 
 const DIA = SEGUNDOS_POR_DIA;
@@ -85,10 +98,13 @@ function ordemDaIdeia(r: IdeiaResolvida): OrdemPedida | undefined {
 
 /** Dá a ordem a quem aceitou. Quem jurou obedecer põe a voz acima de tudo. */
 export function darOrdens(s: Simulacao, r: IdeiaResolvida, aceitaram: number[]): void {
-  const pedida = ordemDaIdeia(r);
-  if (!pedida || !aceitaram.length) return;
+  if (!aceitaram.length) return;
   const p = s.pessoas;
-  let quem = aceitaram;
+  const pedida = ordemDaIdeia(r);
+  const sozinho = aceitaram.length === 1;
+  let quem = darTentativas(s, r, aceitaram, pedida);
+  if (!pedida || !quem.length) return;
+  aceitaram = quem;
   if (pedida.tipo === 'mudar' && pedida.comPovo && aceitaram.length > 1) {
     // De cada povo, um só conduz: quem lidera, ou o mais respeitado entre os que aceitaram.
     const porPovo = new Map<number, number>();
@@ -100,31 +116,108 @@ export function darOrdens(s: Simulacao, r: IdeiaResolvida, aceitaram: number[]):
     }
     quem = [...porPovo.values()];
   }
-  for (const i of quem) {
-    const idadeMin = pedida.tipo === 'fazer' ? ACOES[pedida.acao].idadeMin : pedida.tipo === 'mudar' ? 14 : 8;
-    if (p.idade[i] < idadeMin) continue;
-    const uid = p.uid[i];
-    esquecer(s, uid);
-    const fe = s.devotos.has(uid) ? 2 : p.crenca(i, C.Deus) > 0.6 ? 1 : 0;
-    s.ordens.set(uid, {
-      ...pedida,
-      prioridade: Math.min(2, pedida.prioridade + fe) as Prioridade,
-      texto: r.texto,
-      avisar: aceitaram.length === 1,
-      ate: s.tempo + PRAZO[pedida.dura],
-      situacao: 'Vai começar',
-      fez: false,
-      grupo: -1,
-      x0: p.x[i],
-      z0: p.z[i],
-      falta: CAMINHO[pedida.distancia],
-      espera: 0,
-      tentativas: 0,
-    });
-    // Larga o que está fazendo, a não ser que esteja lutando pela vida.
-    if (p.acao[i] !== Acao.Fugir && p.acao[i] !== Acao.Brigar) terminar(s, i);
-    p.proximaDecisao[i] = s.tick;
+  const idadeMin = pedida.tipo === 'fazer' ? ACOES[pedida.acao].idadeMin : pedida.tipo === 'mudar' ? 14 : 8;
+  for (const i of quem) if (p.idade[i] >= idadeMin) dar(s, i, r, pedida, sozinho);
+}
+
+/** A partir desta idade já se tenta inventar algo. */
+const IDADE_TENTAR = 10;
+
+/**
+ * Se a frase ensina algo, ou pede uma coisa nova, alguém de cada povo vai tentar: quem tem mais cabeça
+ * para isso. Devolve quem sobrou para a ordem comum (quem já sabe fazer).
+ */
+function darTentativas(s: Simulacao, r: IdeiaResolvida, aceitaram: number[], depois?: OrdemPedida): number[] {
+  const ks = r.efeito.conhecimentos.filter((k) => !SO_ENTENDER.includes(k));
+  if (!ks.length && !r.tentar) return aceitaram;
+  if (depois && (depois.tipo !== 'fazer' || CONTRA.includes(depois.acao))) return aceitaram;
+  const p = s.pessoas;
+  const pedido = { ...r.tentar, ks };
+  const cabeca = (i: number) =>
+    p.traco(i, T.Inteligencia) + p.traco(i, T.Curiosidade) + p.traco(i, T.Conscienciosidade) * 0.5;
+  const sobra: number[] = [];
+  const porPovo = new Map<number, number>();
+  for (const i of aceitaram) {
+    if (metaDe(s, i, pedido) === null) sobra.push(i);
+    else if (p.idade[i] >= IDADE_TENTAR) {
+      const j = porPovo.get(p.bando[i]);
+      if (j === undefined || cabeca(i) > cabeca(j)) porPovo.set(p.bando[i], i);
+    }
   }
+  for (const i of porPovo.values())
+    dar(
+      s,
+      i,
+      r,
+      { ...MUDAR, tipo: 'tentar', acao: -1, prioridade: depois?.prioridade ?? 1, tentar: pedido },
+      aceitaram.length === 1,
+      depois,
+    );
+  return sobra;
+}
+
+/** Alguém que acredita na ideia resolve, por conta própria, tentar também. */
+export function tentarPorConta(s: Simulacao, i: number, k: number, crenca: number, texto: string): void {
+  const p = s.pessoas;
+  if (p.idade[i] < 13 || s.ordens.has(p.uid[i])) return;
+  for (const j of s.membros[p.bando[i]] ?? []) if (s.ordens.get(p.uid[j])?.tentar?.ks.includes(k)) return;
+  criar(
+    s,
+    i,
+    { ...MUDAR, tipo: 'tentar', acao: -1, prioridade: 0, tentar: { ks: [k] } },
+    texto,
+    crenca,
+    false,
+  );
+}
+
+/** Põe a ordem na cabeça de alguém, no lugar da que houver. */
+function dar(
+  s: Simulacao,
+  i: number,
+  r: IdeiaResolvida,
+  pedida: OrdemPedida,
+  avisar: boolean,
+  depois?: OrdemPedida,
+): void {
+  const p = s.pessoas;
+  const fe = s.devotos.has(p.uid[i]) ? 2 : p.crenca(i, C.Deus) > 0.6 ? 1 : 0;
+  const prioridade = Math.min(2, pedida.prioridade + fe) as Prioridade;
+  criar(s, i, { ...pedida, prioridade }, r.texto, s.crencas.criar(r.chave), avisar, depois);
+}
+
+function criar(
+  s: Simulacao,
+  i: number,
+  pedida: OrdemPedida,
+  texto: string,
+  crenca: number,
+  avisar: boolean,
+  depois?: OrdemPedida,
+): void {
+  const p = s.pessoas;
+  const uid = p.uid[i];
+  esquecer(s, uid);
+  s.ordens.set(uid, {
+    ...pedida,
+    texto,
+    crenca,
+    avisar,
+    depois,
+    passo: pedida.tipo === 'tentar' ? novaTentativa() : undefined,
+    ate: s.tempo + (pedida.tipo === 'tentar' ? PRAZO_TENTATIVA : PRAZO[pedida.dura]),
+    situacao: pedida.tipo === 'tentar' ? 'Pensando em como fazer' : 'Vai começar',
+    fez: false,
+    grupo: -1,
+    x0: p.x[i],
+    z0: p.z[i],
+    falta: CAMINHO[pedida.distancia],
+    espera: 0,
+    tentativas: 0,
+  });
+  // Larga o que está fazendo, a não ser que esteja lutando pela vida.
+  if (p.acao[i] !== Acao.Fugir && p.acao[i] !== Acao.Brigar) terminar(s, i);
+  p.proximaDecisao[i] = s.tick;
 }
 
 /** Tira a ordem da pessoa e, se ela conduzia uma mudança, o povo para onde está. */
@@ -135,9 +228,10 @@ export function esquecer(s: Simulacao, uid: number): void {
   if (o.grupo >= 0 && s.marchas.get(o.grupo) === uid) s.marchas.delete(o.grupo);
 }
 
-function encerrar(s: Simulacao, i: number, o: Ordem, cumpriu: boolean, como: string): void {
+export function encerrar(s: Simulacao, i: number, o: Ordem, cumpriu: boolean, como: string): void {
   const p = s.pessoas;
   esquecer(s, p.uid[i]);
+  if (o.quieta) return;
   p.registrar(i, `${s.dataCurta()}: ${como}.`);
   const frase = `${p.nomes[i]} ${como}.`;
   if (o.avisar) s.evento('ideia', frase, [p.uid[i]]);
@@ -148,7 +242,7 @@ function encerrar(s: Simulacao, i: number, o: Ordem, cumpriu: boolean, como: str
 }
 
 /** Uma ação comum, se der para fazer agora. */
-function tentar(s: Simulacao, i: number, c: Contexto, a: number): boolean {
+export function tentar(s: Simulacao, i: number, c: Contexto, a: number): boolean {
   if (s.pessoas.idade[i] < ACOES[a].idadeMin || ACOES[a].pontuar(s, i, c) === IMPOSSIVEL) return false;
   return s.comecar(i, a);
 }
@@ -192,6 +286,7 @@ export function seguirOrdem(s: Simulacao, i: number, c: Contexto): boolean {
     if (o) o.situacao = 'Espera amanhecer';
     return false;
   }
+  if (o?.passo) return tentarIdeia(s, i, o, c);
   if (o && o.tipo !== 'mudar') return o.tipo === 'ir' ? irAte(s, i, o) : fazer(s, i, o, c);
   if (o && o.grupo < 0) partir(s, i, o);
   return acompanhar(s, i);
@@ -216,7 +311,7 @@ function fazer(s: Simulacao, i: number, o: Ordem, c: Contexto): boolean {
   }
   // Uma ordem que dura dias deixa um tempo para o resto da vida.
   if (o.dura !== 'uma_vez' && o.prioridade < 2 && !s.rng.chance(0.6)) return false;
-  if (tentar(s, i, c, o.acao)) {
+  if (o.obra !== undefined ? querObra(s, i, o.obra) : tentar(s, i, c, o.acao)) {
     o.situacao = 'Cumprindo agora';
     if (p.fase[i] === Fase.Livre) o.fez = true;
     return true;
@@ -468,6 +563,6 @@ export function passoOrdens(s: Simulacao): void {
 /** Texto da ordem para a ficha. */
 export function ordemVista(s: Simulacao, i: number): OrdemVista | undefined {
   const o = s.ordens.get(s.pessoas.uid[i]);
-  if (o) return { texto: o.texto, situacao: o.situacao };
+  if (o) return { texto: o.texto, situacao: o.situacao, licao: o.licao };
   return undefined;
 }

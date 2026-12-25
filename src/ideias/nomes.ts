@@ -1,3 +1,5 @@
+import { M } from '../shared/materiais';
+import { codigoDaProva, Jeito } from '../shared/provas';
 import { Acao } from '../sim/pessoas/pessoas';
 import { T } from '../sim/pessoas/tracos';
 import { C } from '../sim/cultura/crencas';
@@ -139,12 +141,41 @@ export const CONHEC: Record<string, number> = {
   Cobre: K.Cobre,
 };
 
+export const JEITO: Record<string, Jeito> = {
+  Bater: Jeito.Bater,
+  Amarrar: Jeito.Amarrar,
+  Fogo: Jeito.Fogo,
+  Agua: Jeito.Agua,
+  Misturar: Jeito.Misturar,
+};
+
+export const MATERIAL: Record<string, number> = {
+  Tronco: M.Tronco,
+  Galho: M.Galho,
+  Casca: M.Casca,
+  Folha: M.Folha,
+  Palha: M.Palha,
+  Cipo: M.Fibra,
+  Pedra: M.Pedra,
+  PedraDeLascar: M.Silex,
+  Barro: M.Barro,
+  Pele: M.Pele,
+  Osso: M.Osso,
+  Ocre: M.Ocre,
+  Resina: M.Resina,
+  PedraVerde: M.Malaquita,
+  Carvao: M.Carvao,
+  Cobre: M.Cobre,
+};
+
 /** Efeito já decodificado (números dos enums). */
 export interface EfeitoDados {
   crencas: [number, number][];
   acoes: [number, number][];
   tracos: [number, number][];
   conhecimentos: number[];
+  /** Mistura para testar (código da prova). */
+  prova?: number;
 }
 
 export function efeitoVazio(): EfeitoDados {
@@ -155,6 +186,14 @@ export function efeitoVazio(): EfeitoDados {
 export function lerEfeito(texto: string | undefined, destino = efeitoVazio()): EfeitoDados {
   if (!texto) return destino;
   for (const parte of texto.trim().split(/\s+/)) {
+    // p:Misturar.Resina.Carvao = testar uma mistura.
+    if (parte.startsWith('p:')) {
+      const [jeito, a, b] = parte.slice(2).split('.');
+      if (JEITO[jeito] === undefined || MATERIAL[a] === undefined || (b && MATERIAL[b] === undefined))
+        throw new Error(`Mistura inválida: ${parte}`);
+      destino.prova = codigoDaProva({ jeito: JEITO[jeito], a: MATERIAL[a], b: b ? MATERIAL[b] : -1 });
+      continue;
+    }
     const m = /^([catk]):([A-Za-z]+)([+-][\d.]+)?$/.exec(parte);
     if (!m) throw new Error(`Efeito inválido: ${parte}`);
     const [, tipo, nome, valor] = m;

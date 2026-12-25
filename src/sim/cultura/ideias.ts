@@ -3,10 +3,11 @@ import type { Simulacao } from '../simulacao';
 import { Acao, MAX_CRENCAS, N_ACOES } from '../pessoas/pessoas';
 import { N_TRACOS, T } from '../pessoas/tracos';
 import { C } from './crencas';
-import { CONHECIMENTOS, N_CONHECIMENTOS } from './conhecimentos';
+import { N_CONHECIMENTOS } from './conhecimentos';
 import { ajustarRelacaoGrupos, nomeCom, trocarDeGrupo } from '../social/grupos';
 import type { AlvoIdeia, FalasIdeia, ReacaoIdeia, VereditoImposto } from '../../shared/protocolo';
-import { darOrdens } from '../ia/ordens';
+import { darOrdens, tentarPorConta } from '../ia/ordens';
+import { SO_ENTENDER } from './ensaios';
 import { ehAfirmacao } from '../../ideias/fala';
 import { maiuscula, resolver, type IdeiaEscolhida, type IdeiaResolvida } from '../../ideias/gramatica';
 
@@ -178,12 +179,12 @@ function plantarEm(
       p.tracos[ot + t] = Math.max(0, Math.min(1, p.tracos[ot + t] + v * f));
     }
     for (const k of def.conhecimentos) {
-      if (resultado === 2) aprenderComRequisitos(s, i, k, frase);
-      else
-        p.entendimento[i * N_CONHECIMENTOS + k] = Math.min(
-          0.9,
-          p.entendimento[i * N_CONHECIMENTOS + k] + 0.5,
-        );
+      // Um costume basta entender. Uma técnica, não: a voz dá a ideia, e as mãos é que descobrem como.
+      if (resultado === 2 && SO_ENTENDER.includes(k)) aprenderCostume(s, i, k, frase);
+      else {
+        const e = i * N_CONHECIMENTOS + k;
+        p.entendimento[e] = Math.max(p.entendimento[e], Math.min(0.9, p.entendimento[e] + 0.17 * resultado));
+      }
     }
     relacaoComAlvo(s, i, r, f);
     // Ideias sobre líder trazem a própria ideia de ter um líder para quem ainda não tinha.
@@ -205,12 +206,10 @@ function plantarEm(
   return { uid, resultado, frase };
 }
 
-/** Deus explica o caminho todo: aprende também o que faltava para entender a ideia. */
-function aprenderComRequisitos(s: Simulacao, i: number, k: number, frase: string, prof = 0): void {
-  if (prof > 4 || s.pessoas.sabe(i, k)) return;
-  for (const req of CONHECIMENTOS[k].requer) aprenderComRequisitos(s, i, req, frase, prof + 1);
-  // Só a ideia principal junta gente em volta, e o balão mostra a reação à voz.
-  s.aprenderConhecimento(i, k, 'ouviu uma voz explicar como', prof === 0, frase);
+/** Um costume (enterrar os mortos, rezar junto) se entende só de ouvir. */
+function aprenderCostume(s: Simulacao, i: number, k: number, frase: string): void {
+  // O balão mostra a reação à voz.
+  s.aprenderConhecimento(i, k, 'ouviu uma voz explicar', true, frase);
 }
 
 /** Verbos que, aceitos com força, levam a pessoa a ir viver com o alvo ("Sigam Ayla", "Sirvam o Bando de Ayla"). */
@@ -421,8 +420,10 @@ export function efeitosDiarios(s: Simulacao): void {
         for (const kk of def.conhecimentos) {
           if (p.sabe(i, kk)) continue;
           const o = i * N_CONHECIMENTOS + kk;
-          p.entendimento[o] += 0.03 * f;
-          if (p.entendimento[o] >= 1) s.aprenderConhecimento(i, kk, `pensou muito em “${def.texto}”`, true);
+          if (p.entendimento[o] < 0.6) p.entendimento[o] += 0.03 * f;
+          // Quem acredita de verdade uma hora resolve tentar.
+          if (!SO_ENTENDER.includes(kk) && f > 0.45 && s.rng.chance(0.04 * f * p.traco(i, T.Curiosidade)))
+            tentarPorConta(s, i, kk, def.crenca, maiuscula(def.texto));
         }
       }
       const uid = p.uid[i];

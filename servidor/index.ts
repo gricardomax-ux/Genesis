@@ -7,6 +7,7 @@ import {
   INSTRUCOES_CONVERSA,
   INSTRUCOES_GRUPO,
   INSTRUCOES_PESSOA,
+  semTentativa,
 } from './instrucoes';
 
 /**
@@ -93,21 +94,30 @@ async function julgar(req: Request, env: Ambiente): Promise<unknown> {
     maxRetries: 1,
     timeout: 30_000,
   });
-  const r = await ia.messages.create({
-    model: MODELO,
-    // Folga para o raciocínio, que conta no mesmo limite da resposta.
-    max_tokens: 4000,
-    system: MODOS[modo].system,
-    output_config: {
-      effort: 'low',
-      format: { type: 'json_schema', schema: MODOS[modo].schema },
-    },
-    messages: [
-      {
-        role: 'user',
-        content: `<quem_ouve>\n${quem}\n</quem_ouve>\n<frase_do_jogador>\n${frase}\n</frase_do_jogador>`,
+  const perguntar = (schema: Record<string, unknown>) =>
+    ia.messages.create({
+      model: MODELO,
+      // Folga para o raciocínio, que conta no mesmo limite da resposta.
+      max_tokens: 4000,
+      system: MODOS[modo].system,
+      output_config: {
+        effort: 'low',
+        format: { type: 'json_schema', schema },
       },
-    ],
+      messages: [
+        {
+          role: 'user',
+          content: `<quem_ouve>\n${quem}\n</quem_ouve>\n<frase_do_jogador>\n${frase}\n</frase_do_jogador>`,
+        },
+      ],
+    });
+  const { schema } = MODOS[modo];
+  const r = await perguntar(schema).catch((e: unknown) => {
+    // Formato recusado: as frases continuam funcionando, só sem as invenções novas.
+    if (!(e instanceof Anthropic.BadRequestError) || !/schema|output_config|grammar/i.test(e.message))
+      throw e;
+    console.error('formato completo recusado', e.status);
+    return perguntar(semTentativa(schema));
   });
   if (r.stop_reason === 'refusal')
     throw new Falha(422, 'A IA não quis responder a essa frase. Tente dizer de outro jeito.');

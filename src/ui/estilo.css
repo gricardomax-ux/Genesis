@@ -557,6 +557,10 @@ select {
   margin-top: 2px;
   opacity: 0.75;
 }
+.ordem .licao {
+  opacity: 1;
+  font-style: italic;
+}
 .pensamento {
   margin: 10px 0 14px;
   padding: 10px 12px;

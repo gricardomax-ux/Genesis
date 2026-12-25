@@ -2209,7 +2209,7 @@ export class Simulacao {
             (semCuidado < 2 ? 40 : 10) * (fator[this.estacao] ?? 1) * this.crescimentoEm(c.x[k], c.z[k]),
         );
         // Deu certo! Quem plantou de tentativa vê a comida brotar e entende de verdade.
-        if (c.valor[k] >= 40) {
+        if (c.valor[k] >= 120) {
           const autor = p.indiceDoUid(c.uid[k]);
           if (autor >= 0 && !p.sabe(autor, K.Agricultura))
             this.aprenderConhecimento(autor, K.Agricultura, 'viu a plantação dar comida', true);
@@ -2551,7 +2551,7 @@ export class Simulacao {
       tracos,
       crencas,
       conhecimentos,
-      provas: oQueViram(this, p.bando[i], 6),
+      provas: [...(g?.inventos ?? []), ...oQueViram(this, p.bando[i], 6)],
       relacoes,
       memorias: [...p.memorias[i]]
         .sort((a, b) => b.tempo - a.tempo)

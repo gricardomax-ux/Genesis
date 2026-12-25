@@ -154,12 +154,13 @@ describe('ideias na simulação', () => {
   });
 
   it('a ideia aceita vira crença, muda o peso das ações e se espalha', () => {
-    // Num mundo só pode calhar de a ideia morrer com quem ouviu: soma quatro mundos.
+    // Num mundo só pode calhar de a ideia morrer com quem ouviu: soma oito mundos.
     const ideia = buscar1('temer fogo');
     let antes = 0;
     let depois = 0;
     let vivos = 0;
-    for (const semente of ['espalha', 'espalha2', 'espalha3', 'espalha4']) {
+    for (let n = 1; n <= 8; n++) {
+      const semente = `espalha${n}`;
       const s = new Simulacao(cfg(semente));
       const p = s.pessoas;
       // Planta no mais velho de uma família, bem sugestionável.
@@ -193,16 +194,17 @@ describe('ideias na simulação', () => {
     expect(depois).toBeGreaterThan(antes);
   });
 
-  it('Deus ensina agricultura direto', () => {
+  it('ideia de técnica não ensina na hora: vira tentativa', () => {
     const s = new Simulacao(cfg('agri'));
     const p = s.pessoas;
     const preset = new BuscaIdeias()
       .buscar('inventar agricultura semente')
       .find((r) => r.ideia.tipo === 'preset')!.ideia;
     p.tracos[0 * N_TRACOS + T.Sugestionabilidade] = 1;
-    for (let k = 0; k < 20 && !p.sabe(0, K.Agricultura); k++)
-      plantarIdeia(s, preset, { tipo: 'pessoa', uid: p.uid[0] });
-    expect(p.sabe(0, K.Agricultura)).toBe(true);
+    p.idade[0] = 25;
+    for (let k = 0; k < 20 && !s.ordens.size; k++) plantarIdeia(s, preset, { tipo: 'pessoa', uid: p.uid[0] });
+    expect(p.sabe(0, K.Agricultura)).toBe(false);
+    expect(s.ordens.get(p.uid[0])).toMatchObject({ tipo: 'tentar', tentar: { ks: [K.Agricultura] } });
   });
 
   it('pontos de aceitação dependem do desespero', () => {

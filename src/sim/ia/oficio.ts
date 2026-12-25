@@ -81,7 +81,13 @@ const restoDe = (m: number) =>
       : TipoConstrucao.ArvoreCaida;
 
 /** Onde pegar um material, do jeito mais perto. */
-export function acharFonte(s: Simulacao, i: number, m: number, soMonte = false): Achado | null {
+export function acharFonte(
+  s: Simulacao,
+  i: number,
+  m: number,
+  soMonte = false,
+  foraDoMonte = false,
+): Achado | null {
   const p = s.pessoas;
   const c = s.construcoes;
   const [x, z] = [p.x[i], p.z[i]];
@@ -91,17 +97,20 @@ export function acharFonte(s: Simulacao, i: number, m: number, soMonte = false):
     if (!melhor || custo < melhor.custo) melhor = { tarefa, x: fx, z: fz, k, custo };
   };
   const dep = deposito(s, p.bando[i]);
-  if (c.quantos(dep, m) >= 1 && dist(c.x[dep], c.z[dep], x, z) < 300)
+  if (!foraDoMonte && c.quantos(dep, m) >= 1 && dist(c.x[dep], c.z[dep], x, z) < 300)
     ver(Tarefa.Pegar, c.x[dep], c.z[dep], dep);
   if (soMonte) return melhor;
   const caido = c.maisProxima(restoDe(m), x, z, 200, (k) => c.quantos(k, m) >= 1);
   if (caido >= 0) ver(Tarefa.Pegar, c.x[caido], c.z[caido], caido);
   // Já procurou há pouco e não havia nada em volta.
   const chave = p.bando[i] * 32 + m;
-  if ((s.semFonte.get(chave) ?? 0) > s.tempo) return melhor;
+  const g = s.grupos[p.bando[i]];
+  // Longe de casa o que se vê em volta é outra coisa.
+  const viajando = foraDoMonte && dist(g.x, g.z, x, z) > 100;
+  if (!viajando && (s.semFonte.get(chave) ?? 0) > s.tempo) return melhor;
   const antes = melhor;
   natureza(s, i, m, ver);
-  if (melhor === antes) s.semFonte.set(chave, s.tempo + 900);
+  if (melhor === antes && !viajando) s.semFonte.set(chave, s.tempo + 900);
   return melhor;
 }
 
