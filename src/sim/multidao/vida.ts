@@ -6,7 +6,10 @@
  */
 import { SEGUNDOS_POR_ANO, SEGUNDOS_POR_DIA } from '../../shared/calendario';
 import { Co } from '../../shared/costumes';
-import { praticar } from '../cultura/costumes';
+import { praticar, quantoSeguem } from '../cultura/costumes';
+import { acertarCidade, avancoDe, contarAvanco, noMomento, noResto, peso, riscoDeVelhice } from '../cidade';
+import { invencaoDe } from '../cultura/invencoes';
+import { vagasFixas } from '../../shared/lugares';
 import { CONHECIMENTOS, K, N_CONHECIMENTOS, passaFacil, somarSaber } from '../cultura/conhecimentos';
 import { MOTIVOS } from '../cultura/descobertas';
 import { TipoConstrucao } from '../mundo/construcoes';
@@ -48,10 +51,12 @@ export function viverMultidao(s: Simulacao): void {
   const { multidao: m } = s;
   if (!m.resumos.size) return;
   const dia = Math.floor(s.tempo / DIA);
+  // Num mundo com centenas de povos, conta-se a vida de cada um em pedaços maiores.
+  const passo = Math.max(PASSO_DIAS, Math.min(20, Math.round(m.resumos.size / 25)));
   for (const g of [...m.resumos.keys()]) {
     const r = m.resumos.get(g);
     if (!r) continue;
-    if ((g + dia) % PASSO_DIAS === 0 || s.tempo - r.ultimo > PASSO_DIAS * DIA) viverResumo(s, g);
+    if ((g + dia) % passo === 0 || s.tempo - r.ultimo > passo * DIA) viverResumo(s, g);
   }
 }
 
@@ -69,6 +74,7 @@ export function viverResumo(s: Simulacao, g: number): void {
     .gruposPerto(grupo.x, grupo.z, VIZINHANCA)
     .filter((o) => o.id !== g && o.ativo && s.tamanho(o.id) > 0);
   const saber = contarSaber(s, r);
+  contarAvanco(grupo, saber, r.gente.length);
   comer(s, grupo, r, saber, vizinhos);
   viverPessoas(s, grupo, r, dt);
   if (!r.gente.length) return sumir(s, grupo);
@@ -81,6 +87,7 @@ export function viverResumo(s: Simulacao, g: number): void {
   construir(s, grupo, r, dt);
   liderar(s, grupo, r, dt);
   if (r.gente.length) mudar(s, grupo, r, dt);
+  if (r.gente.length) acertarCidade(s, g, r);
   grupo.campo = null;
 }
 
@@ -120,11 +127,16 @@ function sustento(s: Simulacao, grupo: Grupo, saber: Uint16Array, n: number): nu
     520 * sabem(K.Agricultura) * (1 + 0.25 * sabem(K.Arado) + 0.15 * sabem(K.Rega) + 0.2 * sabem(K.Moer)) +
     180 * sabem(K.Domesticacao) * (1 + 0.5 * sabem(K.Leite)) +
     120 * sabem(K.Celeiro);
-  return (caca + roca) * (0.25 + 0.75 * Math.min(1.2, fertilidade(c))) * (0.6 + 0.8 * s.config.abundancia);
+  return (
+    (caca + roca) *
+    (0.25 + 0.75 * Math.min(1.2, fertilidade(c))) *
+    (0.6 + 0.8 * s.config.abundancia) *
+    (grupo.avanco?.comida ?? 1)
+  );
 }
 
 function comer(s: Simulacao, grupo: Grupo, r: Resumo, saber: Uint16Array, vizinhos: Grupo[]): void {
-  let gente = r.gente.length;
+  let gente = s.tamanho(grupo.id);
   for (const o of vizinhos)
     gente += s.tamanho(o.id) * (1 - (0.6 * dist(o.x, o.z, grupo.x, grupo.z)) / VIZINHANCA);
   const aperto = gente / sustento(s, grupo, saber, r.gente.length);
@@ -163,6 +175,7 @@ export function morrerNoResumo(s: Simulacao, q: number, causa: string): void {
       r.fazer.push(TipoConstrucao.Tumulo);
   }
   repartirNoResumo(s, q);
+  noResto(s, grupo.id, false, causa);
   m.fechar(q);
 }
 
@@ -170,13 +183,15 @@ function viverPessoas(s: Simulacao, grupo: Grupo, r: Resumo, dt: number): void {
   const { multidao: m, rng } = s;
   const fome = Math.max(0, 0.6 - r.fartura) / 0.6;
   const briga = 0.005 * Math.max(0, r.tracos[T.Agressividade] * 2.2 - 0.4);
+  const { saude, filhos } = avancoDe(s, grupo.id);
+  const doente = 1 - saude;
   for (const q of [...r.gente]) {
     const idade = idadeDe(s, q);
     const riscos: [string, number][] = [
-      ['de velhice', idade > 40 ? 0.02 * Math.exp((idade - 40) / 6) : 0],
-      ['de doença', idade < 5 || idade > 55 ? 0.004 : 0.0015],
-      ['de fome', (idade < 6 ? 0.004 : 0.0025) + fome * fome * (idade < 12 ? 0.22 : 0.09)],
-      ['de exaustão', 0.0015],
+      ['de velhice', riscoDeVelhice(idade, saude)],
+      ['de doença', (idade < 5 || idade > 55 ? 0.004 : 0.0015) * doente],
+      ['de fome', (idade < 6 ? 0.004 : 0.0025) * doente + fome * fome * (idade < 12 ? 0.22 : 0.09)],
+      ['de exaustão', 0.0015 * doente],
       ['numa briga', idade > 14 ? briga : 0],
       ['na caçada', idade > 14 ? 0.001 : 0],
     ];
@@ -197,7 +212,7 @@ function viverPessoas(s: Simulacao, grupo: Grupo, r: Resumo, dt: number): void {
     // Quem amamenta quase não engravida; mãe bem alimentada volta a engravidar antes.
     const espera = r.fartura > 0.75 ? 2 : 2.7;
     if (s.tempo - m.ultimoParto[q] < espera * ANO) continue;
-    const chance = (m.par[q] ? 1.05 : 0.3) * (1 - fome * 0.75);
+    const chance = (m.par[q] ? 1.05 : 0.3) * (1 - fome * 0.75) * (1 - filhos);
     if (!rng.chance(1 - Math.exp(-chance * dt))) continue;
     m.parto[q] = s.tempo + (GRAVIDEZ - rng.real() * Math.min(GRAVIDEZ - 1, dt * 40)) * DIA;
     m.paiBebe[q] = m.par[q] || paiPossivel(s, r);
@@ -218,6 +233,7 @@ function nascerNoResumo(s: Simulacao, grupo: Grupo, mae: number): void {
   const b = m.criar(s.pessoas.proximoUid++, grupo.id, rng.chance(0.5) ? 1 : 0, quando);
   m.mae[b] = m.uid[mae];
   m.pai[b] = m.paiBebe[mae];
+  noResto(s, grupo.id, true);
   s.nascimentos++;
   s.stats.contarNascimento();
   const pai = m.registro(m.paiBebe[mae]);
@@ -229,7 +245,8 @@ function nascerNoResumo(s: Simulacao, grupo: Grupo, mae: number): void {
     contar(s, f, `teve ${filho}.`);
     if (s.marcados.has(m.uid[q])) s.evento('nascimento', `${f.nome} teve ${filho}.`, [m.uid[q]]);
   }
-  if (rng.chance(0.014 + (idadeDe(s, mae) > 38 ? 0.02 : 0))) morrerNoResumo(s, mae, 'no parto');
+  if (rng.chance((0.014 + (idadeDe(s, mae) > 38 ? 0.02 : 0)) * (1 - avancoDe(s, grupo.id).saude)))
+    morrerNoResumo(s, mae, 'no parto');
 }
 
 /** Mais uma linha na história de alguém que já tem nome. */
@@ -312,9 +329,10 @@ function aprender(s: Simulacao, r: Resumo, dt: number): void {
   const { multidao: m, rng } = s;
   const n = contarSaber(s, r);
   const total = r.gente.length;
+  const { ensino } = avancoDe(s, m.grupo[r.gente[0]]);
   for (let k = 0; k < N_CONHECIMENTOS; k++) {
     if (!n[k] || n[k] === total) continue;
-    const ritmo = (0.5 + (2.6 * n[k]) / total) / (0.6 + CONHECIMENTOS[k].dificuldade);
+    const ritmo = (ensino * (0.5 + (2.6 * n[k]) / total)) / (0.6 + CONHECIMENTOS[k].dificuldade);
     const chance = 1 - Math.exp(-ritmo * dt);
     for (const q of r.gente)
       if (!m.sabeDe(q, k) && idadeDe(s, q) >= 2 && m.podeAprender(q, k) && rng.chance(chance))
@@ -341,13 +359,19 @@ function descobrir(s: Simulacao, grupo: Grupo, r: Resumo, dt: number): void {
     ((0.3 + r.tracos[T.Curiosidade]) * (0.3 + r.tracos[T.Inteligencia]) * (0.5 + r.tracos[T.Criatividade])) /
     0.64;
   const todos = contarSaber(s, r);
+  const cada = peso(s, grupo.id);
+  let tem: Uint8Array | undefined;
+  const temDe = (t: number) => (tem ??= inventario(s, grupo.id, r).tem)[t];
   for (let k = 0; k < N_CONHECIMENTOS; k++) {
     if (todos[k]) continue;
+    const v = invencaoDe(k);
+    if (v && (!v.requer.every((q) => todos[q]) || !noMomento(v, s.tamanho(grupo.id), temDe))) continue;
     const podem = r.gente.filter((q) => idadeDe(s, q) >= 10 && m.podeAprender(q, k));
     if (!podem.length) continue;
     const chance =
       (CONHECIMENTOS[k].raro ?? 0.028 * Math.exp(-4 * CONHECIMENTOS[k].dificuldade)) *
       podem.length *
+      Math.sqrt(cada) *
       cabeca *
       daqui(grupo, k);
     if (!rng.chance(1 - Math.exp(-chance * dt))) continue;
@@ -406,6 +430,7 @@ function conviver(s: Simulacao, grupo: Grupo, r: Resumo, dt: number, vizinhos: G
     if (m.resumos.get(grupo.id) !== r || r.gente.length < 2) return;
   }
   unir(s, grupo, r, dt, vizinhos);
+  if (grupo.ativo && grupo.aldeia) irParaCidade(s, grupo, r, dt, vizinhos);
 }
 
 /** Dois povos vizinhos vão ficando parecidos; uma ideia plantada por Deus passa de um para o outro. */
@@ -470,7 +495,10 @@ function guerrear(
   if (s.tempo - grupo.ultimoAtaque < 12 * DIA || s.tempo - o.ataqueSofrido < 8 * DIA) return;
   const odio = Math.max(0, -rel - 0.15);
   const bravo = Math.max(0, r.tracos[T.Agressividade] * 1.4 - 0.2);
-  const vontade = (odio * 0.7 + (1 - r.fartura) * 0.05 + (lutam ? 0.6 : 0)) * bravo;
+  const vontade =
+    (odio * 0.7 + (1 - r.fartura) * 0.05 + (lutam ? 0.6 : 0)) *
+    bravo *
+    (1 - quantoSeguem(grupo, Co.Conselho) * 0.6);
   if (!rng.chance(1 - Math.exp(-vontade * dt))) return;
   const outro = m.resumos.get(o.id);
   if (!outro) {
@@ -481,8 +509,12 @@ function guerrear(
     return;
   }
   const [a, b] = [guerreiros(s, r), guerreiros(s, outro)];
-  const vao = Math.min(14, Math.round(a.length * rng.entre(0.4, 0.8)));
-  if (vao < 4 || a.length < b.length * 0.75) return;
+  // Uma cidade manda muito mais gente do que as pessoas que se acompanha nela.
+  const [pa, pb] = [peso(s, grupo.id), peso(s, o.id)];
+  const [fa, fb] = [avancoDe(s, grupo.id).guerra, avancoDe(s, o.id).guerra];
+  const [ta, tb] = [a.length * pa, b.length * pb];
+  const vao = Math.min(14 + Math.round(ta * 0.08), Math.round(ta * rng.entre(0.4, 0.8)));
+  if (vao < 4 || ta * fa < tb * fb * 0.75) return;
   const motivo = rel < -0.3 ? 'por rixas antigas' : 'pela comida guardada lá';
   let w = guerraEntre(s, grupo.id, o.id);
   if (!w) {
@@ -490,18 +522,23 @@ function guerrear(
     s.evento('guerra', `${nomeCom(grupo, 'O')} foi à guerra contra ${nomeCom(o, 'o')}, ${motivo}.`);
   }
   w.ultimo = grupo.ultimoAtaque = o.ataqueSofrido = s.tempo;
-  const defendem = Math.max(1, b.length * 0.7);
-  const cair = (l: number[], chance: number) => {
+  const defendem = Math.max(1, (tb * 0.7 * fb) / fa);
+  const cair = (l: number[], chance: number, de: Grupo, lutaram: number) => {
+    // Quem é só contado cai na mesma medida.
+    const resto = Math.min(de.fora, Math.round(Math.max(0, lutaram - l.length) * chance));
+    de.fora -= resto;
+    s.mortes += resto;
+    s.stats.contarMorte('violência', resto);
     let n = 0;
     for (const q of l)
       if (n < 4 && m.uid[q] && rng.chance(chance)) {
         morrerNoResumo(s, q, 'na guerra');
         n++;
       }
-    return n;
+    return n + resto;
   };
-  const deles = cair(b, 0.05 * Math.min(2, vao / defendem));
-  const nossos = cair(a.slice(0, vao), 0.05 * Math.min(2, defendem / vao));
+  const deles = cair(b, 0.05 * Math.min(2, vao / defendem), o, Math.min(tb, vao * 1.5));
+  const nossos = cair(a.slice(0, vao), 0.05 * Math.min(2, defendem / vao), grupo, vao);
   ajustarBaixas(w, grupo.id, nossos, deles);
   ajustarRelacaoGrupos(s, grupo.id, o.id, -0.12);
   const perdas = nossos ? ` Perderam ${pessoas(nossos)}.` : '';
@@ -521,7 +558,7 @@ function guerrear(
 /** Famílias pequenas se juntam a um vizinho para não ficarem sozinhas. */
 function unir(s: Simulacao, grupo: Grupo, r: Resumo, dt: number, vizinhos: Grupo[]): void {
   const { multidao: m, rng } = s;
-  if (!grupo.ativo || !r.gente.length || grupo.aldeia) return;
+  if (!grupo.ativo || !r.gente.length || grupo.aldeia || grupo.fora) return;
   const n = r.gente.length;
   const adultos = r.gente.filter((q) => idadeDe(s, q) >= 16).length;
   const sozinhos = n < 4 || !adultos;
@@ -544,10 +581,32 @@ function unir(s: Simulacao, grupo: Grupo, r: Resumo, dt: number, vizinhos: Grupo
     if (trazerPovo(s, grupo.id)) s.receberFamilia(melhor.id, grupo.id);
     return;
   }
+  entrarEm(s, grupo, r, melhor);
+}
+
+/** Uma aldeia pequena ao lado de uma cidade acaba fazendo parte dela. */
+function irParaCidade(s: Simulacao, grupo: Grupo, r: Resumo, dt: number, vizinhos: Grupo[]): void {
+  const n = s.tamanho(grupo.id);
+  if (!s.rng.chance(1 - Math.exp(-0.05 * dt))) return;
+  for (const o of vizinhos) {
+    const t = s.tamanho(o.id);
+    const cabe = 34 * avancoDe(s, o.id).cidade;
+    if (!o.aldeia || t < 90 || t < n * 3 || t + n > cabe || !s.multidao.resumos.has(o.id)) continue;
+    if (emGuerra(s, grupo.id, o.id) || relacaoGrupos(s, grupo.id, o.id) < -0.2) continue;
+    return entrarEm(s, grupo, r, o);
+  }
+}
+
+/** O povo inteiro passa a viver com o outro. */
+function entrarEm(s: Simulacao, grupo: Grupo, r: Resumo, melhor: Grupo): void {
+  const { multidao: m } = s;
+  const n = r.gente.length;
   const para = m.resumos.get(melhor.id)!;
-  const peso = n / (n + para.gente.length);
-  para.tracos = para.tracos.map((v, t) => v + (r.tracos[t] - v) * peso);
-  misturarCrencas(s, para, r, peso);
+  melhor.fora += grupo.fora;
+  grupo.fora = 0;
+  const parte = n / (n + para.gente.length);
+  para.tracos = para.tracos.map((v, t) => v + (r.tracos[t] - v) * parte);
+  misturarCrencas(s, para, r, parte);
   juntarHerancas(grupo, melhor);
   for (const q of [...r.gente]) m.mudarDeGrupo(q, melhor.id);
   m.resumos.delete(grupo.id);
@@ -564,14 +623,15 @@ function unir(s: Simulacao, grupo: Grupo, r: Resumo, dt: number, vizinhos: Grupo
 // ---------------------------------------------------------------------------
 
 function construir(s: Simulacao, grupo: Grupo, r: Resumo, dt: number): void {
-  const n = r.gente.length;
+  const n = s.tamanho(grupo.id);
   const sabe = contarSaber(s, r);
   const tem = inventario(s, grupo.id, r);
-  const vezes = Math.min(4, Math.ceil(dt * 8 * (1 + n / 30)));
+  const vezes = Math.min(4 + Math.floor(Math.min(n, 600) / 100), Math.ceil(dt * 8 * (1 + n / 30)));
   for (let v = 0; v < vezes; v++) {
     const tipo = precisaErguer(s, grupo.id, r, sabe, tem);
     if (tipo < 0) break;
     tem.tem[tipo]++;
+    tem.vagas += vagasFixas(tipo);
     if (tipo === TipoConstrucao.Casa || tipo === TipoConstrucao.Cabana) tem.vagas += 5;
     else if (tipo === TipoConstrucao.Abrigo) tem.vagas += 3;
     if (r.obras) r.fazer.push(tipo);
@@ -622,10 +682,10 @@ function liderar(s: Simulacao, grupo: Grupo, r: Resumo, dt: number): void {
 
 function mudar(s: Simulacao, grupo: Grupo, r: Resumo, dt: number): void {
   const { multidao: m, rng } = s;
-  const n = r.gente.length;
+  const n = s.tamanho(grupo.id);
   const aperto = Math.max(0, 0.55 - r.fartura) / 0.55;
   // Já procurou há pouco e não achou nada: espera um ano.
-  const chave = grupo.id * 32 + 30;
+  const chave = grupo.id * 64 + 62;
   if ((s.semFonte.get(chave) ?? 0) > s.tempo) return;
   const procurar = (min: number, max: number) => {
     // Em volta já está cheio: alguém vai desbravar terra longe.
@@ -646,15 +706,19 @@ function mudar(s: Simulacao, grupo: Grupo, r: Resumo, dt: number): void {
       return;
     }
   }
-  const limite = (grupo.aldeia ? 34 : 16) * (1 - aperto * 0.4);
+  // Com a terra em volta já tomada, sai mais caro recomeçar do zero do que se apertar.
+  const cheio = Math.max(1, m.resumos.size / 130) ** 1.5;
+  const limite = (grupo.aldeia ? 34 * avancoDe(s, grupo.id).cidade * cheio : 16 * cheio) * (1 - aperto * 0.4);
   if (n <= limite || s.tempo - grupo.ultimaDivisao < 8 * DIA) return;
-  const chance = (0.1 + ((n - limite) / 20) * 0.35) * (1 + aperto * 2);
+  const chance = (0.1 + Math.min(4, (n - limite) / Math.max(20, limite * 0.4)) * 0.35) * (1 + aperto * 2);
   if (!rng.chance(1 - Math.exp(-chance * dt))) return;
   const chefes = r.gente.filter((q) => idadeDe(s, q) >= 18 && idadeDe(s, q) < 50 && m.uid[q] !== grupo.lider);
   if (chefes.length < 6) return;
   const lugar = procurar(140 + aperto * 400, 320 + aperto * 2500);
   if (!lugar) return;
-  const alvo = Math.max(6, Math.round(n * rng.entre(0.25, 0.45)));
+  // De uma cidade sai uma leva de colonos, e não metade dela.
+  const alvo = Math.max(6, Math.min(Math.round(n * rng.entre(0.25, 0.45)), 60 + Math.round(n * 0.04)));
+  const contados = grupo.fora ? Math.max(0, alvo - Math.round(r.gente.length * 0.4)) : 0;
   const g = criarGrupo(s, 'Família', lugar[0], lugar[1]);
   const novo = s.grupos[g];
   novo.lideranca = true;
@@ -678,8 +742,13 @@ function mudar(s: Simulacao, grupo: Grupo, r: Resumo, dt: number): void {
     if (par >= 0 && m.grupo[par] === grupo.id && m.uid[par] !== grupo.lider) levarFamilia(s, par, g);
   };
   levar(chefe);
-  for (let t = 0; t < 60 && m.tamanho(g) < alvo; t++) levar(chefes[rng.inteiro(0, chefes.length - 1)]);
-  const foram = m.tamanho(g) - 1;
+  for (let t = 0; t < 60 && m.tamanho(g) < alvo - contados; t++)
+    levar(chefes[rng.inteiro(0, chefes.length - 1)]);
+  const vaoJunto = Math.min(contados, grupo.fora);
+  grupo.fora -= vaoJunto;
+  novo.fora = vaoJunto;
+  novo.avanco = grupo.avanco;
+  const foram = s.tamanho(g) - 1;
   comPessoa(s, m.registro(uid), (i) => {
     const p = s.pessoas;
     novo.lider = uid;

@@ -1,3 +1,5 @@
+import { vagasFixas } from '../../shared/lugares';
+import { raioDaCidade } from '../cidade';
 import { inventario } from '../multidao/erguer';
 import { dist, dx, leste } from '../mundo/geo';
 import type { Simulacao } from '../simulacao';
@@ -12,28 +14,50 @@ import { type Grupo, nomeCom, relacaoGrupos } from './grupos';
 import { emGuerra } from './guerras';
 
 /** Até que distância do acampamento uma construção ainda faz parte do lugar. */
-const RAIO_LUGAR = 48;
+const raioDoLugar = (s: Simulacao, g: number) => Math.max(48, raioDaCidade(s.tamanho(g)));
+
+const ehMoradiaFirme = (tipo: number) => tipo === TipoConstrucao.Casa || vagasFixas(tipo) > 0;
+
+/** Como se chama um lugar, conforme a gente que vive nele. */
+const TAMANHOS: [number, string][] = [
+  [20000, 'Metrópole'],
+  [1500, 'Cidade'],
+  [250, 'Vila'],
+  [0, 'Aldeia'],
+];
 
 /** O que um povo já ergueu no lugar onde vive. */
-export function obrasDoGrupo(s: Simulacao, g: number): { casas: number; rocas: number; animais: number } {
+export function obrasDoGrupo(
+  s: Simulacao,
+  g: number,
+): {
+  casas: number;
+  sobrados: number;
+  rocas: number;
+  animais: number;
+} {
   const c = s.construcoes;
   const grupo = s.grupos[g];
-  const o = { casas: 0, rocas: 0, animais: 0 };
+  const o = { casas: 0, sobrados: 0, rocas: 0, animais: 0 };
+  const raio = raioDoLugar(s, g);
   const r = s.multidao.resumos.get(g);
   if (r?.obras) {
     const { tem } = inventario(s, g, r);
     for (const q of r.obras) if (q.tipo === TipoConstrucao.Curral) o.animais += q.valor;
-    return { ...o, casas: tem[TipoConstrucao.Casa], rocas: tem[TipoConstrucao.Roca] };
+    return {
+      ...o,
+      sobrados: tem[TipoConstrucao.Sobrado],
+      casas: tem.reduce((n, v, t) => n + (ehMoradiaFirme(t) ? v : 0), 0),
+      rocas: tem[TipoConstrucao.Roca],
+    };
   }
   for (let k = 0; k < c.usados; k++) {
     if (!c.ativo[k] || c.grupo[k] !== g) continue;
-    if (
-      Math.abs(dx(grupo.x, grupo.z, c.x[k], c.z[k])) > RAIO_LUGAR ||
-      Math.abs(c.z[k] - grupo.z) > RAIO_LUGAR
-    )
-      continue;
-    if (c.tipo[k] === TipoConstrucao.Casa) o.casas++;
-    else if (c.tipo[k] === TipoConstrucao.Roca) o.rocas++;
+    if (Math.abs(dx(grupo.x, grupo.z, c.x[k], c.z[k])) > raio || Math.abs(c.z[k] - grupo.z) > raio) continue;
+    if (ehMoradiaFirme(c.tipo[k])) {
+      o.casas++;
+      if (c.tipo[k] !== TipoConstrucao.Casa) o.sobrados++;
+    } else if (c.tipo[k] === TipoConstrucao.Roca) o.rocas++;
     else if (c.tipo[k] === TipoConstrucao.Curral) o.animais += c.valor[k];
   }
   return o;
@@ -75,6 +99,25 @@ export function virarAldeia(s: Simulacao, g: Grupo, casas: number, daRoca: boole
     s.pessoas.registrar(i, `${s.dataCurta()}: o lugar onde vive virou ${nomeCom(g, 'o')}.`);
 }
 
+/** Uma vez por dia: a aldeia que cresceu muito vira vila, a vila vira cidade... e o contrário também. */
+export function medirCidades(s: Simulacao): void {
+  for (const g of s.grupos) {
+    if (!g.ativo || !g.aldeia) continue;
+    const n = s.tamanho(g.id);
+    const [antes, ...resto] = g.nome.split(' ');
+    const era = TAMANHOS.findIndex((t) => t[1] === antes);
+    if (era < 0) continue;
+    const eh = TAMANHOS.findIndex((t) => n >= t[0]);
+    // Só deixa de ser cidade quem perdeu mesmo muita gente.
+    if (eh === era || (eh > era && n > TAMANHOS[era][0] * 0.7)) continue;
+    const nome = `${TAMANHOS[eh][1]} ${resto.join(' ')}`;
+    if (eh < era)
+      s.evento('aldeia', `${nomeCom(g, 'O')} cresceu tanto que agora é ${nomeCom({ nome }, 'o')}.`, []);
+    g.nome = nome;
+    s.versaoGrupos++;
+  }
+}
+
 /** O povo perdeu as casas ou foi embora: volta a ser só um bando. */
 export function deixarDeSerAldeia(s: Simulacao, g: Grupo): void {
   const p = s.pessoas;
@@ -111,7 +154,7 @@ export function descreverObras(s: Simulacao, g: number): string[] {
   const o = obrasDoGrupo(s, g);
   const l: string[] = [];
   const n = (q: number, um: string, varios: string) => q && l.push(`${q} ${q === 1 ? um : varios}`);
-  n(o.casas, 'casa de barro', 'casas de barro');
+  n(o.casas, o.sobrados ? 'casa' : 'casa de barro', o.sobrados ? 'casas' : 'casas de barro');
   n(o.rocas, 'roça', 'roças');
   n(o.animais, 'bicho no curral', 'bichos no curral');
   const k = s.pilhaDoGrupo(g, false);

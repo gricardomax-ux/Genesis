@@ -32,12 +32,21 @@ export const enum Tx {
   Metal,
   Pano,
   Tijolo,
+  /** Blocos de pedra cortados em esquadro. */
+  Cantaria,
+  Telha,
+  /** Vidro de janela: à noite, acende por dentro. */
+  Vidraca,
+  Concreto,
+  /** Chapa de metal, com emendas e rebites. */
+  Chapa,
+  Asfalto,
 }
-export const N_TX = 24;
+export const N_TX = 30;
 /** Metros que uma volta da imagem cobre em cada material. */
 const TAMANHO = [
   2, 1.1, 1.3, 0.8, 0.5, 0.9, 1.1, 1.9, 1.4, 1.2, 0.7, 1.6, 0.7, 0.7, 1.5, 0.35, 2.2, 1.6, 0.4, 0.5, 0.35,
-  0.5, 0.16, 0.92,
+  0.5, 0.16, 0.92, 2.4, 1.2, 1, 3, 2, 2.5,
 ];
 
 const N = 256;
@@ -195,6 +204,33 @@ const mapa = (f: (k: number) => number): Campo => {
 };
 
 /** Uma receita por camada, na ordem de `Tx`. */
+/** Parede de blocos em fiadas desencontradas: `L` fiadas de `C` blocos. */
+function blocos(r: Rng, L: number, C: number, h: number, l: number, junta: number, varia: number): Camada {
+  const grao = nuvem(r, 30, 30, 3);
+  const mancha = nuvem(r, 5, 5, 4);
+  const onde = (k: number) => {
+    const y = (Math.floor(k / N) / N) * L;
+    const x = ((k % N) / N) * C + (Math.floor(y) % 2) * 0.5;
+    return [x, y];
+  };
+  const alto = mapa((k) => {
+    const [x, y] = onde(k);
+    const d = Math.min(Math.min(x % 1, 1 - (x % 1)) * l, Math.min(y % 1, 1 - (y % 1)) * h);
+    return passa(junta * 0.4, junta * 2, d + (grao[k] - 0.5) * 0.01) * (0.72 + grao[k] * 0.28);
+  });
+  const qual = (k: number) => {
+    const [x, y] = onde(k);
+    const v = Math.sin((Math.floor(y) * 7 + (Math.floor(x) % C)) * 91.7) * 43758.5;
+    return v - Math.floor(v);
+  };
+  return {
+    alto,
+    luz: (k) => (alto[k] < 0.3 ? 0.2 : 0.3 + (qual(k) - 0.5) * varia * 0.5 + (mancha[k] - 0.5) * 0.24),
+    tom: (k) => 0.25 + qual(k) * 0.5,
+    forca: 4,
+  };
+}
+
 const RECEITAS: ((r: Rng) => Camada)[] = [
   // Liso: só um grão discreto.
   (r) => {
@@ -529,6 +565,71 @@ const RECEITAS: ((r: Rng) => Camada)[] = [
       luz: (k) => (alto[k] < 0.4 ? 0.62 : 0.26 + tijolo(k) * 0.16 + (grao[k] - 0.5) * 0.16),
       tom: (k) => (alto[k] < 0.4 ? 0.1 : 0.45 + tijolo(k) * 0.5 + qual[k] * 0.05),
       forca: 4,
+    };
+  },
+  // Cantaria: blocos grandes, cada um de um tom, com junta fina e a face picada pelo cinzel.
+  (r) => blocos(r, 6, 3, 0.4, 0.8, 0.012, 0.3),
+  // Telha: canais curvos em fileiras, cada fileira por cima da outra.
+  (r) => {
+    const grao = nuvem(r, 16, 16, 4);
+    const [L, C] = [6, 8];
+    const onda = (k: number) => Math.abs(Math.sin(((k % N) / N) * C * Math.PI));
+    const sobe = (k: number) => ((Math.floor(k / N) / N) * L) % 1;
+    const alto = mapa((k) => onda(k) * 0.55 + (1 - sobe(k)) * 0.35 + grao[k] * 0.1);
+    return {
+      alto,
+      luz: (k) => 0.14 + onda(k) * 0.26 + passa(0, 0.12, sobe(k)) * 0.16 + (grao[k] - 0.5) * 0.2,
+      tom: (k) => 0.4 + grao[k] * 0.5,
+      forca: 4,
+    };
+  },
+  // Vidro: quase liso, com um reflexo largo atravessado.
+  (r) => {
+    const n = nuvem(r, 2, 2, 2);
+    return { alto: n, luz: (k) => 0.4 + passa(0.35, 0.7, n[k]) * 0.25, tom: () => 0.3, forca: 0.5 };
+  },
+  // Concreto: marcas das tábuas da forma, poros e escorridos.
+  (r) => {
+    const g = nuvem(r, 7, 7, 5);
+    const poro = nuvem(r, 60, 60, 2);
+    const chuva = nuvem(r, 18, 2, 3);
+    const alto = mapa((k) => {
+      const y = ((Math.floor(k / N) / N) * 5) % 1;
+      return 0.6 + passa(0, 0.02, Math.min(y, 1 - y)) * 0.25 - passa(0.24, 0.12, poro[k]) * 0.3 + g[k] * 0.12;
+    });
+    return {
+      alto,
+      luz: (k) => 0.4 + (g[k] - 0.5) * 0.16 + (chuva[k] - 0.5) * 0.14 + (alto[k] - 0.8) * 0.3,
+      tom: (k) => 0.35 + g[k] * 0.3,
+      forca: 2,
+    };
+  },
+  // Chapa: folhas de metal com uma fileira de rebites em cada emenda, e ferrugem escorrendo delas.
+  (r) => {
+    const g = nuvem(r, 5, 5, 4);
+    const chuva = nuvem(r, 26, 2, 3);
+    const alto = mapa((k) => {
+      const [x, y] = [((k % N) / N) * 2, (Math.floor(k / N) / N) * 2];
+      const [u, v] = [x % 1, y % 1];
+      const rebite = Math.hypot(((u * 8) % 1) - 0.5, (v - 0.06) * 8) < 0.22 ? 0.4 : 0;
+      return 0.5 + passa(0, 0.012, v) * 0.1 + passa(0, 0.012, u) * 0.1 + rebite;
+    });
+    return {
+      alto,
+      luz: (k) => 0.36 + (g[k] - 0.5) * 0.16 + (alto[k] - 0.7) * 0.35,
+      tom: (k) => 0.3 + passa(0.55, 0.8, chuva[k]) * 0.6,
+      forca: 3,
+    };
+  },
+  // Asfalto: brita miúda no piche, com remendos.
+  (r) => {
+    const { qual } = celulas(r, 60, 60);
+    const g = nuvem(r, 3, 3, 3);
+    return {
+      alto: mapa((k) => qual[k]),
+      luz: (k) => 0.32 + (qual[k] - 0.5) * 0.18 + (g[k] - 0.5) * 0.14,
+      tom: () => 0.4,
+      forca: 1.4,
     };
   },
 ];

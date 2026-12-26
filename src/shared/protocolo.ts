@@ -266,6 +266,17 @@ export type MsgParaSim =
   | { tipo: 'debugAno'; ano: number };
 
 /** Mensagens do worker para a interface. */
+/** O que já foi aberto de uma estrada: x, z de cada ponto. */
+export interface ViaVista {
+  piso: number;
+  trilho: number;
+  pts: number[];
+  /** Gente nas duas pontas, para o tanto de movimento que ela tem. */
+  gente: number;
+  /** O que anda nela: 0 a pé, 1 carroça, 2 carro. */
+  anda: number;
+}
+
 export type MsgDaSim =
   | { tipo: 'salvo'; erro?: string }
   /** Não deu para criar ou abrir o mundo. */
@@ -321,6 +332,8 @@ export type MsgDaSim =
       trilhas?: Uint8Array;
       /** Na Terra: só uma janela do mapa, com o canto e o lado dela em metros. */
       trilhasTerra?: { dados: Uint8Array; x: number; z: number; lado: number };
+      /** Estradas em volta da câmera, quando mudam ou ela anda. */
+      vias?: ViaVista[];
       /** Aldeias, para os nomes no mapa, de tempos em tempos. */
       aldeias?: AldeiaVista[];
       /** Povos que vivem longe, em resumo: [x, z, quanta gente]. Vem junto com as aldeias. */

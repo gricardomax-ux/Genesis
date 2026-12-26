@@ -1,52 +1,16 @@
+import { TipoConstrucao } from '../../shared/construcoes-tipos';
+import { LUGARES } from '../../shared/lugares';
 import { M } from '../../shared/materiais';
 import { PADRAO, type Plano, raioDoPlano, temPlano } from '../../shared/plano';
 import { LARGURA } from '../../terra/dados';
 import { dist2, estreito, leste } from './geo';
 
-/** Construções que surgem conforme o que as pessoas fazem. */
-export const enum TipoConstrucao {
-  Fogueira = 0,
-  Abrigo = 1,
-  Cabana = 2,
-  Cerca = 3,
-  Totem = 4,
-  Pintura = 5,
-  Pilha = 6,
-  Corpo = 7,
-  Tumulo = 8,
-  Roca = 9,
-  Curral = 10,
-  Casa = 11,
-  Celeiro = 12,
-  /** Onde o povo junta madeira, pedra, peles... */
-  Deposito = 13,
-  /** Algo sendo construído (`aux` diz o quê). */
-  Obra = 14,
-  /** Árvore derrubada, esperando ser levada aos pedaços. */
-  ArvoreCaida = 15,
-  /** O que sobrou de um bicho abatido: pele e ossos. */
-  Carcaca = 16,
-  /** Amarrada na margem; `valor` = uid de quem saiu com ela, `aux` = metros de água à frente. */
-  Jangada = 17,
-  /** `valor` = segundos que ainda fica aceso. */
-  Forno = 18,
-  /** Onde quem vive de um ofício trabalha e mostra o que fez: `aux` = que bem, `valor` = quantos. */
-  Esteira = 19,
-  Tear = 20,
-  /** `aux` = quando moeram pela última vez. */
-  Moenda = 21,
-  Poco = 22,
-  /** `valor` = uid de quem está puxando (também no arado). */
-  Carrinho = 23,
-  Arado = 24,
-  /** Como a jangada. */
-  Canoa = 25,
-}
-/** No máximo 32 (ver #porTipo). */
-export const N_TIPOS_CONSTRUCAO = 26;
+export { TipoConstrucao };
+/** No máximo 64 (ver #porTipo). */
+export const N_TIPOS_CONSTRUCAO = 36;
 /** Fica na água e leva um pescador. */
 export const ehBarco = (tipo: number): boolean =>
-  tipo === TipoConstrucao.Jangada || tipo === TipoConstrucao.Canoa;
+  tipo === TipoConstrucao.Jangada || tipo === TipoConstrucao.Canoa || tipo === TipoConstrucao.Veleiro;
 
 export const NOMES_CONSTRUCAO = [
   'fogueira',
@@ -75,17 +39,47 @@ export const NOMES_CONSTRUCAO = [
   'carrinho',
   'arado',
   'canoa',
+  ...LUGARES.map((l) => l.nome),
 ];
 
 /** Raio (m) do chão que cada tipo ocupa: tudo isso precisa ser terra seca. */
 export const RAIO_CONSTRUCAO = [
-  1.6, 2.6, 3.4, 18.5, 1.4, 1.8, 1.8, 1, 1.3, 4.5, 5, 4.4, 2.4, 2.4, 0, 1, 1, 1.9, 1.3, 1.7, 1.2, 0.8, 1.4,
-  1.1, 0.8, 1.9,
+  1.6,
+  2.6,
+  3.4,
+  18.5,
+  1.4,
+  1.8,
+  1.8,
+  1,
+  1.3,
+  4.5,
+  5,
+  4.4,
+  2.4,
+  2.4,
+  0,
+  1,
+  1,
+  1.9,
+  1.3,
+  1.7,
+  1.2,
+  0.8,
+  1.4,
+  1.1,
+  0.8,
+  1.9,
+  ...LUGARES.map((l) => l.raio),
 ];
 /** O maior deles, para saber até onde procurar vizinhas. */
 export const MAIOR_RAIO = Math.max(...RAIO_CONSTRUCAO);
 /** Raio da cerca em volta do acampamento. */
 export const RAIO_CERCA = 18;
+export const RAIO_MURALHA = 60;
+/** Dá a volta no acampamento, com o centro nele. */
+export const ehVolta = (tipo: number): boolean =>
+  tipo === TipoConstrucao.Cerca || tipo === TipoConstrucao.Muralha;
 
 /** Comida que cabe numa roça madura. */
 export const ROCA_CHEIA = 300;
@@ -185,7 +179,7 @@ export class Construcoes {
       const k = this.quadradoDe(i);
       this.#feitoEm = this.versao;
       porEmOrdem(this.#quadrados, k, i);
-      porEmOrdem(this.#porTipo, k * 32 + tipo, i);
+      porEmOrdem(this.#porTipo, k * 64 + tipo, i);
     }
     return i;
   }
@@ -204,7 +198,7 @@ export class Construcoes {
     const emDia = this.#feitoEm === this.versao;
     this.versao++;
     const k = this.quadradoDe(i);
-    if (emDia && tirar(this.#quadrados, k, i) && tirar(this.#porTipo, k * 32 + this.tipo[i], i))
+    if (emDia && tirar(this.#quadrados, k, i) && tirar(this.#porTipo, k * 64 + this.tipo[i], i))
       this.#feitoEm = this.versao;
   }
 
@@ -278,7 +272,7 @@ export class Construcoes {
       if (!this.ativo[i]) continue;
       const k = this.quadradoDe(i);
       por(this.#quadrados, k, i);
-      por(this.#porTipo, k * 32 + this.tipo[i], i);
+      por(this.#porTipo, k * 64 + this.tipo[i], i);
     }
     for (const m of [this.#quadrados, this.#porTipo])
       if (m.size > CAP) for (const [k, l] of m) if (!l.length) m.delete(k);
@@ -343,7 +337,7 @@ export class Construcoes {
     const z1 = Math.floor((z + raio) / CELULA);
     for (let cz = Math.floor((z - raio) / CELULA); cz <= z1; cz++)
       for (let cx = Math.floor((x - rx) / CELULA); cx <= x1; cx++) {
-        const l = this.#porTipo.get(this.quadrado(cx, cz) * 32 + tipo);
+        const l = this.#porTipo.get(this.quadrado(cx, cz) * 64 + tipo);
         if (!l) continue;
         for (let n = 0; n < l.length; n++) {
           const i = l[n];
@@ -358,7 +352,9 @@ export class Construcoes {
   atualizar(dt: number, segundosPorDia: number): void {
     for (let i = 0; i < this.usados; i++) {
       if (!this.ativo[i]) continue;
-      switch (this.tipo[i]) {
+      // Fogo e lugares de trabalho: sem ninguém, a chama e a fumaça param.
+      const t = this.tipo[i];
+      switch (t >= TipoConstrucao.Ferraria && !ehBarco(t) ? TipoConstrucao.Fogueira : t) {
         case TipoConstrucao.Fogueira:
           if (this.valor[i] > 0) {
             this.valor[i] = Math.max(0, this.valor[i] - dt);

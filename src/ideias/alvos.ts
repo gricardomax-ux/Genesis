@@ -8,6 +8,8 @@
  *   Ex.: adorar o fogo → mais vontade de fazer fogo e "o fogo é sagrado"; temer o fogo → menos.
  */
 
+import { INVENCOES } from '../sim/cultura/invencoes';
+
 export interface Alvo {
   id: number;
   texto: string;
@@ -279,6 +281,10 @@ const CATEGORIAS: Record<string, string[]> = {
     'o tear # k @ a:Construir+0.15 a:Tecer+0.2 k:Tear ~ tear',
     'o fio # k @ a:Fiar+0.2 k:Fiar ~ fio linha fuso',
     'as roupas de pano # k @ a:Tecer+0.2 k:Tear ~ pano tecido',
+    ...INVENCOES.map(
+      (v) =>
+        `${v.alvo} # k @ a:${v.obra === undefined ? 'Experimentar' : 'Construir'}+0.2 k:${v.ref} ~ ${v.ideia[1]}`,
+    ),
     'os tijolos # k @ a:Fundir+0.2 k:Tijolo ~ tijolo',
     'o bronze # k @ a:Fundir+0.2 k:Bronze ~ bronze',
     'a pedra escura # k @ a:Experimentar+0.2 k:Bronze ~ estanho',

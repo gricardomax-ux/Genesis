@@ -11,6 +11,8 @@ import type { DadosCenario, DadosTerreno } from '../shared/tipos';
 /** Valores que mudam a cada quadro, divididos por todos os materiais. */
 export const AMBIENTE = {
   uTempo: { value: 0 },
+  /** 0 de dia, 1 no escuro. */
+  uNoite: { value: 0 },
   uSol: { value: new THREE.Vector3(0, 1, 0) },
   uLuzSol: { value: new THREE.Color() },
 };
@@ -356,6 +358,7 @@ export function materialNatural(
   mat.onBeforeCompile = (s) => {
     s.uniforms.uPilha = PILHA;
     s.uniforms.uTempo = AMBIENTE.uTempo;
+    s.uniforms.uNoite = AMBIENTE.uNoite;
     s.vertexShader = s.vertexShader
       .replace(
         '#include <common>',
@@ -364,6 +367,7 @@ attribute vec3 tex;
 varying vec3 vTex;
 varying vec3 vOlho;
 uniform float uTempo;
+${obra ? 'varying float vLuz;' : ''}
 ${moldado ? 'attribute vec3 chaoA, chaoB, chaoC;' : ''}
 ${obra ? GLSL_OBRA : ''}
 ${molde ? glslMolde(molde, furos) : ''}`,
@@ -386,7 +390,9 @@ ${molde ? glslMolde(molde, furos) : ''}`,
         }
         ${
           obra
-            ? `float etapa = fase - step(50.0, fase) * 100.0;
+            ? `vLuz = fract(dot(floor(instanceMatrix[3].xz), vec2(0.137, 0.271)) + fase * 7.31);
+        if (iObra.y > 0.5) vLuz += 2.0;
+        float etapa = fase - step(50.0, fase) * 100.0;
         if (etapa > iObra.x) transformed = vec3(0.0);
         if (fase > 50.0 && iObra.y > 0.5) {
           vec4 c = cobertura(iObra.y);
@@ -415,7 +421,7 @@ ${molde ? glslMolde(molde, furos) : ''}`,
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nvarying vec3 vTex;\nvarying vec3 vOlho;\n${furos ? 'varying float vFuro;' : ''}\n${GLSL_MATERIAIS}`,
+        `#include <common>\nvarying vec3 vTex;\nvarying vec3 vOlho;\n${furos ? 'varying float vFuro;' : ''}\n${obra ? 'varying float vLuz;\nuniform float uNoite;' : ''}\n${GLSL_MATERIAIS}`,
       )
       .replace(
         '#include <color_fragment>',
@@ -438,6 +444,17 @@ ${molde ? glslMolde(molde, furos) : ''}`,
         '#include <normal_fragment_begin>',
         `#include <normal_fragment_begin>
         normal = relevo(normal, vOlho, vTex.xy, tMat, 0.9);`,
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        // Janela com gente acordada: vela ou lampião; com luz elétrica (vLuz > 2), mais forte e mais branca.
+        obra
+          ? `#include <emissivemap_fragment>
+        if (abs(vTex.z - ${Tx.Vidraca}.0) < 0.4) {
+          float acesa = step(fract(vLuz * 3.7 + 0.13), vLuz > 1.5 ? 0.62 : 0.42) * smoothstep(0.35, 0.8, uNoite);
+          totalEmissiveRadiance += (vLuz > 1.5 ? vec3(1.0, 0.86, 0.6) * 0.95 : vec3(1.0, 0.6, 0.24) * 0.6) * acesa;
+        }`
+          : '#include <emissivemap_fragment>',
       );
   };
   return mat;

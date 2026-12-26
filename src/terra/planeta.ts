@@ -293,6 +293,21 @@ export class Planeta {
     return vazio === undefined ? s.slice(0, n) : s;
   }
 
+  /** Um caminho do mapa nos lugares da cena; os pontos longe demais viram NaN. */
+  caminhoNaCena(pts: number[]): Float32Array {
+    const s = new Float32Array(pts.length).fill(NaN);
+    const v = new THREE.Vector3();
+    const ex = encolhe(this.ancora.z);
+    for (let k = 0; k < pts.length; k += 2) {
+      const [x, z] = [pts[k], pts[k + 1]];
+      if (Math.abs(z - this.ancora.z) > PERTO_DA_ANCORA) continue;
+      if (Math.abs(this.dx(this.ancora.x, x)) * ex > PERTO_DA_ANCORA) continue;
+      this.ancora.naCena(x, z, v);
+      [s[k], s[k + 1]] = [v.x, v.z];
+    }
+    return s;
+  }
+
   /** Até onde, em volta da âncora, uma pessoa ainda aparece nesta altura da câmera. */
   get alcanceDaGente(): number {
     return Math.min(PERTO_DA_ANCORA, 900 + this.camera.centro().dist * 2);

@@ -3,6 +3,7 @@
  * valem as mesmas regras e sortes de todo mundo, e o que não se sabe só vem tentando.
  */
 import type { AcaoPossivel, PessoaPerto, RespostaConversa } from '../shared/encarnar';
+import { LUGARES } from '../shared/lugares';
 import { M, MATERIAIS, quantos } from '../shared/materiais';
 import { Bioma } from '../shared/tipos';
 import { C } from './cultura/crencas';
@@ -86,10 +87,16 @@ const OBRAS: [TipoConstrucao, K, string][] = [
   [TipoConstrucao.Moenda, K.Moer, 'Pedra de moer'],
   [TipoConstrucao.Carrinho, K.Roda, 'Carrinho'],
   [TipoConstrucao.Arado, K.Arado, 'Arado'],
+  ...LUGARES.map((l): [TipoConstrucao, K, string] => [
+    l.tipo,
+    l.k,
+    l.nome.charAt(0).toUpperCase() + l.nome.slice(1),
+  ]),
 ];
 
 /** Trabalhos do jogo que o corpo assumido também faz, quando há com que e onde. */
 const OFICIOS: [Acao, string, number][] = [
+  [Acao.Trabalhar, 'Trabalhar', 48],
   [Acao.Vestir, 'Vestir roupa de pano', 50],
   [Acao.Fundir, 'Trabalhar no forno', 47],
   [Acao.Tecer, 'Tecer', 46],

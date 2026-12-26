@@ -302,10 +302,18 @@ export function geometriasMontes(): THREE.BufferGeometry[] {
       if (f) g.rotateY(Math.PI / 2);
       return pintar(g, ['#c99a4a', '#b88538', '#d8ad5c'][k % 3], Tx.Metal);
     }),
+    // Ferro: barras compridas e escuras, empilhadas em cruz.
+    varios(8, (k) => {
+      const f = Math.floor(k / 4);
+      const g = new THREE.BoxGeometry(0.055, 0.04, 0.42);
+      g.translate(((k % 4) - 1.5) * 0.095, 0.02 + f * 0.043, 0);
+      if (f) g.rotateY(Math.PI / 2);
+      return pintar(g, ['#5b5c60', '#4c4a4b', '#6a5e57'][k % 3], Tx.Metal);
+    }),
   ];
 }
 /** Quantas peças cada monte sabe mostrar. Além disso, ele engorda. */
-export const PECAS_MONTE = [10, 24, 12, 18, 12, 9, 18, 14, 16, 12, 14, 12, 10, 12, 16, 6, 8, 6, 24, 12, 6];
+export const PECAS_MONTE = [10, 24, 12, 18, 12, 9, 18, 14, 16, 12, 14, 12, 10, 12, 16, 6, 8, 6, 24, 12, 6, 8];
 
 /** Tronco de uma árvore de tamanho 1, em pé, em três toras (fase = qual delas, do pé à ponta). */
 export function geoTroncoCaido(): THREE.BufferGeometry {

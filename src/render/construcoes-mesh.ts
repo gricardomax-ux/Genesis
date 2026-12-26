@@ -28,6 +28,10 @@ import { Forma, PADRAO, type Plano } from '../shared/plano';
 import { type Casa, PecasMesh } from './pecas-mesh';
 import { acompanharChao, AMBIENTE, materialNatural, RUIDO } from './texturas';
 import { pintar } from './cenario-mesh';
+import { TipoConstrucao as Tc } from '../shared/construcoes-tipos';
+import { LUGARES } from '../shared/lugares';
+import { DESENHOS } from './lugares-geo';
+import { CALADO_VELEIRO, geoLance, geoTorreao, LANCE } from './cidade-geo';
 
 const CAP = 400;
 /** Campos por construção (ver CAMPOS_CONSTRUCAO na simulação): tipo, x, z, valor, rot, grupo, extra, acabamento, lugar na lista, desgaste. */
@@ -56,11 +60,21 @@ const CARRINHO = 23;
 const ARADO = 24;
 const CANOA = 25;
 const N_TIPOS = 26;
-const BARCOS = new Set([JANGADA, CANOA]);
+const MURALHA = Tc.Muralha;
+const VELEIRO = Tc.Veleiro;
+const BARCOS = new Set<number>([JANGADA, CANOA, VELEIRO]);
+const CALADO: Record<number, number> = {
+  [JANGADA]: CALADO_JANGADA,
+  [CANOA]: CALADO_CANOA,
+  [VELEIRO]: CALADO_VELEIRO,
+};
 /** Quem está usando leva junto (ver PessoasMesh). */
 const DE_LEVAR = new Set([CARRINHO, ARADO]);
 /** Tipos que sobem aos poucos, peça por peça. */
-const ERGUIDAS = new Set([JANGADA, FORNO, TEAR, MOENDA, POCO, CARRINHO, ARADO, CANOA]);
+const ERGUIDAS = new Set<number>([
+  ...[JANGADA, FORNO, TEAR, MOENDA, POCO, CARRINHO, ARADO, CANOA],
+  ...LUGARES.map((l) => l.tipo),
+]);
 /** Quanto cada uma ocupa em volta, para apoiar no ponto mais baixo (1 = 2,2 m). */
 const PE: Record<number, number> = {
   [FORNO]: 0.4,
@@ -71,6 +85,7 @@ const PE: Record<number, number> = {
   [POCO]: 0.35,
   [CARRINHO]: 0,
   [ARADO]: 0,
+  ...Object.fromEntries(LUGARES.map((l) => [l.tipo, l.pe])),
 };
 /** Tipos desenhados peça por peça, conforme o plano de quem fez (ver PecasMesh). */
 const DE_PECAS = new Set([1, 2, 4, 11, 12]);
@@ -123,6 +138,7 @@ const CERCADOS: Record<number, Cercado> = {
 };
 /** Espaço (m) que cada tipo pede na linha de uma cerca: abrigo, cabana, totem, túmulo, roça, curral, casa, celeiro. */
 const LARGURA: Record<number, number> = { 1: 2.6, 2: 3.4, 4: 1, 8: 1.5, 9: 4, 10: 4.6, 11: 4.6, 12: 2.4 };
+for (const l of LUGARES) if (l.raio) LARGURA[l.tipo] = l.raio * 0.9;
 /** Quanto cada mourão entra na terra (m). */
 const FUNDO = 0.6;
 /** Atributos com a altura do chão debaixo de cada roça (ver materialNatural). */
@@ -414,6 +430,10 @@ interface Caida {
   nCopa: number;
 }
 const LADO = new THREE.Vector3(1, 0, 0);
+const EIXOS = { x: LADO, y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
+/** Mesmo raio da simulação (ver mundo/construcoes.ts). */
+const RAIO_MURALHA = 60;
+export const PORTOES = 4;
 
 /** De longe, a mesma forma com menos pontos, conforme o tamanho dela. */
 function deLonge(g: THREE.BufferGeometry): { longe?: THREE.BufferGeometry; ate?: number } {
@@ -505,6 +525,23 @@ export class ConstrucoesMesh {
   private readonly desvio = new THREE.Vector3();
   private readonly tom = new THREE.Color();
 
+  private readonly matObra: THREE.MeshLambertMaterial;
+  /** Partes que giram, por tipo de lugar, e onde está cada uma agora. */
+  private readonly giram = new Map<number, THREE.InstancedMesh[]>();
+  private readonly girando: {
+    malha: THREE.InstancedMesh;
+    n: number;
+    tipo: number;
+    qual: number;
+    base: THREE.Matrix4;
+    vez: number;
+    emUso: boolean;
+  }[] = [];
+  /** Bocas de chaminé que soltam fumaça agora. */
+  private readonly chamines: THREE.Vector3[] = [];
+  private lances: THREE.InstancedMesh | null = null;
+  private torreoes: THREE.InstancedMesh | null = null;
+
   private readonly pecas = new PecasMesh();
   private readonly dedo = new THREE.Raycaster();
   /** O plano de cada construção, pelo lugar dela na lista. */
@@ -520,10 +557,12 @@ export class ConstrucoesMesh {
     private readonly altura: (x: number, z: number) => number,
     /** Altura da superfície da água, onde houver. */
     private readonly superficie: (x: number, z: number) => number,
+    private readonly molhado: (x: number, z: number) => boolean,
   ) {
     const mat = materialNatural({ side: THREE.DoubleSide }, 'pedra');
     const matRoca = materialNatural({ side: THREE.DoubleSide }, 'pedra', { moldado: MEIA_ROCA });
     const matObra = materialNatural({ side: THREE.DoubleSide }, 'pedra', { obra: true });
+    this.matObra = matObra;
     const geos = [
       geoFogueira(),
       new THREE.BufferGeometry(), // Abrigo, cabana, totem, casa e celeiro: ver PecasMesh.
@@ -643,6 +682,111 @@ export class ConstrucoesMesh {
     this.grupo.add(this.brilho);
   }
 
+  private deObra(g: THREE.BufferGeometry, cap = CAP): THREE.InstancedMesh {
+    const m = comAndamento(new THREE.InstancedMesh(g, this.matObra, cap));
+    m.count = 0;
+    m.frustumCulled = false;
+    this.grupo.add(peneirar(m, deLonge(g)));
+    return m;
+  }
+
+  /** O desenho de um lugar da cidade só é feito quando aparece o primeiro. */
+  private malhaDe(tipo: number): THREE.InstancedMesh | undefined {
+    const d = DESENHOS[tipo as Tc];
+    if (this.malhas[tipo] || !d) return this.malhas[tipo];
+    this.giram.set(
+      tipo,
+      (d.mexe ?? []).map((m) => this.deObra(m.geo(), 120)),
+    );
+    return (this.malhas[tipo] = this.deObra(d.geo()));
+  }
+
+  /** O que gira, solta fumaça ou tem fogo num lugar que acabou de ser posto em this.m. */
+  private darVida(tipo: number, feito: number, valor: number, luz: number): void {
+    const d = DESENHOS[tipo as Tc];
+    if (!d) return;
+    const pronto = feito > 50;
+    d.mexe?.forEach((p, qual) => {
+      const malha = this.giram.get(tipo)![qual];
+      if (malha.count >= 120) return;
+      andamento(malha, malha.count, feito, luz);
+      malha.setMatrixAt(malha.count, this.m);
+      this.girando.push({
+        malha,
+        n: malha.count++,
+        tipo,
+        qual,
+        base: this.m.clone(),
+        vez: sorte(Math.round(this.p.x * 3 + this.p.z)) * 6.28,
+        emUso: pronto && (!p.soEmUso || valor > 0),
+      });
+    });
+    if (!pronto) return;
+    for (const f of d.fumaca ?? [])
+      if (f.sempre ? sorte(Math.round(this.p.x * 5 + this.p.z)) < 0.45 : valor > 0)
+        this.chamines.push(new THREE.Vector3(...f.em).applyMatrix4(this.m));
+  }
+
+  /** Gira pás, rodas e braços. */
+  private girar(tempo: number, camera: THREE.Camera): void {
+    const mexeu = new Set<THREE.InstancedMesh>();
+    for (const g of this.girando) {
+      const d = DESENHOS[g.tipo as Tc]!.mexe![g.qual];
+      this.p.setFromMatrixPosition(g.base);
+      const longe = this.p.distanceToSquared(camera.position) > 500 * 500;
+      if (longe && (this.vez + g.n) % 10) continue;
+      this.q.setFromAxisAngle(EIXOS[d.eixo], g.emUso ? d.giro(tempo, g.vez) : d.giro(0, g.vez));
+      this.m.compose(this.p.set(...d.em), this.q, this.s.set(1, 1, 1)).premultiply(g.base);
+      g.malha.setMatrixAt(g.n, this.m);
+      mexeu.add(g.malha);
+    }
+    for (const m of mexeu) m.instanceMatrix.needsUpdate = true;
+  }
+
+  /**
+   * A muralha dá a volta na cidade, lance por lance, com torres e quatro portões. Onde há água ou outra
+   * construção, ela se interrompe.
+   */
+  /** A estrada passa por aqui? (ver EstradasMesh) */
+  naEstrada: (x: number, z: number) => boolean = () => false;
+
+  private murar(x: number, z: number, rot: number, dados: Float32Array, feito: number): void {
+    this.lances ??= this.deObra(geoLance(), 1400);
+    this.torreoes ??= this.deObra(geoTorreao(), 240);
+    const n = Math.round((Math.PI * 2 * RAIO_MURALHA) / LANCE);
+    const porLado = Math.round(n / PORTOES);
+    const total = porLado * PORTOES;
+    const noCaminho: [number, number, number][] = [];
+    for (let k = 0; k < dados.length; k += CAMPOS) {
+      const r = LARGURA[dados[k] === OBRA ? dados[k + 6] : dados[k]];
+      const d = Math.hypot(dados[k + 1] - x, dados[k + 2] - z);
+      if (r && Math.abs(d - RAIO_MURALHA) < r + 0.8) noCaminho.push([dados[k + 1], dados[k + 2], r]);
+    }
+    for (let k = 0; k < total; k++) {
+      const vao = k % porLado;
+      if (vao === 0) continue;
+      if (this.lances.count >= 1400 || this.torreoes.count >= 240) return;
+      const a = rot + (k / total) * Math.PI * 2;
+      const [px, pz] = [x + Math.sin(a) * RAIO_MURALHA, z + Math.cos(a) * RAIO_MURALHA];
+      const [tx, tz] = [Math.cos(a) * LANCE * 0.5, -Math.sin(a) * LANCE * 0.5];
+      const chao = [this.altura(px - tx, pz - tz), this.altura(px, pz), this.altura(px + tx, pz + tz)];
+      // Onde a estrada passa, o muro abre.
+      if (this.molhado(px, pz) || this.naEstrada(px, pz)) continue;
+      if (noCaminho.some(([ox, oz, r]) => Math.hypot(ox - px, oz - pz) < r + 1.2)) continue;
+      const parte = k / total;
+      if (parte > feito) continue;
+      this.q.setFromAxisAngle(this.eixo, a);
+      this.p.set(px, Math.min(...chao) + 0.1, pz);
+      this.m.compose(this.p, this.q, this.s.set(1, 1, 1));
+      // O pé do muro primeiro, depois as pedras, por fim as ameias.
+      const ate = feito >= 3 ? 99 : feito < 1 ? 0.32 : 0.32 + ((feito - 1) / 2) * 1;
+      const torre = vao === 1 || vao === porLado - 1 || vao % 9 === 0;
+      const malha = torre ? this.torreoes : this.lances;
+      andamento(malha, malha.count, ate, 0);
+      malha.setMatrixAt(malha.count++, this.m);
+    }
+  }
+
   /** Montes de material do acampamento e das obras: [x, z, material, quantos]. */
   receberMontes(dados: Float32Array): void {
     for (const m of this.montes) m.count = 0;
@@ -751,12 +895,14 @@ export class ConstrucoesMesh {
 
   /** Recebe a lista de construções (ver CAMPOS). */
   receber(dados: Float32Array): void {
-    const contagem = new Array<number>(N_TIPOS).fill(0);
+    const contagem = new Array<number>(64).fill(0);
     let nPlantas = 0;
     let nBichos = 0;
     this.mouroes.count = this.varas.count = this.troncos.count = this.caidas.length = 0;
     for (const m of [...this.copas, ...this.mortos, ...this.esteiras]) m.count = 0;
-    this.posChamas.length = this.tamChamas.length = 0;
+    this.posChamas.length = this.tamChamas.length = this.girando.length = this.chamines.length = 0;
+    for (const l of this.giram.values()) for (const m of l) m.count = 0;
+    if (this.lances) this.lances.count = this.torreoes!.count = 0;
     const posBrilho = this.brilho.geometry.getAttribute('position') as THREE.BufferAttribute;
     const casas: Casa[] = [];
     for (let k = 0; k < dados.length; k += CAMPOS) {
@@ -782,7 +928,11 @@ export class ConstrucoesMesh {
       if (tipo === ESTEIRA) this.porEsteira(dados, k);
       else if (tipo === ARVORE_CAIDA) this.deitar(dados, k);
       else if (tipo === CARCACA) this.porCarcaca(dados, k);
-      const inst = this.malhas[tipo];
+      if (tipo === MURALHA) {
+        this.murar(dados[k + 1], dados[k + 2], dados[k + 4], dados, emObra ? dados[k + 3] : 99);
+        continue;
+      }
+      const inst = this.malhaDe(tipo);
       if (!inst || contagem[tipo] >= CAP) continue;
       const x = dados[k + 1];
       const z = dados[k + 2];
@@ -807,7 +957,7 @@ export class ConstrucoesMesh {
       // Quem saiu com a jangada, ou puxando o carrinho, leva junto (ver PessoasMesh).
       const barco = BARCOS.has(tipo) && !emObra;
       if ((barco || (DE_LEVAR.has(tipo) && !emObra)) && valor > 0) continue;
-      if (barco) y = this.superficie(x, z) - (tipo === CANOA ? CALADO_CANOA : CALADO_JANGADA);
+      if (barco) y = this.superficie(x, z) - CALADO[tipo];
       this.q.setFromAxisAngle(this.eixo, dados[k + 4]);
       if (barco) this.q.premultiply(inclinacao(this.superficie, x, z, 1.4));
       if (DE_LEVAR.has(tipo)) {
@@ -847,6 +997,12 @@ export class ConstrucoesMesh {
       }
       if (ERGUIDAS.has(tipo)) andamento(inst, contagem[tipo], emObra ? valor : 99, dados[k + 7]);
       inst.setMatrixAt(contagem[tipo]++, this.m.compose(this.p, this.q, this.s));
+      if (tipo >= N_TIPOS) {
+        this.darVida(tipo, emObra ? valor : 99, valor, dados[k + 7]);
+        const fogo = DESENHOS[tipo as Tc]?.fogo;
+        if (fogo && !emObra && valor > 0 && this.posChamas.length < CAP)
+          this.acender(new THREE.Vector3(fogo[0], fogo[1], fogo[2]).applyMatrix4(this.m), fogo[3], y);
+      }
       if (tipo === ROCA && valor > 3 && nPlantas < CAP) {
         this.s.set(1, 0.1 + Math.min(1, valor / 120) * 0.9, 1);
         this.plantas.setMatrixAt(nPlantas++, this.m.compose(this.p, this.q, this.s));
@@ -888,12 +1044,15 @@ export class ConstrucoesMesh {
     }
     this.pecas.receber(casas);
     this.malhas.forEach((inst, t) => {
+      if (!inst) return;
       inst.count = contagem[t];
       if (ERGUIDAS.has(t)) enviarAndamento(inst);
       inst.instanceMatrix.needsUpdate = true;
       if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
     });
-    for (const m of [this.troncos, ...this.copas, ...this.esteiras]) enviarAndamento(m);
+    for (const m of [this.troncos, ...this.copas, ...this.esteiras, ...[...this.giram.values()].flat()])
+      enviarAndamento(m);
+    if (this.lances) for (const m of [this.lances, this.torreoes!]) enviarAndamento(m);
     for (const m of this.mortos) m.instanceMatrix.needsUpdate = true;
     for (const m of [this.malhas[ROCA], this.plantas, this.luzChao])
       for (const nome of FILAS) m.geometry.getAttribute(nome).needsUpdate = true;
@@ -905,6 +1064,24 @@ export class ConstrucoesMesh {
     this.chamas.count = this.luzChao.count = this.posChamas.length;
     this.luzChao.instanceMatrix.needsUpdate = true;
     this.brilho.geometry.setDrawRange(0, this.posChamas.length);
+  }
+
+  /** Fogo dentro de um lugar, com o clarão no chão em volta. */
+  private acender(em: THREE.Vector3, tam: number, chao: number): void {
+    const n = this.posChamas.length;
+    this.moldarNoChao(this.luzChao, n, em.x, chao, em.z, 0, MEIA_LUZ);
+    this.luzChao.setMatrixAt(
+      n,
+      this.m.compose(this.p.set(em.x, chao + 0.2, em.z), this.q.identity(), this.s.set(0.5, 1, 0.5)),
+    );
+    (this.brilho.geometry.getAttribute('position') as THREE.BufferAttribute).setXYZ(
+      n,
+      em.x,
+      em.y + 0.4,
+      em.z,
+    );
+    this.posChamas.push(em);
+    this.tamChamas.push(tam);
   }
 
   /** Guarda a altura do chão em 9 pontos da roça n, para ela seguir o relevo. */
@@ -1061,6 +1238,9 @@ export class ConstrucoesMesh {
       for (const [k, t] of this.caindo) if (agora - t > 15000) this.caindo.delete(k);
     }
     this.vez++;
+    this.girar(tempo, camera);
+    for (const c of this.chamines)
+      if (fumaca.length < 90 && c.distanceToSquared(camera.position) < 160 * 160) fumaca.push(c.x, c.y, c.z);
     const posBrilho = this.brilho.geometry.getAttribute('position') as THREE.BufferAttribute;
     for (let k = 0; k < this.posChamas.length; k++) {
       const c = this.posChamas[k];

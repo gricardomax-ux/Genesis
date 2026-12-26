@@ -4,11 +4,12 @@
  * a situação pedir e se for do jeito dela; o outro lado pode dizer não.
  */
 import { SEGUNDOS_POR_DIA } from '../../../shared/calendario';
-import { Bem, BENS, Co, CONTAS, N_FEITOS, N_PRONTOS } from '../../../shared/costumes';
+import { Bem, BENS, Co, CONTAS, DE_METAL, N_FEITOS, N_PRONTOS } from '../../../shared/costumes';
 import { M } from '../../../shared/materiais';
 import { CONHECIMENTOS, K, N_CONHECIMENTOS } from '../../cultura/conhecimentos';
 import {
   adotar,
+  emFesta,
   jeitoDe,
   mostrar,
   ousa,
@@ -518,7 +519,7 @@ export const presentear: DefAcao = {
 
 const DE_QUE: M[][] = [[M.Silex, M.Pedra], [M.Barro], [M.Palha, M.Fibra], [M.Pele], [M.Cobre], [M.Osso]];
 /** Onde fica, em `semFonte`, o que não deu para fazer há pouco. */
-const chaveSem = (g: number, b: number) => g * 32 + 16 + b;
+const chaveSem = (g: number, b: number) => g * 64 + 50 + b;
 
 /** O que a pessoa mais quer fazer agora. */
 function oQueFazer(s: Simulacao, i: number): [number, number] {
@@ -660,7 +661,11 @@ export const fazerBem: DefAcao = {
         return true;
       }
     }
-    for (const m of b === Bem.Contas && g.moeda === 2 ? [M.Malaquita, M.Osso] : DE_QUE[b]) {
+    for (const m of b === Bem.Contas && g.moeda === DE_METAL
+      ? [M.Cobre, M.Osso]
+      : b === Bem.Contas && g.moeda === 2
+        ? [M.Malaquita, M.Osso]
+        : DE_QUE[b]) {
       const a = acharFonte(s, i, m);
       if (!a) continue;
       irBuscar(s, i, m, a);
@@ -1007,6 +1012,60 @@ function ficarNaFeira(s: Simulacao, i: number): void {
   fazerAqui(s, i, 20);
 }
 
+export const festejar: DefAcao = {
+  nome: ['Indo para a festa', 'Dançando na festa'],
+  idadeMin: 4,
+  imitavel: true,
+  pontuar: (s, i) => {
+    const p = s.pessoas;
+    if (s.hora < 16 || !emFesta(s, s.grupos[p.bando[i]]) || recusa(s, i, Co.Festa)) return IMPOSSIVEL;
+    if (p.energia[i] < 25 || p.comida[i] < 25 || p.saude[i] < 40 || fogoDaRoda(s, i) < 0) return IMPOSSIVEL;
+    return 0.75 + p.traco(i, T.Extroversao) * 0.35 + (segue(s, i, Co.Festa) ? 0.2 : 0);
+  },
+  iniciar: (s, i) => {
+    const f = fogoDaRoda(s, i);
+    if (f < 0) return false;
+    // Uma roda larga: quem está sentado fica por dentro.
+    const a = s.rng.entre(0, Math.PI * 2);
+    const c = s.construcoes;
+    irPara(s, i, c.x[f] + Math.sin(a) * 6 * leste(c.z[f]), c.z[f] + Math.cos(a) * 6, 1);
+    s.pessoas.alvoRecurso[i] = f;
+    return true;
+  },
+  chegar: (s, i) => {
+    const p = s.pessoas;
+    const f = p.alvoRecurso[i];
+    if (f >= 0) p.rumo[i] = rumoAte(p.x[i], p.z[i], s.construcoes.x[f], s.construcoes.z[f]);
+    fazerAqui(s, i, s.rng.entre(40, 80));
+  },
+  fazer: (s, i, dt) => {
+    const p = s.pessoas;
+    p.visual[i] = Visual.Parado;
+    p.sentido[i] = Math.min(100, p.sentido[i] + dt * 0.25);
+    p.companhia[i] = Math.min(100, p.companhia[i] + dt * 0.4);
+    p.raiva[i] *= 1 - dt * 0.01;
+    p.timer[i] -= dt;
+    if (p.timer[i] > 0) return;
+    const g = s.grupos[p.bando[i]];
+    if (g.festa >= 0) praticar(s, g.id, Co.Festa);
+    const n = s.gradePessoas.consultar(p.x[i], p.z[i], 9, s.bufTemp);
+    for (const j of [...s.bufTemp.subarray(0, n)])
+      if (j !== i && p.vivo[j] && p.acao[j] === Acao.Festejar) {
+        p.ajustarRelacao(i, p.uid[j], 0.03, 0.01, 0.02);
+        if (segue(s, j, Co.Festa)) mostrar(s, i, Co.Festa, p.nomes[j], 0.06);
+        break;
+      }
+    terminar(s, i);
+  },
+  pensar: (s, i, indo) =>
+    indo
+      ? 'Já dá para ouvir as palmas daqui.'
+      : frase(s, i, [
+          'Mais uma volta, só mais uma!',
+          'Amanhã as pernas vão reclamar.',
+          'Fazia tempo que eu não ria assim.',
+        ]),
+};
 export const irAFeira: DefAcao = {
   nome: ['Indo à feira', 'Na feira'],
   idadeMin: 14,

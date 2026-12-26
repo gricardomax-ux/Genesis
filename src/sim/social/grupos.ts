@@ -3,6 +3,7 @@ import type { Modelo } from '../planejar';
 import type { Simulacao } from '../simulacao';
 import type { Campo } from '../mundo/campo-fluxo';
 import { C } from '../cultura/crencas';
+import type { Efeitos } from '../cultura/invencoes';
 import { T } from '../pessoas/tracos';
 
 /** Um grupo (bando/tribo) com acampamento, líder e alianças. */
@@ -52,6 +53,13 @@ export interface Grupo {
   /** Povo onde acontece a feira de que este participa, ou -1. */
   feira: number;
   ultimaAula: number;
+  /** Dia do ano em que o povo faz festa, ou -1; e até quando dura uma festa fora de hora (casamento). */
+  festa: number;
+  festaAte: number;
+  /** Gente da cidade que é só contada, além das pessoas acompanhadas uma a uma (ver cidade.ts). */
+  fora: number;
+  /** O que o saber do povo muda na vida dele. */
+  avanco: Required<Efeitos> | null;
 }
 
 /** Campos novos de um grupo, com o valor de quem nunca viveu nada disso (serve para mundos antigos). */
@@ -73,11 +81,15 @@ export const GRUPO_NOVO = {
   vendem: 0,
   feira: -1,
   ultimaAula: -1e9,
+  festa: -1,
+  festaAte: 0,
+  fora: 0,
+  avanco: null as Required<Efeitos> | null,
 };
 
 /** Nome do grupo com o artigo certo ("do Bando de Ana", "da Família de Beto"). */
 export function nomeCom(g: { nome: string }, forma: 'o' | 'O' | 'do' | 'no' | 'ao'): string {
-  const fem = /^(Família|Tribo|Aldeia)/.test(g.nome);
+  const fem = /^(Família|Tribo|Aldeia|Vila|Cidade|Metrópole)/.test(g.nome);
   const artigos = { o: ['o', 'a'], O: ['O', 'A'], do: ['do', 'da'], no: ['no', 'na'], ao: ['ao', 'à'] }[
     forma
   ];
@@ -144,6 +156,8 @@ export function acabarGrupo(s: Simulacao, g: number): void {
   for (const outro of s.grupos)
     if (outro.aliados.includes(g)) outro.aliados = outro.aliados.filter((a) => a !== g);
   // O que só servia a ele não precisa ir para o mundo salvo.
+  grupo.fora = 0;
+  grupo.avanco = null;
   grupo.provas = [];
   grupo.inventos = [];
   grupo.errosVistos = {};
@@ -160,6 +174,7 @@ export function juntarHerancas(de: Grupo, para: Grupo): void {
   para.usos = { ...de.usos, ...para.usos };
   if (para.moeda < 0) para.moeda = de.moeda;
   if (para.feira < 0) para.feira = de.feira;
+  if (para.festa < 0) para.festa = de.festa;
   for (const [k, n] of Object.entries(de.errosVistos))
     if (n > (para.errosVistos[+k] ?? 0)) para.errosVistos = { ...para.errosVistos, [k]: n };
 }

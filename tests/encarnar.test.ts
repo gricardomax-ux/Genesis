@@ -13,7 +13,7 @@ import {
 import { ouvirResposta } from '../src/sim/encarnar-feitos';
 import { codigoDaProva, Jeito } from '../src/sim/cultura/experimentos';
 import { deposito, falta, receitaDe } from '../src/sim/obras';
-import { K } from '../src/sim/cultura/conhecimentos';
+import { K, N_CONHECIMENTOS } from '../src/sim/cultura/conhecimentos';
 import { M } from '../src/shared/materiais';
 import { TipoConstrucao } from '../src/sim/mundo/construcoes';
 import { dist } from '../src/sim/mundo/geo';
@@ -24,6 +24,10 @@ import { Simulacao } from '../src/sim/simulacao';
 import type { ConfigMundo } from '../src/shared/tipos';
 import type { Terra } from '../src/terra/dados';
 import { carregarTerra } from './carregar-terra';
+
+/** A pessoa não sabe mais nada. */
+const esquecer = (p: Simulacao['pessoas'], i: number) =>
+  void p.conhece.fill(0, i * N_CONHECIMENTOS, (i + 1) * N_CONHECIMENTOS);
 
 const ilha: ConfigMundo = {
   nome: 'T',
@@ -304,7 +308,7 @@ describe('viver no corpo', () => {
       p.agua[i] = p.comida[i] = p.energia[i] = p.calor[i] = p.saude[i] = 90;
     };
     const ids = () => acoesPossiveis(s).map((a) => a.id);
-    p.conhece[i] = 0;
+    esquecer(p, i);
     expect(ids()).not.toContain('lenha');
     expect(ids().some((x) => x.startsWith('construir'))).toBe(false);
     let n = 0;
@@ -394,10 +398,11 @@ describe('viver no corpo', () => {
     agir(s, 'p:conversar');
     expect(avisos(s, 20).join()).toMatch(/conversa/);
     p.aprender(i, K.Cesto);
-    p.conhece[j] = 0;
+    esquecer(p, j);
     // Só o cesto falta: é ele que se oferece.
     for (let n = 0; n < 12 && !p.sabe(j, K.Cesto); n++) {
-      p.conhece[i] = 1 << K.Cesto;
+      esquecer(p, i);
+      p.aprender(i, K.Cesto);
       s.encarnado!.alvo = p.uid[j];
       agir(s, `p:ensinar:${K.Cesto}`);
       passar(s, 15);
@@ -445,8 +450,8 @@ describe('viver no corpo', () => {
     const antes = p.afeto(j, p.uid[i]);
     p.carregando[j] = 20;
     p.carregando[i] = 0;
-    p.conhece[i] = 0;
-    p.conhece[j] = 0;
+    esquecer(p, i);
+    esquecer(p, j);
     const r = { fala: 'Tome.', reacao: 'adorou', atitude: 'dar_comida', lembranca: 'Falou bonito.' } as const;
     // Quem não sabe fazer cesto não consegue ensinar, por mais que explique.
     ouvirResposta(s, u, { ...r, conhecimento: K.Cesto });

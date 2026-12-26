@@ -7,7 +7,14 @@ import type { Plano } from './shared/plano';
  */
 import './ui/estilo.css';
 import * as THREE from 'three';
-import type { AldeiaVista, AlvoIdeia, DetalhesPessoa, MsgDaSim, MsgParaSim } from './shared/protocolo';
+import type {
+  AldeiaVista,
+  AlvoIdeia,
+  DetalhesPessoa,
+  MsgDaSim,
+  MsgParaSim,
+  ViaVista,
+} from './shared/protocolo';
 import { BuscaIdeias } from './ideias/busca';
 import { BERCO, Bioma, type ConfigMundo, type DadosCenario, type DadosTerreno } from './shared/tipos';
 import { LEVANDO } from './shared/anim';
@@ -22,6 +29,7 @@ import { CameraControle } from './render/camera-controle';
 import { PessoasMesh } from './render/pessoas-mesh';
 import { AnimaisMesh } from './render/animais-mesh';
 import { ConstrucoesMesh } from './render/construcoes-mesh';
+import { EstradasMesh } from './render/estradas-mesh';
 import { Ceu } from './render/ceu';
 import { AMBIENTE, definirTrilhas } from './render/texturas';
 import { Hud } from './ui/hud';
@@ -95,6 +103,12 @@ const superficie = (x: number, z: number) =>
     : terreno
       ? Math.max(altura(x, z), altura(x, z) - acimaDaAgua(terreno, x, z))
       : 0;
+/** Há água neste lugar da cena? */
+const molhado = (x: number, z: number): boolean => {
+  if (!naTerra) return !!terreno && acimaDaAgua(terreno, x, z) < 0;
+  const [mx, mz] = planeta!.ancora.noMapa(x, superficie(x, z), z);
+  return planeta!.terra.costa(mx, mz) <= 0 || planeta!.terra.rio(mx, mz) > 0;
+};
 const paraMapa = (p: THREE.Vector3): THREE.Vector3 => {
   if (naTerra) [p.x, p.z] = planeta!.ancora.noMapa(p.x, p.y, p.z);
   return p;
@@ -123,9 +137,11 @@ cena.cena.add(gente);
 gente.add(pessoas.grupo);
 const animais = new AnimaisMesh(pisada);
 gente.add(animais.grupo);
-const construcoes = new ConstrucoesMesh(altura, superficie);
-pessoas.pisoEm = construcoes.pisoEm;
-gente.add(construcoes.grupo);
+const construcoes = new ConstrucoesMesh(altura, superficie, molhado);
+const estradas = new EstradasMesh(altura, superficie, molhado);
+construcoes.naEstrada = (x, z) => estradas.passaEm(x, z);
+pessoas.pisoEm = (x, z) => Math.max(construcoes.pisoEm(x, z), estradas.pisoEm(x, z));
+gente.add(construcoes.grupo, estradas.grupo);
 
 // Anel dourado sob a pessoa selecionada (a "luz divina" do Modo Deus).
 const anel = new THREE.Mesh(
@@ -702,6 +718,17 @@ function aoMudarAncora(movimento: THREE.Matrix4): void {
   pessoas.remedir(gentePerto(penultimasPosicoes), gentePerto(ultimasPosicoes));
   animais.receber(planeta.paraCenaPerto(ultimosAnimais, 5, 0));
   porConstrucoes();
+  porEstradas();
+}
+let ultimasVias: ViaVista[] = [];
+function porEstradas(): void {
+  if (naTerra && !gente.visible) return;
+  estradas.receber(
+    ultimasVias.map((v) => ({
+      ...v,
+      pts: naTerra ? planeta!.caminhoNaCena(v.pts) : new Float32Array(v.pts),
+    })),
+  );
 }
 /** Construções só de mostra, para conferir o desenho das peças (ver genesisDebug.vitrine). */
 let naVitrine: number[] = [];
@@ -969,6 +996,8 @@ worker.onmessage = (ev: MessageEvent<MsgDaSim>) => {
       ultimasAldeias = [];
       rotulos.receber([]);
       definirTrilhas(null);
+      ultimasVias = [];
+      estradas.receber([]);
       ultimasPosicoes = penultimasPosicoes = ultimosDeLonge = new Float32Array(0);
       const escolhendo = !!planeta?.escolha;
       if (msg.mapa) abrirMapa(msg.mapa.terreno, msg.mapa.cenario);
@@ -1035,6 +1064,10 @@ worker.onmessage = (ev: MessageEvent<MsgDaSim>) => {
         porConstrucoes();
         if (naTerra) planeta!.mato.receberTocos(msg.tocos!);
         else cenario?.receberTocos(msg.tocos!);
+      }
+      if (msg.vias) {
+        ultimasVias = msg.vias;
+        porEstradas();
       }
       if (msg.trilhas) definirTrilhas(msg.trilhas);
       if (msg.trilhasTerra && naTerra) planeta!.definirTrilhas(msg.trilhasTerra);
@@ -1249,7 +1282,10 @@ function quadro(agora: number): void {
     const estavaPerto = gente.visible;
     planeta!.quadro(agora, dt, tempoMundo, clima, efeitosPoderes.clarao);
     gente.visible = planeta!.noChao;
-    if (gente.visible !== estavaPerto) porRotulos();
+    if (gente.visible !== estavaPerto) {
+      porRotulos();
+      porEstradas();
+    }
   } else {
     camera.atualizar(dt);
     const data = dataDoTempo(tempoMundo);
@@ -1257,6 +1293,7 @@ function quadro(agora: number): void {
     ceu.definirClima(clima, efeitosPoderes.clarao, dt);
     ceu.atualizar(data.fracaoDia, data.fracaoAno);
   }
+  AMBIENTE.uNoite.value = 1 - ceu.luzDia;
   if (gente.visible) {
     pessoas.atualizar(cena.camera, agora, agora / 1000);
     animais.desenhar(Math.min(0.1, dt));
@@ -1374,6 +1411,7 @@ if (debug) {
        * Põe no chão, só na tela, construções de um plano dado: [tipo, x, z, giro, feito, desgaste, plano].
        * Numa esteira, feito é quantas coisas há nela e desgaste, de que tipo.
        */
+      molhado: (x: number, z: number) => molhado(x, z),
       vitrine(l: [number, number, number, number, number, number, Plano][]) {
         const novas = l.flatMap(([tipo, x, z, rot, feito, dano], k) =>
           tipo === 19

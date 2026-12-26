@@ -6,6 +6,7 @@ import { M } from '../../shared/materiais';
 import type { Invento } from '../../shared/ordens';
 import { TipoConstrucao } from '../mundo/construcoes';
 import { CONHECIMENTOS, K } from './conhecimentos';
+import { INVENCOES } from './invencoes';
 import { Jeito, type Prova } from './experimentos';
 
 /** O que deu errado, e o que a pessoa decide mudar por causa disso. */
@@ -20,7 +21,7 @@ export interface Ensaio {
 
 const com = (jeito: Jeito, a: M, b: M | -1 = -1): Prova => ({ jeito, a, b });
 
-export const ENSAIOS: Partial<Record<K, Ensaio>> = {
+const ENSAIOS_ANTIGOS: Partial<Record<K, Ensaio>> = {
   [K.Fogo]: {
     provas: [
       com(Jeito.Bater, M.Pedra, M.Silex),
@@ -271,6 +272,11 @@ export const ENSAIOS: Partial<Record<K, Ensaio>> = {
   },
 };
 
+export const ENSAIOS: Partial<Record<K, Ensaio>> = {
+  ...ENSAIOS_ANTIGOS,
+  ...Object.fromEntries(INVENCOES.map(({ k, provas, erros, certo }) => [k, { provas, erros, certo }])),
+};
+
 /** Basta entender: não há o que montar. */
 export const SO_ENTENDER: number[] = [K.Enterro, K.Ritual, K.Leite, K.Rega];
 /** Estas se aprendem no campo, com a planta crescendo ou o bicho preso. */
@@ -290,6 +296,7 @@ export const OBRA_DE: Partial<Record<K, TipoConstrucao>> = {
   [K.Arado]: TipoConstrucao.Arado,
   [K.Canoa]: TipoConstrucao.Canoa,
   [K.Roda]: TipoConstrucao.Carrinho,
+  ...Object.fromEntries(INVENCOES.flatMap((v) => (v.obra === undefined ? [] : [[v.k, v.obra]]))),
 };
 
 /** O que precisa aprender primeiro para chegar em `k` (pode ser o próprio `k`), ou -1 se já sabe. */

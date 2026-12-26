@@ -3,7 +3,7 @@
  * a quem a situação pediu aquilo (ver ia/acoes/costumes.ts); aqui fica o que acontece depois. As mesmas
  * contas valem para quem vive por inteiro e para os povos distantes (ver multidao/costumes.ts).
  */
-import { SEGUNDOS_POR_ANO, SEGUNDOS_POR_DIA } from '../../shared/calendario';
+import { DIAS_POR_ANO, SEGUNDOS_POR_ANO, SEGUNDOS_POR_DIA } from '../../shared/calendario';
 import {
   BASE_COSTUME,
   BENS,
@@ -11,6 +11,7 @@ import {
   Co,
   CONTAS,
   COSTUMES,
+  DE_METAL,
   N_COSTUMES,
   N_FEITOS,
   N_PRONTOS,
@@ -29,10 +30,12 @@ const DIA = SEGUNDOS_POR_DIA;
 export const SABER_DO_BEM: K[] = [K.Ferramenta, K.Ceramica, K.Cesto, K.Roupa, K.Cobre, K.Ferramenta];
 
 /** Quantos anos um costume aguenta sem ninguém praticar, antes de começar a ser esquecido. */
-const AGUENTA = [2, 2, 3, 3, 1e9, 20, 3, 6, 2, 2, 2, 3];
+const AGUENTA = [2, 2, 3, 3, 1e9, 20, 3, 6, 2, 2, 2, 3, 4, 8, 6, 4, 10];
 
 /** Quantas vezes por ano quem tem cabeça para isso sente vontade de tentar cada costume. */
-export const VONTADE = [0.08, 0.035, 0.03, 0.03, 0.02, 0.03, 0.03, 0.04, 0.035, 0.03, 0.06, 0.03];
+export const VONTADE = [
+  0.08, 0.035, 0.03, 0.03, 0.02, 0.03, 0.03, 0.04, 0.035, 0.03, 0.06, 0.03, 0.04, 0.04, 0.03, 0.03, 0.03,
+];
 /** O quanto o costume precisa ser do jeito de quem o inventa, e o quanto essa pessoa precisa criar. */
 export const GOSTO = 0.57;
 export const CRIA = 1.05;
@@ -321,6 +324,35 @@ function cobrar(s: Simulacao, i: number): void {
   } else if (jeitoDe(s, j, Co.Fiado) < 0.5 && s.rng.chance(0.5)) recusar(s, j, Co.Fiado);
 }
 
+/** A festa do povo passa a ser todo ano neste dia. */
+export function marcarFesta(s: Simulacao, g: Grupo): void {
+  g.festa = diaDoAno(s);
+  g.festaAte = s.tempo + DIA * 0.7;
+  praticar(s, g.id, Co.Festa);
+}
+const diaDoAno = (s: Simulacao) => Math.floor(s.tempo / DIA) % DIAS_POR_ANO;
+
+/** Hoje é dia de festa, ou alguém acabou de se casar. */
+export const emFesta = (s: Simulacao, g: Grupo): boolean =>
+  s.tempo < g.festaAte || (g.festa >= 0 && quantoSeguem(g, Co.Festa) > 0.05 && diaDoAno(s) === g.festa);
+
+/** Dois que passaram a viver juntos: se é do jeito deles, prometem isso na frente de todos. */
+export function casar(s: Simulacao, i: number, j: number): void {
+  const p = s.pessoas;
+  const quem = [i, j].find((q) => segue(s, q, Co.Casamento) || ousa(s, q, Co.Casamento));
+  if (quem === undefined || recusa(s, quem === i ? j : i, Co.Casamento)) return;
+  const outro = quem === i ? j : i;
+  const g = s.grupos[p.bando[quem]];
+  if (!segue(s, quem, Co.Casamento))
+    adotar(s, quem, Co.Casamento, `prometeu na frente de todos viver com ${p.nomes[outro]}`, true);
+  adotar(s, outro, Co.Casamento, `casou com ${p.nomes[quem]} na frente de todos`);
+  praticar(s, g.id, Co.Casamento);
+  g.festaAte = Math.max(g.festaAte, s.tempo + DIA * 0.7);
+  p.ajustarRelacao(i, p.uid[j], 0.2, 0.1, 0.2);
+  p.ajustarRelacao(j, p.uid[i], 0.2, 0.1, 0.2);
+  s.eventoPessoal(quem, 'casal', `${p.nomes[i]} e ${p.nomes[j]} se casaram, e o povo todo foi ver.`);
+}
+
 /** O que nasce de uma situação que dura, e não de um encontro. */
 function impulsos(s: Simulacao, g: Grupo, i: number): void {
   const p = s.pessoas;
@@ -362,6 +394,33 @@ function impulsos(s: Simulacao, g: Grupo, i: number): void {
     adotar(s, i, Co.Heranca, 'decidiu que o que é seu vai ficar para os filhos', true);
     s.balao(p.uid[i], 'Quando eu me for, isto fica para os meus filhos.');
   }
+  if (
+    ousa(s, i, Co.Festa) &&
+    p.comida[i] > 50 &&
+    s.membros[g.id].length >= 8 &&
+    s.fogueiraDoGrupo(g.id) >= 0 &&
+    rng.chance(0.15)
+  ) {
+    adotar(s, i, Co.Festa, 'chamou todos para dançar em volta do fogo e disse: todo ano, neste dia', true);
+    marcarFesta(s, g);
+    s.balao(p.uid[i], 'Hoje ninguém trabalha. Hoje a gente dança!');
+  }
+  // Uma briga feia, ou uma guerra, faz pensar se não era melhor ter conversado antes.
+  if (
+    ousa(s, i, Co.Conselho) &&
+    g.lideranca &&
+    p.idade[i] > 25 &&
+    s.membros[g.id].length >= 10 &&
+    rng.chance(0.08)
+  ) {
+    adotar(s, i, Co.Conselho, 'juntou os mais ouvidos para decidirem em conjunto', true);
+    s.balao(p.uid[i], 'Antes de resolver, vamos ouvir todos.');
+  }
+  if (ousa(s, i, Co.Moeda) && p.sabe(i, K.Cobre) && p.contas[i] > 0 && rng.chance(0.1)) {
+    adotar(s, i, Co.Moeda, 'bateu pedacinhos de cobre todos iguais para pagar com eles', true);
+    s.balao(p.uid[i], 'Todas do mesmo peso. Pode conferir.');
+  }
+  if (g.moeda !== DE_METAL && quantoSeguem(g, Co.Moeda) > 0.3) g.moeda = DE_METAL;
   // Fome e teimosia: quem não aceitava dinheiro às vezes acaba cedendo, e muda um pouco por dentro.
   if (
     recusa(s, i, Co.Dinheiro) &&

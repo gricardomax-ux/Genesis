@@ -1,5 +1,5 @@
-import { BASE_COSTUME, COSTUMES, N_COSTUMES } from '../shared/costumes';
-import { costumesDe, costumesDiarios, passarCostume, repartir } from './cultura/costumes';
+import { BASE_COSTUME, Co, COSTUMES, N_COSTUMES } from '../shared/costumes';
+import { costumesDe, costumesDiarios, passarCostume, repartir, segue } from './cultura/costumes';
 import { recolherEsteiras } from './ia/acoes/costumes';
 import { astros } from '../shared/astros';
 import { ALTURA, coordenadas, paraMapa, type Terra } from '../terra/dados';
@@ -25,7 +25,7 @@ import { juntarFamilias } from './ia/acoes/grupo';
 import { acimaDaAgua, indiceMaisProximo } from '../shared/terreno-util';
 import { BERCO, Bioma } from '../shared/tipos';
 import { Rng } from '../shared/rng';
-import { dataDoTempo, SEGUNDOS_POR_ANO, SEGUNDOS_POR_DIA } from '../shared/calendario';
+import { dataDoTempo, DIAS_POR_ANO, SEGUNDOS_POR_ANO, SEGUNDOS_POR_DIA } from '../shared/calendario';
 import type { ConfigMundo, DadosCenario, DadosTerreno } from '../shared/tipos';
 import type { DescobertaVista, DetalhesPessoa, EventoVisto, RelacaoVista } from '../shared/protocolo';
 import { Anim, LEVANDO, PUXANDO } from '../shared/anim';
@@ -47,7 +47,9 @@ import { Animais } from './mundo/animais';
 import {
   Construcoes,
   ehBarco,
+  ehVolta,
   RAIO_CERCA,
+  RAIO_MURALHA,
   MAIOR_RAIO,
   RAIO_CONSTRUCAO,
   ROCA_CHEIA,
@@ -102,9 +104,20 @@ import {
 } from './ia/jangada';
 import { guardarNoMonte, montes, obrasDoTipo, umaObra } from './obras';
 import { efeitosDe, ehMoradia } from '../shared/plano';
+import { lugarDe, LUGARES, vagasFixas } from '../shared/lugares';
+import {
+  avancoDe,
+  avancosDiarios,
+  casasDoPovo,
+  faltaLugar,
+  noResto,
+  raioDaCidade,
+  riscoDeVelhice,
+  trabalhoDaCidade,
+} from './cidade';
 import { envelhecer } from './desgaste';
 import { guardarModelo, nomeDaNovidade } from './planejar';
-import { calorDaCama, casaDaCama } from './ia/acoes/sobrevivencia';
+import { calorDaCama, CAMA, casaDaCama } from './ia/acoes/sobrevivencia';
 import { M } from '../shared/materiais';
 import { Clima, crescimento, frioDoTempo } from './mundo/clima';
 import { ClimaTerra, neva } from './mundo/clima-terra';
@@ -122,14 +135,22 @@ import { Modo, alvoValido, fazerAqui, irAPessoa, terminar } from './ia/util';
 import {
   FALAS_IDEIA,
   experiencia,
+  estalosDiarios,
   experienciasDiarias,
   observarVizinhos,
   podeAprender,
 } from './cultura/descobertas';
 import { influenciaDiaria } from './cultura/influencia';
 import { passo, passoFluxo, ResultadoPasso } from './ia/movimento';
+import { estradasDiarias, naEstrada, pelaEstrada, pelaMuralha, type Via } from './mundo/estradas';
 import { Trilhas } from './mundo/trilhas';
-import { type HistoricoTrocas, type Negocio, procurarNegocios, rotinaAldeias } from './social/aldeias';
+import {
+  type HistoricoTrocas,
+  medirCidades,
+  type Negocio,
+  procurarNegocios,
+  rotinaAldeias,
+} from './social/aldeias';
 import { type Ataque, contarBaixa, type Guerra, passoAtaques, rotinaGuerras } from './social/guerras';
 
 /** Taxas das necessidades, em pontos por dia de jogo. */
@@ -238,6 +259,7 @@ const FIRMES = new Set([
   TipoConstrucao.Tear,
   TipoConstrucao.Moenda,
   TipoConstrucao.Poco,
+  ...LUGARES.filter((l) => l.raio > 0 && !l.naAgua).map((l) => l.tipo),
 ]);
 const SEM_TERRENO: DadosTerreno = {
   n: 2,
@@ -292,6 +314,8 @@ export class Simulacao {
   readonly devotos = new Set<number>();
   /** Onde cada pessoa dorme: casa * 8 + vaga, ou -1 (só vale enquanto a ação é Dormir). */
   readonly cama = new Int32Array(MAX_PESSOAS).fill(-1);
+  /** Como a vaga foi contada em `cama` (para abrir mundos de quando era de outro jeito). */
+  readonly vagasPorCasa: number = CAMA;
   /** Construções de cada povo que pedem conserto, vistas uma vez por dia. */
   readonly reformas = new Map<number, number[]>();
   /** Jeitos de construir que alguém já inventou no mundo (tipo:novidade). */
@@ -304,6 +328,12 @@ export class Simulacao {
   readonly trilhas: Trilhas | TrilhasTerra;
   readonly guerras: Guerra[] = [];
   readonly ataques: Ataque[] = [];
+  /** Estradas entre povos, e quantas vezes elas mudaram (para a tela). */
+  readonly vias: Via[] = [];
+  versaoVias = 0;
+  /** Muralhas prontas e por onde se passa em cada uma: refeito a cada segundo. */
+  readonly muralhas: number[] = [];
+  readonly portoes = new Map<number, number[]>();
   /** Trocas já feitas entre dois grupos (chave "a:b"). */
   readonly trocas = new Map<string, HistoricoTrocas>();
   /** A melhor troca possível de cada grupo hoje. */
@@ -334,7 +364,7 @@ export class Simulacao {
   leituras: LeituraDoPovo[] = [];
   /** Árvores cortadas: identidade → quando. Rebrotam em alguns anos (ver mundo/arvores.ts). */
   readonly derrubadas = new Map<number, number>();
-  /** Materiais que um povo procurou e não achou (povo * 32 + material → até quando nem tenta). */
+  /** Materiais que um povo procurou e não achou (povo * 64 + material → até quando nem tenta). */
   readonly semFonte = new Map<number, number>();
   /** Última vez que alguém de cada povo disse em voz alta o que falta na obra. */
   readonly ultimoAviso = new Map<number, number>();
@@ -837,11 +867,18 @@ export class Simulacao {
 
   /** Todos os vivos, perto e longe. */
   get populacao(): number {
-    return this.pessoas.vivos + this.multidao.total;
+    return this.pessoas.vivos + this.multidao.total + this.foraDeVista;
+  }
+
+  /** Gente das cidades que é só contada. */
+  get foraDeVista(): number {
+    let n = 0;
+    for (const g of this.grupos) n += g.fora;
+    return n;
   }
 
   tamanho(g: number): number {
-    return (this.membros[g]?.length ?? 0) + this.multidao.tamanho(g);
+    return (this.membros[g]?.length ?? 0) + this.multidao.tamanho(g) + (this.grupos[g]?.fora ?? 0);
   }
 
   /** Vive, por inteiro ou em resumo? */
@@ -1209,7 +1246,10 @@ export class Simulacao {
     // Na terra batida se anda mais rápido.
     p.velocidade[i] =
       this.velocidadeBase(i) * (correndo ? 1.7 : 1) * (1 + 0.25 * this.trilhas.desgaste(x, z));
-    if (this.nav.fatorVelocidade(x, z) === 1) {
+    const fator = this.nav.fatorVelocidade(x, z);
+    // Na ponte não se anda com água na cintura.
+    if (fator < 0.5 && this.vias.length && this.trilhas.desgaste(x, z) > 0.8) p.velocidade[i] *= 1.25 / fator;
+    if (fator === 1) {
       // Num passo longo, a trilha fica marcada no caminho todo.
       const n = dt > 1.5 ? 3 : 1;
       const v = (p.velocidade[i] * dt) / n;
@@ -1233,6 +1273,13 @@ export class Simulacao {
       case Modo.OutroGrupo: {
         const campo = campoDoGrupo(this, p.alvoRecurso[i]);
         if (!campo) return terminar(this, i);
+        const pela = this.vias.length ? pelaEstrada(this, i, p.alvoRecurso[i]) : null;
+        if (pela) {
+          [p.alvoX[i], p.alvoZ[i]] = pela;
+          r = passo(p, this.nav, i, dt, 0.5);
+          if (r === ResultadoPasso.Travado) r = passoFluxo(p, this.nav, campo, i, dt, p.raio[i]);
+          break;
+        }
         r = passoFluxo(p, this.nav, campo, i, dt, p.raio[i]);
         break;
       }
@@ -1257,6 +1304,7 @@ export class Simulacao {
       default:
         r = passo(p, this.nav, i, dt, p.raio[i], correndo ? null : this.trilhas);
     }
+    if (this.muralhas.length && pelaMuralha(this, i, x, z, p.velocidade[i] * dt)) r = ResultadoPasso.Andando;
     p.visual[i] = correndo ? Visual.Correndo : Visual.Andando;
     if (r === ResultadoPasso.Chegou) {
       const def = ACOES[p.acao[i]];
@@ -1440,17 +1488,28 @@ export class Simulacao {
   private listarRocas(): void {
     const c = this.construcoes;
     for (const l of this.rocas) l.length = 0;
+    for (const l of this.lugaresDoGrupo) l.length = 0;
+    this.muralhas.length = 0;
+    this.portoes.clear();
     for (let k = 0; k < c.usados; k++) {
       if (!c.ativo[k]) continue;
-      if (c.tipo[k] === TipoConstrucao.Roca && c.grupo[k] >= 0) {
-        while (this.rocas.length <= c.grupo[k]) this.rocas.push([]);
-        this.rocas[c.grupo[k]].push(k);
+      const g = c.grupo[k];
+      if (g < 0) continue;
+      if (c.tipo[k] === TipoConstrucao.Muralha) this.muralhas.push(k);
+      if (c.tipo[k] === TipoConstrucao.Roca) {
+        while (this.rocas.length <= g) this.rocas.push([]);
+        this.rocas[g].push(k);
+      } else if (lugarDe(c.tipo[k])?.trabalho) {
+        while (this.lugaresDoGrupo.length <= g) this.lugaresDoGrupo.push([]);
+        this.lugaresDoGrupo[g].push(k);
       }
     }
   }
 
   /** Roças de cada grupo (índices), recalculado a cada segundo de jogo. */
   readonly rocas: number[][] = [];
+  /** Lugares de trabalho de cada grupo, do mesmo jeito. */
+  readonly lugaresDoGrupo: number[][] = [];
 
   rocasDoGrupo(g: number): number[] {
     return this.rocas[g] ?? [];
@@ -1466,22 +1525,28 @@ export class Simulacao {
       c.contar(t, grupo.x, grupo.z, raio) + obrasDoTipo(this, g, t);
     const abrigos = ha(TipoConstrucao.Abrigo, 40);
     const cabanas = ha(TipoConstrucao.Cabana, 40);
-    const casas = ha(TipoConstrucao.Casa, 48);
+    const total = this.tamanho(g);
+    const raio = raioDaCidade(total);
+    const casas = ha(TipoConstrucao.Casa, raio);
     let vagas = 0;
     let emCasas = 0;
-    c.perto(grupo.x, grupo.z, 48, (k) => {
+    c.perto(grupo.x, grupo.z, raio, (k) => {
       const t = c.oQueE(k);
-      if (!ehMoradia(t) || c.grupo[k] !== g) return;
+      if (c.grupo[k] !== g) return;
+      vagas += vagasFixas(t);
+      emCasas += vagasFixas(t);
+      if (!ehMoradia(t)) return;
       const v = efeitosDe(c.planoDe(k)!, t).vagas;
       vagas += v;
       if (t === TipoConstrucao.Casa) emCasas += v;
     });
-    const gente = this.membros[g].length;
+    const gente = total;
     // Casa firme só faz sentido para quem fica: tem roça ou criação e já está ali há um tempo.
     const fixo =
       this.tempo - grupo.fundado > SEGUNDOS_POR_ANO / 2 &&
       (this.rocasDoGrupo(g).length > 0 || this.curralDoGrupo(g, false) >= 0);
-    if (fixo && p.sabe(i, K.Casa) && emCasas * 0.88 < gente && casas < 16) return TipoConstrucao.Casa;
+    if (fixo && p.sabe(i, K.Casa) && emCasas * 0.88 < gente && casas < casasDoPovo(p.sabe(i, K.Sobrado)))
+      return TipoConstrucao.Casa;
     if (vagas < gente && abrigos + cabanas < 14) {
       return p.sabe(i, K.Cabana) ? TipoConstrucao.Cabana : TipoConstrucao.Abrigo;
     }
@@ -1505,6 +1570,15 @@ export class Simulacao {
       return TipoConstrucao.Carrinho;
     if (fixo && falta(K.Arado, TipoConstrucao.Arado, gente > 40 ? 2 : 1)) return TipoConstrucao.Arado;
     if (gente >= 5 && p.sabe(i, K.Forno) && !ha(TipoConstrucao.Forno, 48)) return TipoConstrucao.Forno;
+    if (fixo) {
+      const t = faltaLugar(
+        (k) => p.sabe(i, k),
+        gente,
+        (t) => ha(t, ehBarco(t) ? RAIO_JANGADA : raio),
+        () => !!lugarDaJangada(this, g),
+      );
+      if (t >= 0) return t;
+    }
     // Cerca: porque a terra tem dono, ou porque já vieram atacar.
     const atacado = this.tempo - grupo.ataqueSofrido < 2 * SEGUNDOS_POR_ANO;
     if (
@@ -1538,14 +1612,18 @@ export class Simulacao {
     menos = -1,
   ): boolean {
     const c = this.construcoes;
-    if (grupo && Math.abs(dist(x, z, grupo.x, grupo.z) - RAIO_CERCA) < raio + 0.5) return false;
+    if (grupo) {
+      const d = dist(x, z, grupo.x, grupo.z);
+      if (Math.abs(d - RAIO_CERCA) < raio + 0.5 || Math.abs(d - RAIO_MURALHA) < raio + 1.4) return false;
+    }
+    if (this.vias.length && naEstrada(this, x, z, raio)) return false;
     if (FIRMES.has(tipo) && (temObstaculo(this, x, z, raio) || this.naCaverna(x, z, raio))) return false;
     let livre = true;
     c.perto(x, z, raio + MAIOR_RAIO, (k, d2) => {
       const t = c.tipo[k];
-      if (k === menos || t === TipoConstrucao.Corpo || t === TipoConstrucao.Cerca) return;
+      if (k === menos || t === TipoConstrucao.Corpo || ehVolta(t)) return;
       if (t === TipoConstrucao.ArvoreCaida || t === TipoConstrucao.Carcaca || sePuxa(t)) return;
-      if (t === TipoConstrucao.Obra && c.aux[k] === TipoConstrucao.Cerca) return;
+      if (t === TipoConstrucao.Obra && ehVolta(c.aux[k])) return;
       if (Math.sqrt(d2) < (raio + c.raioDe(k)) * 0.95) livre = false;
     });
     return livre;
@@ -2154,6 +2232,7 @@ export class Simulacao {
     const idade = Math.floor(p.idade[i]);
     if (this.encarnado?.uid === uid) morrerEncarnado(this, i, causa);
     repartir(this, i);
+    if (assassino < 0) noResto(this, p.bando[i], false, causa);
     p.matar(i, causa);
     this.nomesMortos.set(uid, nome);
     this.mortes++;
@@ -2256,6 +2335,7 @@ export class Simulacao {
     p.calor[b] = 85;
     this.calorAlvo[b] = 70;
     this.ultimoParto[b] = -1e9;
+    noResto(this, p.bando[b], true);
     this.nascimentos++;
     this.stats.contarNascimento();
     this.versaoAparencia++;
@@ -2287,7 +2367,9 @@ export class Simulacao {
     }
     recontarMembros(this);
     // O parto é perigoso.
-    const risco = 0.012 + (p.saude[m] < 50 ? 0.03 : 0) + (p.idade[m] > 38 ? 0.02 : 0);
+    const risco =
+      (0.012 + (p.saude[m] < 50 ? 0.03 : 0) + (p.idade[m] > 38 ? 0.02 : 0)) *
+      (1 - avancoDe(this, p.bando[m]).saude);
     if (rng.chance(risco)) this.morrer(m, 'no parto');
     return b;
   }
@@ -2306,8 +2388,9 @@ export class Simulacao {
       this.situar(p.x[i], p.z[i]);
       const inverno = this.estacao === 'Inverno';
       const idade = p.idade[i];
-      // Velhice: risco cresce exponencialmente depois dos 40.
-      if (idade > 40 && rng.chance(0.0005 * Math.exp((idade - 40) / 6))) {
+      const { saude: remedio } = avancoDe(this, p.bando[i]);
+      // Velhice: risco cresce exponencialmente depois dos 40, ou bem mais tarde para quem tem remédio.
+      if (idade > 40 && rng.chance(riscoDeVelhice(idade, remedio) / DIAS_POR_ANO)) {
         this.morrer(i, 'de velhice');
         continue;
       }
@@ -2315,7 +2398,9 @@ export class Simulacao {
       // Crianças pequenas e gente com fome adoecem mais.
       const fraco = p.comida[i] < 35 || p.saude[i] < 50 ? 2 : 1;
       const chanceDoenca =
-        ((inverno ? 0.004 : 0.002) + (idade < 5 ? 0.005 : 0) + (idade > 55 ? 0.002 : 0)) * fraco;
+        ((inverno ? 0.004 : 0.002) + (idade < 5 ? 0.005 : 0) + (idade > 55 ? 0.002 : 0)) *
+        fraco *
+        (1 - remedio);
       if (rng.chance(chanceDoenca)) {
         p.saude[i] -= rng.entre(20, 60);
         p.registrar(i, `${this.dataCurta()}: ficou doente.`);
@@ -2360,7 +2445,7 @@ export class Simulacao {
         const par = p.indiceDoUid(p.parceiro[i]);
         if (par < 0) {
           if (this.multidao.registro(p.parceiro[i]) < 0) p.parceiro[i] = 0;
-        } else if (p.afeto(i, p.parceiro[i]) < -0.3) {
+        } else if (p.afeto(i, p.parceiro[i]) < (segue(this, i, Co.Casamento) ? -0.6 : -0.3)) {
           p.parceiro[i] = 0;
           p.parceiro[par] = 0;
           this.evento('casal', `${p.nomes[i]} e ${p.nomes[par]} se separaram.`, [p.uid[i], p.uid[par]]);
@@ -2375,6 +2460,7 @@ export class Simulacao {
     this.situarEmCasa();
     this.adotarOrfaos();
     experienciasDiarias(this);
+    estalosDiarios(this);
     influenciaDiaria(this);
     costumesDiarios(this);
     recolherEsteiras(this);
@@ -2394,8 +2480,12 @@ export class Simulacao {
         this.evento('grupo', `${nomeCom(g, 'O')} deixou de existir.`);
       }
     }
+    avancosDiarios(this);
+    trabalhoDaCidade(this);
+    estradasDiarias(this);
     elegerLideres(this);
     rotinaAldeias(this);
+    medirCidades(this);
     rotinaGuerras(this);
     procurarNegocios(this);
     for (const u of this.viagens.keys()) {
@@ -2424,7 +2514,11 @@ export class Simulacao {
       )
         continue;
       const g = this.grupos[c.grupo[k]];
-      const longe = ehBarco(t) ? RAIO_JANGADA + 20 : 70;
+      const longe = ehBarco(t)
+        ? RAIO_JANGADA + 20
+        : g
+          ? Math.max(70, raioDaCidade(this.tamanho(g.id)) + 30)
+          : 70;
       const emUso =
         g?.ativo && Math.abs(dx(g.x, g.z, c.x[k], c.z[k])) < longe && Math.abs(c.z[k] - g.z) < longe;
       if (!emUso && this.rng.chance(1 / 45)) c.remover(k);
@@ -2464,7 +2558,8 @@ export class Simulacao {
           c.valor[k] +
             (semCuidado < 2 ? 40 : 10) *
               (fator[this.estacao] ?? 1) *
-              viço(c.acabamento[k], this.crescimentoEm(c.x[k], c.z[k])),
+              viço(c.acabamento[k], this.crescimentoEm(c.x[k], c.z[k])) *
+              Math.min(3, avancoDe(this, c.grupo[k]).comida),
         );
         // Um dia a menos de terra virada e de terra molhada.
         const [arada, molhada] = [c.acabamento[k] & 15, c.acabamento[k] >> 4];
@@ -2636,6 +2731,8 @@ export class Simulacao {
         return fazendo ? Anim.Gesticular : Anim.Carregar;
       case Acao.Atacar:
         return p.ferramenta[i] === 2 ? Anim.Lanca : Anim.PedraNaMao;
+      case Acao.Festejar:
+        return fazendo ? Anim.Dancar : Anim.Nada;
       case Acao.Ritual:
         return fazendo ? Anim.Rezar : Anim.Nada;
       case Acao.Comer:
@@ -2823,7 +2920,7 @@ export class Simulacao {
           ? 'Pensando no que fazer'
           : p.acao[i] === Acao.Migrar && this.marchas.has(p.bando[i])
             ? 'Mudando de lugar com o povo'
-            : def.nome[indo ? 0 : 1],
+            : (def.chamar?.(this, i, indo) ?? def.nome[indo ? 0 : 1]),
       ordem: ordemVista(this, i),
       devoto: this.devotos.has(uid),
       onde: this.globo ? coordenadas(p.x[i], p.z[i]) : '',
@@ -2852,7 +2949,7 @@ export class Simulacao {
           ? 'Nenhuma'
           : (p.ferramenta[i] === 2 ? 'Lança' : 'Ferramenta de pedra').replace(
               /( de pedra)?$/,
-              ['$1', '$1 colada com resina', ' de cobre'][p.lamina[i]],
+              ['$1', '$1 colada com resina', ' de cobre', ' de bronze', ' de ferro', ' de aço'][p.lamina[i]],
             ),
     };
   }

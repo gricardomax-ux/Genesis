@@ -26,9 +26,10 @@ export const enum M {
   Tijolo,
   Estanho,
   Bronze,
+  Ferro,
 }
-/** No máximo 26: o quadro e as provas guardam o material em poucos bits. */
-export const N_MATERIAIS = 21;
+/** No máximo 58: o quadro guarda o material em poucos bits (ver anim.ts). */
+export const N_MATERIAIS = 22;
 
 export interface DefMaterial {
   um: string;
@@ -71,6 +72,7 @@ export const MATERIAIS: DefMaterial[] = [
     noCesto: true,
   },
   { um: 'pedaço de bronze', varios: 'pedaços de bronze', leva: 2, juntar: 3 },
+  { um: 'barra de ferro', varios: 'barras de ferro', feminino: true, leva: 2, juntar: 3 },
 ];
 
 /** Como cada material se comporta, de 0 a 1. É disto que saem os inventos, e não de receitas prontas. */
@@ -116,6 +118,7 @@ export const PROPRIEDADES: Propriedades[] = [
   { duro: 0.8 },
   { duro: 0.7, metal: 1 },
   { duro: 0.9, corta: 0.95, metal: 1 },
+  { duro: 1, corta: 1, metal: 1 },
 ];
 
 /** "3 troncos", "1 pele". */

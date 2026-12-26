@@ -4,6 +4,7 @@
  * materiais do acampamento.
  */
 import { M, MATERIAIS, quantos, RECEITAS, type Etapa } from '../shared/materiais';
+import { lugarDe, LUGARES } from '../shared/lugares';
 import {
   efeitosDe,
   type EtapaDoPlano,
@@ -18,8 +19,9 @@ import {
   Enfeite,
 } from '../shared/plano';
 import { limparLugar } from './mundo/arvores';
-import { ehBarco, NOMES_CONSTRUCAO, RAIO_CONSTRUCAO, TipoConstrucao } from './mundo/construcoes';
+import { ehBarco, ehVolta, NOMES_CONSTRUCAO, RAIO_CONSTRUCAO, TipoConstrucao } from './mundo/construcoes';
 import { dist, leste } from './mundo/geo';
+import { raioDaCidade } from './cidade';
 import { RAIO_JANGADA } from './ia/jangada';
 import { CARRINHO_LEVA, puxando } from './ia/puxar';
 import { caber, type Desejo, planejar, reforcar } from './planejar';
@@ -38,7 +40,9 @@ const RAIO_OBRA = 60;
 export function receitaDe(s: Simulacao, k: number): Etapa[] {
   const c = s.construcoes;
   const tipo = c.aux[k];
-  return temPlano(tipo) ? receitaDoPlano(c.planoDe(k)!, tipo) : (RECEITAS[tipo] ?? []);
+  return temPlano(tipo)
+    ? receitaDoPlano(c.planoDe(k)!, tipo)
+    : (RECEITAS[tipo] ?? lugarDe(tipo)?.receita ?? []);
 }
 const parteDe = (e: Etapa | undefined): Parte | -1 => (e as EtapaDoPlano | undefined)?.parte ?? -1;
 /** Sem o material por perto, esta parte simplesmente não é feita. */
@@ -64,7 +68,7 @@ export function abrirObra(
   const i = uid ? s.pessoas.indiceDoUid(uid) : -1;
   let plano = temPlano(tipo) && i >= 0 ? planejar(s, i, tipo, desejo) : undefined;
   // Entre escolher o lugar e chegar nele, outra pessoa pode ter marcado a mesma vaga.
-  const cerca = tipo === TipoConstrucao.Cerca;
+  const cerca = ehVolta(tipo);
   const procurar = (raio: number) => {
     const l = s.lugarSeco(x, z, raio, cerca ? 0 : alcance);
     return l && (cerca || s.cabe(tipo, ...l, undefined, raio)) ? l : null;
@@ -97,8 +101,9 @@ export function obrasDoGrupo(s: Simulacao, g: number): number[] {
   if (!grupo) return [];
   const c = s.construcoes;
   const l: number[] = [];
+  const raio = Math.max(RAIO_OBRA, raioDaCidade(s.tamanho(g)));
   c.doTipo(TipoConstrucao.Obra, grupo.x, grupo.z, RAIO_JANGADA, (k, d2) => {
-    if (c.grupo[k] === g && (d2 < RAIO_OBRA ** 2 || ehBarco(c.aux[k]))) l.push(k);
+    if (c.grupo[k] === g && (d2 < raio ** 2 || ehBarco(c.aux[k]))) l.push(k);
   });
   return l.sort((a, b) => c.valor[b] - c.valor[a] || a - b);
 }
@@ -441,6 +446,7 @@ const ARTIGO = [
   'o carrinho',
   'o arado',
   'a canoa',
+  ...LUGARES.map((l) => l.o),
 ];
 /** "uma cabana", "um abrigo". */
 export const umaObra = (tipo: number): string => aObra(tipo).replace(/^a /, 'uma ').replace(/^o /, 'um ');
@@ -519,7 +525,7 @@ export function guardarCarga(s: Simulacao, i: number): boolean {
   const d = deposito(s, p.bando[i], true);
   if (d >= 0) {
     s.construcoes.mexer(d, p.carga[i] - 1, p.cargaQtd[i]);
-    s.construcoes.versao++;
+    s.construcoes.mudouNaTela();
   }
   p.carga[i] = p.cargaQtd[i] = 0;
   return d >= 0;

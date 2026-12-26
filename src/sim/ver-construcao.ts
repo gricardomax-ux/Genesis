@@ -1,6 +1,8 @@
 /** O que aparece no cartão quando o jogador toca numa construção. */
 import type { ConstrucaoVista } from '../shared/protocolo';
 import { chamar, descrever, efeitosDe, ehMoradia } from '../shared/plano';
+import { lugarDe } from '../shared/lugares';
+import { Acao, Fase } from './pessoas/pessoas';
 import { casaDaCama } from './ia/acoes/sobrevivencia';
 import { TipoConstrucao } from './mundo/construcoes';
 import { aObra, pontoDaObra } from './obras';
@@ -43,6 +45,15 @@ export function verConstrucao(s: Simulacao, k: number): ConstrucaoVista | null {
         ? 'Caiu uma vez antes de ficar de pé.'
         : `Caiu ${plano.quedas} vezes antes de ficar de pé.`,
     );
+  const lugar = lugarDe(tipo);
+  if (lugar && !emObra) {
+    linhas.push(lugar.sobre);
+    let n = 0;
+    for (let i = 0; i < p.usados; i++)
+      if (p.vivo[i] && p.acao[i] === Acao.Trabalhar && p.fase[i] === Fase.Fazendo && p.alvoRecurso[i] === k)
+        n++;
+    if (n) linhas.push(n === 1 ? 'Há uma pessoa trabalhando aqui.' : `Há ${n} pessoas trabalhando aqui.`);
+  }
   if (!emObra && ehMoradia(tipo)) {
     let dentro = 0;
     for (let i = 0; i < p.usados; i++)

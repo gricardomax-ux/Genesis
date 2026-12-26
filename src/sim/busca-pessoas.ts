@@ -6,6 +6,7 @@ import { MAX_CRENCAS } from './pessoas/pessoas';
 import { N_TRACOS, T, TRACOS } from './pessoas/tracos';
 import { C } from './cultura/crencas';
 import { CONHECIMENTOS, K } from './cultura/conhecimentos';
+import { INVENCOES } from './cultura/invencoes';
 
 /**
  * Busca de pessoas vivas por nome, povo ou atributo, em texto livre:
@@ -213,6 +214,7 @@ const SABERES: Partial<Record<K, string>> = {
   [K.Canoa]: 'canoa, canoeiro, canoeira',
   [K.Roda]: 'roda, carrinho',
   [K.Bronze]: 'bronze, estanho',
+  ...Object.fromEntries(INVENCOES.map((v) => [v.k, v.busca])),
 };
 for (const c of CONHECIMENTOS)
   termo([c.nome, SABERES[c.id]].filter(Boolean).join(','), {
@@ -369,7 +371,7 @@ export function buscarPessoas(s: Simulacao, texto: string, limite = 60): BuscaPe
     for (let k = 0; k < ordens.length; k++) if (a.ordem[k] !== b.ordem[k]) return b.ordem[k] - a.ordem[k];
     return a.item.nome.localeCompare(b.item.nome, 'pt-BR') || a.item.uid - b.item.uid;
   });
-  let semNome = multidao.total;
+  let semNome = multidao.total + s.foraDeVista;
   for (const f of multidao.fichas) if (f) semNome--;
   return {
     texto,

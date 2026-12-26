@@ -4,6 +4,7 @@ import { Acao } from '../sim/pessoas/pessoas';
 import { T } from '../sim/pessoas/tracos';
 import { C } from '../sim/cultura/crencas';
 import { K } from '../sim/cultura/conhecimentos';
+import { INVENCOES } from '../sim/cultura/invencoes';
 import { Co } from '../shared/costumes';
 
 /**
@@ -65,6 +66,7 @@ export const ACAO: Record<string, number> = {
   Presentear: Acao.Presentear,
   FazerCoisas: Acao.FazerBem,
   ContarHistorias: Acao.Contar,
+  Festejar: Acao.Festejar,
   EnsinarCriancas: Acao.DarAula,
   IrAFeira: Acao.IrAFeira,
   Fiar: Acao.Fiar,
@@ -72,6 +74,7 @@ export const ACAO: Record<string, number> = {
   Moer: Acao.Moer,
   Ordenhar: Acao.Ordenhar,
   Regar: Acao.Regar,
+  Trabalhar: Acao.Trabalhar,
 };
 
 export const TRACO: Record<string, number> = {
@@ -163,6 +166,7 @@ export const CONHEC: Record<string, number> = {
   Canoa: K.Canoa,
   Roda: K.Roda,
   Bronze: K.Bronze,
+  ...Object.fromEntries(INVENCOES.map((v) => [v.ref, v.k])),
 };
 
 export const COSTUME: Record<string, Co> = {
@@ -178,6 +182,11 @@ export const COSTUME: Record<string, Co> = {
   Dinheiro: Co.Dinheiro,
   Historias: Co.Historias,
   Escola: Co.Escola,
+  Festa: Co.Festa,
+  Casamento: Co.Casamento,
+  Conselho: Co.Conselho,
+  Mercador: Co.Mercador,
+  Moeda: Co.Moeda,
 };
 
 export const JEITO: Record<string, Jeito> = {
@@ -210,6 +219,7 @@ export const MATERIAL: Record<string, number> = {
   Tijolo: M.Tijolo,
   PedraEscura: M.Estanho,
   Bronze: M.Bronze,
+  Ferro: M.Ferro,
 };
 
 /** Efeito já decodificado (números dos enums). */

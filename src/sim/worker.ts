@@ -7,7 +7,7 @@ import { verConstrucao } from './ver-construcao';
  * no máximo ~30 vezes por segundo, só o necessário em arrays transferíveis.
  */
 import { tocosPerto } from './mundo/arvores';
-import type { AldeiaVista, AlvoIdeia, ModoCamada, MsgDaSim, MsgParaSim } from '../shared/protocolo';
+import type { AldeiaVista, AlvoIdeia, ModoCamada, MsgDaSim, MsgParaSim, ViaVista } from '../shared/protocolo';
 import { coresDaCamada, crencasComuns } from './social/camadas';
 import { aldeiasNoMapa } from './social/aldeias';
 import { dataDoTempo, SEGUNDOS_POR_ANO } from '../shared/calendario';
@@ -18,6 +18,8 @@ import { gravarMundo, lerMundo } from '../shared/saves';
 import type { ConfigMundo } from '../shared/tipos';
 import { Terra } from '../terra/dados';
 import { Recursos } from './mundo/recursos';
+import { abertos, comprimento } from './mundo/estradas';
+import { dist } from './mundo/geo';
 import { Trilhas } from './mundo/trilhas';
 import type { TrilhasTerra } from './mundo/terra-trilhas';
 import { usarPoder } from './deus';
@@ -104,9 +106,25 @@ function enviarCamada(): void {
 }
 
 /** Onde vive quem está em resumo, e quanta gente é. */
+let versaoViasEnviada = -1;
+let viasDaqui = 0;
+let ultimasVias = 0;
+/** As estradas que dá para ver do lugar da câmera. */
+function viasPerto(s: Simulacao): ViaVista[] {
+  return s.vias
+    .filter((v) => v.feito > 0 && dist(v.pts[0], v.pts[1], olhar.x, olhar.z) < comprimento(v) + 1500)
+    .map((v) => ({
+      piso: v.piso,
+      trilho: v.trilho,
+      pts: abertos(v),
+      gente: s.tamanho(v.a) + s.tamanho(v.b),
+      anda: 0,
+    }));
+}
+
 function povosDeLonge(s: Simulacao): Float32Array {
   const l: number[] = [];
-  for (const [g, r] of s.multidao.resumos) l.push(s.grupos[g].x, s.grupos[g].z, r.gente.length);
+  for (const g of s.multidao.resumos.keys()) l.push(s.grupos[g].x, s.grupos[g].z, s.tamanho(g));
   return new Float32Array(l);
 }
 
@@ -197,6 +215,13 @@ function enviarQuadro(agora: number): void {
     transf.push(longe.buffer);
     ultimoAldeias = agora;
   }
+  let vias: ViaVista[] | undefined;
+  const aqui = Math.round(olhar.x / 400) * 1000 + Math.round(olhar.z / 400) + (olhar.dist < 2600 ? 1e9 : 0);
+  if (aqui !== viasDaqui || (sim.versaoVias !== versaoViasEnviada && agora - ultimasVias > 1500)) {
+    ultimasVias = agora;
+    [versaoViasEnviada, viasDaqui] = [sim.versaoVias, aqui];
+    vias = olhar.dist < 2600 ? viasPerto(sim) : [];
+  }
   const eventos = sim.eventosNovos();
   const baloes = sim.baloesNovos();
   const { efeitos, leituras } = sim;
@@ -227,6 +252,7 @@ function enviarQuadro(agora: number): void {
       grupos: sim.gruposAtivos(),
       trilhas,
       trilhasTerra,
+      vias,
       aldeias,
       longe,
     },
@@ -401,7 +427,8 @@ function comecar(nova: Simulacao, id: string, config: ConfigMundo, criadoEm: num
   ticksPulo = 0;
   ultimoFrutos = 0;
   ultimoTrilhas = ultimoAldeias = -1e9;
-  versaoConstrucoesEnviada = -1;
+  versaoConstrucoesEnviada = versaoViasEnviada = -1;
+  viasDaqui = 0;
   sim.eventosNovos();
   sim.baloesNovos();
   enviarQuadro(performance.now());

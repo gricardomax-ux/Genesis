@@ -24,6 +24,8 @@ import { Simulacao } from './simulacao';
 
 /** Partes que vêm da configuração ou são recalculadas: ficam de fora da foto. */
 const FORA = new Set([
+  'muralhas',
+  'portoes',
   'config',
   'terreno',
   'cenario',
@@ -266,6 +268,11 @@ export function restaurar(config: ConfigMundo, foto: Foto, terra?: Terra): Simul
   delete foto.multidao;
   // Antes dos planos, a cama de cada um era contada de oito em oito.
   const semPlanos = !(foto.construcoes as Obj).planos;
+  // A vaga na casa era contada de 32 em 32 antes dos prédios.
+  if (!foto.vagasPorCasa && !semPlanos) {
+    const cama = foto.cama as Int32Array;
+    for (let i = 0; i < cama.length; i++) if (cama[i] >= 0) cama[i] = (cama[i] >> 5) * CAMA + (cama[i] & 31);
+  }
   const semCostumes = !(foto.pessoas as Obj).segue;
   abrirGente(s, foto);
   aplicar(s as unknown as Obj, foto);

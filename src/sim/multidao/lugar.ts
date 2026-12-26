@@ -1,4 +1,5 @@
 import { dist, dx, leste } from '../mundo/geo';
+import { raioDaCidade } from '../cidade';
 import { fertilidade } from '../mundo/terra-lugar';
 import type { Simulacao } from '../simulacao';
 
@@ -15,7 +16,10 @@ function daParaIr(s: Simulacao, x: number, z: number, px: number, pz: number): b
     const f = k / n;
     const cz = z + (pz - z) * f;
     // `largo` já conta o quanto a Terra estreita longe do equador.
-    preso = s.nav.passavel(x + largo * f * leste(cz), cz) ? 0 : preso + PASSO;
+    const cx = x + largo * f * leste(cz);
+    // Na Terra, basta não haver mar no caminho: calcular o chão de cada pedaço dele custaria caro.
+    const passa = s.globo ? s.globo.terra.costa(cx, cz) > 0 : s.nav.passavel(cx, cz);
+    preso = passa ? 0 : preso + PASSO;
     if (preso >= BARREIRA) return false;
   }
   return true;
@@ -45,7 +49,12 @@ export function acharLugar(s: Simulacao, g: number, min: number, max: number): [
     const d = rng.entre(min, max * (1 + t / 70));
     const px = x + Math.sin(a) * d * leste(z);
     const pz = z + Math.cos(a) * d;
-    if (s.gruposPerto(px, pz, 75).some((o) => o.id !== g)) continue;
+    if (
+      s
+        .gruposPerto(px, pz, 220)
+        .some((o) => o.id !== g && dist(o.x, o.z, px, pz) < Math.max(75, raioDaCidade(s.tamanho(o.id)) + 45))
+    )
+      continue;
     const agua = globo ? globo.aguaReta(px, pz) : s.campoAgua.distanciaEm(px, pz);
     if (agua > 120 || agua < 8) continue;
     // Só daqui em diante o jogo precisa calcular o chão daquele pedaço do mundo.

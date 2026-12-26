@@ -134,6 +134,11 @@ No Android, abra o link no Chrome e use **⋮ → Adicionar à tela inicial** (o
   - Tudo é feito e usado de verdade: o fio vira pano no tear e o pano vira roupa, que gasta; o carrinho leva quatro vezes mais e fica onde foi largado; o arado rasga a terra antes de semear; a roça molhada cresce na seca; o bronze pede cobre e a pedra de estanho, que só existe em algumas regiões e viaja de troca em troca.
   - A cabra selvagem é o único bicho que aceita viver no curral, e dá leite.
   - O código fica em `sim/ia/puxar.ts`, `sim/ia/acoes/oficina.ts`, `sim/ia/acoes/comida-nova.ts` e `render/cadeia-geo.ts`.
+- **Atualização: a cadeia, da escrita às cidades.** O povo pode chegar a escrita, contas e medidas, ferro, estradas, moinho, templo, mercado, muralha, vela, sobrado, fonte e remédio, cada um na sua hora ou nunca.
+  - Cada invenção é uma linha em `sim/cultura/invencoes.ts` (o que pede, quem costuma ter a ideia, o que muda na vida) e cada lugar de trabalho uma linha em `shared/lugares.ts` (receita, o que se gasta e o que sai dali). A simulação completa, os povos distantes, o cartão e a tela leem as mesmas tabelas.
+  - **Cidades sem limite:** o jogo acompanha uma parte da gente pessoa por pessoa; o resto é contado e vive na mesma medida (`sim/cidade.ts`). A aldeia que cresce vira vila, cidade e metrópole.
+  - **Estradas:** ligam povos que se dão bem, abertas pedaço a pedaço por quem trabalha nelas, com pontes sobre os rios (`sim/mundo/estradas.ts`).
+  - **Costumes novos:** festa num dia certo, casar na frente de todos, conselho, mercador e moeda de metal.
 - **Desempenho.** Só vai para a placa de vídeo o que a câmera vê (`render/peneira.ts`), com uma forma simples para o que está longe, e cada ponto das malhas é calculado uma vez só (`render/malha-leve.ts`). Se o fps cai de 50, o jogo corta sozinho um pouco de detalhe e de nitidez, e devolve quando há folga.
 
 ## Como rodar
@@ -175,7 +180,7 @@ src/
 - O worker manda para a tela só o necessário, em arrays tipados transferíveis.
 - **Ticks fixos** de 0,1 s de jogo (10 por segundo em 1x). Acima de 20x e no "+1 ano", cada tick vale mais tempo para não travar o celular.
 - **Pessoas em arrays tipados** (estrutura de arrays): posição, necessidades, ação. Nomes e aparência ficam em objetos comuns.
-- **IA por utilidade:** cada uma das 49 ações (em `sim/ia/acoes`) sabe pontuar o quanto a pessoa quer fazê-la agora, a partir de necessidades, emoções, traços, crenças, relações e do que ela percebe em volta (`Contexto`). A escolha é um sorteio "softmax": pessoas impulsivas são mais imprevisíveis. Ações "imitáveis" ficam mais prováveis quando muita gente perto está fazendo. Nada é roteirizado: guerras, roubos e alianças surgem dessas regras.
+- **IA por utilidade:** cada uma das 65 ações (em `sim/ia/acoes`) sabe pontuar o quanto a pessoa quer fazê-la agora, a partir de necessidades, emoções, traços, crenças, relações e do que ela percebe em volta (`Contexto`). A escolha é um sorteio "softmax": pessoas impulsivas são mais imprevisíveis. Ações "imitáveis" ficam mais prováveis quando muita gente perto está fazendo. Nada é roteirizado: guerras, roubos e alianças surgem dessas regras.
 - Cada ação tem um ajuste de peso por pessoa (`pesoAcao`), recalculado todo dia a partir das ideias em que a pessoa acredita (`sim/cultura/ideias.ts`).
 - **Ideias:** as partes ficam em `src/ideias/` como dados escritos à mão, com efeitos numa mini-linguagem (`c:FogoSagrado+0.3 a:FazerFogo-0.2 k:Agricultura t:Coragem+0.05`) validada pelos testes. A busca (`ideias/busca.ts`) indexa cada palavra das partes e combina só as melhores; a tela manda ao worker só a escolha (índices), e o worker resolve os efeitos.
 - **Frases livres:** `ia/julgamento.ts` descreve a pessoa e confere tudo o que volta: só nomes conhecidos valem, e a intensidade vem em palavras ("mais", "muito_mais") que o jogo converte em números. As instruções e o formato da resposta ficam em `servidor/instrucoes.ts`, para a chave só servir ao jogo. O resultado chega ao worker como uma ideia já resolvida (`plantarResolvida`).

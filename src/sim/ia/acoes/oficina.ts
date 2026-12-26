@@ -302,7 +302,7 @@ export const vestir: DefAcao = {
     const d = deposito(s, p.bando[i]);
     if (s.construcoes.quantos(d, M.Tecido) >= 1) {
       s.construcoes.mexer(d, M.Tecido, -1);
-      s.construcoes.versao++;
+      s.construcoes.mudouNaTela();
       usarPano(s, i);
       p.felicidade[i] = Math.min(1, p.felicidade[i] + 0.08);
       p.registrar(i, `${s.dataCurta()}: vestiu uma roupa de pano.`);

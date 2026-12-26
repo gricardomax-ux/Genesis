@@ -28,7 +28,7 @@ import {
 } from '../../social/guerras';
 import { type DefAcao, IMPOSSIVEL } from './tipos';
 import { Co } from '../../../shared/costumes';
-import { adotar, mostrar, ousa, passarCostume, praticar, segue } from '../../cultura/costumes';
+import { adotar, mostrar, ousa, passarCostume, praticar, quantoSeguem, segue } from '../../cultura/costumes';
 import { combinarFeira } from './costumes';
 import { forcaLuta, fugir } from './conflito';
 import {
@@ -137,10 +137,12 @@ export const trocar: DefAcao = {
     if (!segue(s, i, Co.Troca) && !ousa(s, i, Co.Troca)) return IMPOSSIVEL;
     // Um por vez: quem já está a caminho resolve.
     const feitas = s.trocas.get(chaveGrupos(g, negocio.com));
-    if (feitas && s.tempo - feitas.ultima < 2.5 * SEGUNDOS_POR_DIA) return IMPOSSIVEL;
+    if (feitas && s.tempo - feitas.ultima < (segue(s, i, Co.Mercador) ? 1 : 2.5) * SEGUNDOS_POR_DIA)
+      return IMPOSSIVEL;
     return (
       0.02 +
-      (ousa(s, i, Co.Troca) || ousa(s, i, Co.Feira) ? 0.8 : 0) +
+      (ousa(s, i, Co.Troca) || ousa(s, i, Co.Feira) || ousa(s, i, Co.Mercador) ? 0.8 : 0) +
+      (segue(s, i, Co.Mercador) ? 0.5 : 0) +
       p.traco(i, T.Extroversao) * 0.2 +
       p.traco(i, T.Abertura) * 0.15 +
       p.traco(i, T.Ganancia) * 0.1 +
@@ -202,6 +204,15 @@ export const trocar: DefAcao = {
     praticar(s, outro.id, Co.Troca);
     trocarSaber(s, i, outro.id);
     combinarFeira(s, i, outro.id);
+    if (ousa(s, i, Co.Mercador) && n > 1)
+      adotar(
+        s,
+        i,
+        Co.Mercador,
+        'gostou da estrada e passou a viver de levar coisas de um povo a outro',
+        true,
+      );
+    if (segue(s, i, Co.Mercador)) praticar(s, g, Co.Mercador);
     p.status[i] = Math.min(100, p.status[i] + 4);
     p.curiosidade[i] = Math.min(100, p.curiosidade[i] + 40);
     const [leva, traz] = [NOMES_BENS[negocio.leva], NOMES_BENS[negocio.traz]];
@@ -298,6 +309,8 @@ export const guerrear: DefAcao = {
       p.traco(i, T.Amabilidade) * 0.3 -
       p.traco(i, T.Empatia) * 0.25 -
       p.medo[i] * 0.3 -
+      // O conselho quase sempre acha outro jeito.
+      quantoSeguem(g, Co.Conselho) * 0.25 -
       0.12
     );
   },

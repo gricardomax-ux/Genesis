@@ -1,3 +1,4 @@
+import { casar } from '../../cultura/costumes';
 import { dist, rumoAte } from '../../mundo/geo';
 import { Acao, Fase, Visual } from '../../pessoas/pessoas';
 import { T } from '../../pessoas/tracos';
@@ -371,6 +372,7 @@ export const cortejar: DefAcao = {
         s.evento('casal', texto, [p.uid[i], p.uid[j]]);
         p.registrar(i, `${s.dataCurta()}: formou um casal com ${p.nomes[j]}.`);
         p.registrar(j, `${s.dataCurta()}: formou um casal com ${p.nomes[i]}.`);
+        casar(s, i, j);
       } else if (ocupado || (p.parceiro[i] !== 0 && p.parceiro[i] !== p.uid[j])) {
         // Traição: o parceiro de alguém pode descobrir.
         for (const [quem, traido] of [

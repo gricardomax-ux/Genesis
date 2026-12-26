@@ -5,6 +5,8 @@
  * e puxa o comportamento de quem acredita (ver efeito-ideias.ts na simulação).
  */
 
+import { INVENCOES } from '../sim/cultura/invencoes';
+
 export interface Preset {
   id: number;
   texto: string;
@@ -109,6 +111,21 @@ const DEFS: Def[] = [
   ],
   ['Deixar levar agora e pagar depois', 'Costumes', 'o:Fiado', 'fiado divida emprestar credito'],
   ['Riscar num osso o que cada um deve', 'Costumes', 'o:MarcarDividas', 'conta divida anotar escrever marca'],
+  [
+    'Fazer uma festa todo ano no mesmo dia',
+    'Costumes',
+    'o:Festa a:Festejar+0.2 t:Extroversao+0.02',
+    'festa dancar cantar comemorar colheita',
+  ],
+  ['Casar na frente de todos', 'Costumes', 'o:Casamento c:CasalParaVida+0.1', 'casamento casar noivos'],
+  ['Decidir as coisas em conselho', 'Costumes', 'o:Conselho', 'conselho votar decidir juntos governo'],
+  [
+    'Viver de levar coisas de um povo a outro',
+    'Costumes',
+    'o:Mercador a:Trocar+0.3',
+    'mercador comerciante viajar vender',
+  ],
+  ['Fazer moedas de metal', 'Costumes', 'o:Moeda', 'moeda metal cunhar dinheiro cobre'],
   ['Dizer a todos o que é seu', 'Costumes', 'o:CadaUmComOSeu t:Egoismo+0.02', 'propriedade dono meu'],
   ['Deixar suas coisas para os filhos', 'Costumes', 'o:Heranca', 'heranca filhos herdar'],
   [
@@ -739,6 +756,12 @@ const DEFS: Def[] = [
     't:Ambicao+0.08 t:Narcisismo+0.04 a:Liderar+0.15',
     'ambicao poder',
   ],
+  ...INVENCOES.map(({ ideia, ref, obra }): Def => [
+    ideia[0],
+    'Técnicas',
+    `k:${ref}${obra === undefined ? '' : ' a:Construir+0.2'}`,
+    ideia[1],
+  ]),
 ];
 
 export const PRESETS: Preset[] = DEFS.map(([texto, categoria, efeito, sin], id) => ({

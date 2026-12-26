@@ -8,7 +8,7 @@ describe('vida no acampamento', () => {
     // Um mundo em que alguém já nasce sabendo fazer fogo.
     const s = new Simulacao({
       nome: 'T',
-      semente: 'c',
+      semente: 'e',
       tipoTerreno: 'ilha',
       abundancia: 0.5,
       populacao: 200,

@@ -14,7 +14,7 @@ const COLUNAS = LARGURA / PASSO;
 const LINHAS = ALTURA / PASSO;
 /** Quadradinhos por lado de cada pedaço. */
 const N = 64;
-const GUARDADOS = 1400;
+const GUARDADOS = 2600;
 /** Depois de tantos metros da beira, o lago é fundo demais para atravessar a pé. */
 const LAGO_FUNDO = 9;
 const GELO = 30;

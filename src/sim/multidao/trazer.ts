@@ -3,6 +3,7 @@
  * O povo muda junto: pessoas, casas, comida e tudo o que ergueu enquanto ninguém olhava.
  */
 import { SEGUNDOS_POR_ANO, SEGUNDOS_POR_DIA } from '../../shared/calendario';
+import { A_VISTA_NA_CIDADE, acertarCidade } from '../cidade';
 import { K, N_CONHECIMENTOS } from '../cultura/conhecimentos';
 import { C, CRENCAS_BASICAS } from '../cultura/crencas';
 import { TipoConstrucao } from '../mundo/construcoes';
@@ -99,6 +100,7 @@ export function guardarPovo(s: Simulacao, g: number): Resumo {
   s.gradeVelha = true;
   s.versaoAparencia++;
   recontarMembros(s);
+  acertarCidade(s, g, r);
   return r;
 }
 
@@ -139,7 +141,13 @@ function nascerDoResumo(s: Simulacao, r: Resumo, q: number, i: number): void {
   if (idade >= 12 && p.sabe(i, K.Ferramenta) && rng.chance(0.7))
     p.ferramenta[i] = p.sabe(i, K.Lanca) && rng.chance(0.6) ? 2 : 1;
   if (idade >= 14 && rng.chance(0.4))
-    p.lamina[i] = p.sabe(i, K.Bronze) ? Lamina.Bronze : p.sabe(i, K.Cobre) ? Lamina.Cobre : p.lamina[i];
+    p.lamina[i] = p.sabe(i, K.Ferro)
+      ? Lamina.Ferro
+      : p.sabe(i, K.Bronze)
+        ? Lamina.Bronze
+        : p.sabe(i, K.Cobre)
+          ? Lamina.Cobre
+          : p.lamina[i];
   // Num povo que tece, boa parte já se veste de pano.
   if (idade >= 5 && temTear(s, r) && rng.chance(0.65)) usarPano(s, i, rng.real() * 0.9);
   p.mae[i] = m.mae[q];
@@ -250,10 +258,11 @@ export function trazerPovo(s: Simulacao, g: number): boolean {
   const m = s.multidao;
   const r = m.resumos.get(g);
   if (!r) return true;
-  if (p.vivos + r.gente.length > p.cap - 20) return false;
+  if (p.vivos + Math.min(A_VISTA_NA_CIDADE, s.tamanho(g)) > p.cap - 20) return false;
   s.viverResumo(g);
   // Vivendo este último pedaço, o povo pode ter acabado ou se juntado a outro.
   if (m.resumos.get(g) !== r) return true;
+  acertarCidade(s, g, r, A_VISTA_NA_CIDADE);
   porObras(s, g, r);
   const { x, z } = s.grupos[g];
   s.situar(x, z);
@@ -368,7 +377,8 @@ export function arrumarMultidao(s: Simulacao): void {
       const cheio = !m.resumos.has(g.id);
       const longe = dist(g.x, g.z, olhar.x, olhar.z);
       // Quem já está de um jeito tende a ficar assim, para ninguém ir e voltar à toa.
-      return { g: g.id, n: s.tamanho(g.id), cheio, longe, ordem: cheio ? longe * 0.85 - 60 : longe };
+      const n = cheio ? s.membros[g.id].length : Math.min(A_VISTA_NA_CIDADE, s.tamanho(g.id));
+      return { g: g.id, n, cheio, longe, ordem: cheio ? longe * 0.85 - 60 : longe };
     })
     .sort((a, b) => a.ordem - b.ordem || a.g - b.g);
   const marcados = new Set<number>();

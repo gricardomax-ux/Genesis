@@ -10,6 +10,8 @@ import type { Contexto } from '../contexto';
  */
 export interface DefAcao {
   nome: [indo: string, fazendo: string];
+  /** O nome do que ela faz agora, quando depende de onde está. */
+  chamar?(s: Simulacao, i: number, indo: boolean): string | undefined;
   /** Idade mínima para fazer a ação. */
   idadeMin: number;
   /** Se a ação se espalha por imitação (quem vê muitos fazendo tende a fazer também). */

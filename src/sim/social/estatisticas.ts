@@ -39,8 +39,8 @@ export class Estatisticas {
   private mortesDia = 0;
   private violDia = 0;
 
-  contarNascimento(): void {
-    this.nascDia++;
+  contarNascimento(n = 1): void {
+    this.nascDia += n;
   }
 
   contarViolencia(): void {
@@ -48,10 +48,11 @@ export class Estatisticas {
     this.violenciaTotal++;
   }
 
-  contarMorte(causa: string): void {
-    this.mortesDia++;
+  contarMorte(causa: string, n = 1): void {
+    if (!n) return;
+    this.mortesDia += n;
     const c = resumirCausa(causa);
-    this.causas.set(c, (this.causas.get(c) ?? 0) + 1);
+    this.causas.set(c, (this.causas.get(c) ?? 0) + n);
   }
 
   /** Fecha o dia: tira a amostra e zera os contadores. */
@@ -74,6 +75,11 @@ export class Estatisticas {
       vivos += r.gente.length;
       fel += r.felicidade * r.gente.length;
     }
+    // Quem é só contado vive como os outros da mesma cidade.
+    const media = vivos ? fel / vivos : 0;
+    const fora = s.foraDeVista;
+    vivos += fora;
+    fel += fora * media;
     somarCrentes(s, crentes, CRENTE);
     const n = this.dias.length;
     this.dias.push(dia);

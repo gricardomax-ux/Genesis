@@ -1,47 +1,9 @@
-/**
- * O que um povo pode descobrir, e o que é preciso saber antes. Não há data nem época: cada coisa nasce
- * quando alguém que tem as peças precisa dela e insiste. A ordem vale nos mundos salvos: o que é novo
- * entra no fim.
- */
-export const enum K {
-  Fogo,
-  Ferramenta,
-  Lanca,
-  Armadilha,
-  Pesca,
-  Cesto,
-  Abrigo,
-  Cabana,
-  Roupa,
-  Pintura,
-  Enterro,
-  Ritual,
-  Musica,
-  Arco,
-  Agricultura,
-  Domesticacao,
-  Ceramica,
-  Casa,
-  Celeiro,
-  Cola,
-  Machado,
-  Jangada,
-  Forno,
-  Cobre,
-  Moer,
-  Fiar,
-  Tear,
-  Leite,
-  Poco,
-  Arado,
-  Rega,
-  Tijolo,
-  Canoa,
-  Roda,
-  Bronze,
-}
+import { INVENCOES } from './invencoes';
+import { K } from './saberes';
 
-export const N_CONHECIMENTOS = 35;
+export { K };
+
+export const N_CONHECIMENTOS = 46;
 /** Quantos números de 32 bits guardam o que uma pessoa sabe. */
 export const PALAVRAS = Math.ceil(N_CONHECIMENTOS / 32);
 
@@ -113,6 +75,8 @@ export const CONHECIMENTOS: DefConhecimento[] = [
   { id: K.Canoa, nome: 'Canoa', requer: [K.Machado, K.Fogo], dificuldade: 0.74, raro: 1.6e-4 },
   { id: K.Roda, nome: 'Roda', requer: [K.Machado], dificuldade: 0.9, raro: 0.3e-4 },
   { id: K.Bronze, nome: 'Bronze', requer: [K.Cobre], dificuldade: 0.95, raro: 0.5e-4 },
+  // Da escrita em diante, tudo sobre cada invenção está em invencoes.ts.
+  ...INVENCOES.map(({ k, nome, requer, dificuldade, raro }) => ({ id: k, nome, requer, dificuldade, raro })),
 ];
 
 /** Soma em `n` o que a pessoa i sabe (um a mais em cada coisa). */

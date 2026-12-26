@@ -6,8 +6,11 @@ import { T } from '../pessoas/tracos';
 import { CONHECIMENTOS, K, N_CONHECIMENTOS } from './conhecimentos';
 import { ehObra } from '../obras';
 import { TipoConstrucao } from '../mundo/construcoes';
-import { SEGUNDOS_POR_ANO } from '../../shared/calendario';
+import { noMomento, peso, raioDaCidade } from '../cidade';
+import { DIAS_POR_ANO, SEGUNDOS_POR_ANO } from '../../shared/calendario';
 import { M } from '../../shared/materiais';
+import { lugarDe } from '../../shared/lugares';
+import { INVENCOES } from './invencoes';
 
 /**
  * Descobertas nascem da experiência, nunca de um sorteio ou de uma meta de era.
@@ -76,6 +79,7 @@ export const MOTIVOS: Record<number, string> = {
   [K.Canoa]: 'viu um tronco oco boiar como folha',
   [K.Roda]: 'viu um tronco rolar com o peso em cima e cortou uma fatia dele',
   [K.Bronze]: 'derreteu a pedra escura junto com o cobre',
+  ...Object.fromEntries(INVENCOES.map((v) => [v.k, v.motivo])),
 };
 
 /** O que passa pela cabeça de quem tem a ideia (aparece num balão sobre a pessoa). */
@@ -118,6 +122,7 @@ export const FALAS_IDEIA: Record<number, string[]> = {
   [K.Canoa]: ['Um tronco só, vazio por dentro... e a água não entra!'],
   [K.Roda]: ['Ela rola! Se eu prender duas numa vara, o peso anda sozinho!'],
   [K.Bronze]: ['Misturados, eles ficam mais duros que cada um sozinho!'],
+  ...Object.fromEntries(INVENCOES.map((v) => [v.k, [v.fala]])),
 };
 
 /**
@@ -230,6 +235,36 @@ export function experienciasDiarias(s: Simulacao): void {
   }
 }
 
+/**
+ * Uma vez por dia: o estalo das invenções maiores. Numa cidade há mais cabeças, mas muitas pensam a
+ * mesma coisa: o dobro de gente não tem o dobro de ideias. A chance é a mesma dos povos distantes, e quem está
+ * fazendo algo que tem a ver com a ideia tem mais chance de ser quem a tem.
+ */
+export function estalosDiarios(s: Simulacao): void {
+  const p = s.pessoas;
+  for (const g of s.gruposCheios) {
+    const membros = s.membros[g.id];
+    const sabem = s.saberDoGrupo(g.id);
+    const gente = s.tamanho(g.id);
+    const raio = raioDaCidade(gente) + 10;
+    const tem = (t: TipoConstrucao) => {
+      const k = s.construcoes.maisProxima(t, g.x, g.z, raio, (q) => s.construcoes.grupo[q] === g.id);
+      return k >= 0 ? 1 : 0;
+    };
+    for (const v of INVENCOES) {
+      if (sabem[v.k] || !v.requer.every((q) => sabem[q]) || !noMomento(v, gente, tem)) continue;
+      const chance = ((v.raro / DIAS_POR_ANO) * Math.sqrt(peso(s, g.id))) / 0.64;
+      for (const i of membros) {
+        if (p.idade[i] < 10 || !podeAprender(s, i, v.k)) continue;
+        const perto = v.fazendo.includes(p.acao[i]) ? 2.2 : 0.8;
+        if (!s.rng.chance(chance * mente(s, i) * perto)) continue;
+        s.aprenderConhecimento(i, v.k, MOTIVOS[v.k], true);
+        break;
+      }
+    }
+  }
+}
+
 const derrubando = (s: Simulacao, j: number) =>
   s.pessoas.tarefa[j] === Tarefa.Derrubar && s.pessoas.sabe(j, K.Machado) ? K.Machado : -1;
 
@@ -241,13 +276,15 @@ export function conhecimentoVisivel(s: Simulacao, j: number): number {
     case Acao.FazerFogo:
       return K.Fogo;
     case Acao.FazerFerramenta:
-      return p.lamina[j] === Lamina.Bronze && p.sabe(j, K.Bronze)
-        ? K.Bronze
-        : p.lamina[j] === Lamina.Cobre && p.sabe(j, K.Cobre)
-          ? K.Cobre
-          : p.sabe(j, K.Lanca)
-            ? K.Lanca
-            : K.Ferramenta;
+      return p.lamina[j] === Lamina.Ferro && p.sabe(j, K.Ferro)
+        ? K.Ferro
+        : p.lamina[j] === Lamina.Bronze && p.sabe(j, K.Bronze)
+          ? K.Bronze
+          : p.lamina[j] === Lamina.Cobre && p.sabe(j, K.Cobre)
+            ? K.Cobre
+            : p.sabe(j, K.Lanca)
+              ? K.Lanca
+              : K.Ferramenta;
     case Acao.Juntar:
       return derrubando(s, j);
     case Acao.Fundir:
@@ -293,7 +330,9 @@ export function conhecimentoVisivel(s: Simulacao, j: number): number {
         case TipoConstrucao.Arado:
           return K.Arado;
       }
-      return K.Abrigo;
+      return lugarDe(s.construcoes.aux[p.alvoRecurso[j]])?.k ?? K.Abrigo;
+    case Acao.Trabalhar:
+      return lugarDe(s.construcoes.tipo[p.alvoRecurso[j]])?.k ?? -1;
     case Acao.Ritual:
       return p.sabe(j, K.Ritual) ? K.Ritual : p.sabe(j, K.Musica) ? K.Musica : -1;
     case Acao.PintarCaverna:

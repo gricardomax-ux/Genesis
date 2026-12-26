@@ -3,8 +3,8 @@
  * contas de quem vive por inteiro; só o nascer de um costume e os ofícios são contados por chance,
  * medida na simulação completa.
  */
-import { SEGUNDOS_POR_ANO } from '../../shared/calendario';
-import { Bem, BENS, Co, COSTUMES, N_COSTUMES, N_FEITOS, N_PRONTOS } from '../../shared/costumes';
+import { DIAS_POR_ANO, SEGUNDOS_POR_ANO } from '../../shared/calendario';
+import { Bem, BENS, Co, COSTUMES, DE_METAL, N_COSTUMES, N_FEITOS, N_PRONTOS } from '../../shared/costumes';
 import {
   adotar,
   CRIA,
@@ -58,6 +58,11 @@ const COMO: Record<Co, string> = {
   [Co.Feira]: 'combinou com os vizinhos um dia certo para trocar',
   [Co.Dinheiro]: 'pagou com algo que todo mundo quer',
   [Co.Historias]: 'contou em volta do fogo o que viveu, e todos pararam para ouvir',
+  [Co.Festa]: 'chamou todos para dançar em volta do fogo e disse: todo ano, neste dia',
+  [Co.Casamento]: 'prometeu na frente de todos viver com quem ama',
+  [Co.Conselho]: 'juntou os mais ouvidos para decidirem em conjunto',
+  [Co.Mercador]: 'passou a viver de levar coisas de um povo a outro',
+  [Co.Moeda]: 'bateu pedacinhos de cobre todos iguais para pagar com eles',
   [Co.Escola]: 'juntou as crianças para ensinar todas de uma vez',
 };
 
@@ -122,6 +127,14 @@ export function viverCostumes(s: Simulacao, grupo: Grupo, r: Resumo, dt: number,
         return 4;
       case Co.Dinheiro:
         return Math.min(3, trocam.length);
+      case Co.Festa:
+        return adultos.length >= 6 ? r.fartura : 0;
+      case Co.Conselho:
+        return grupo.lideranca && adultos.length >= 8 ? 1 : 0;
+      case Co.Mercador:
+        return Math.min(2, trocam.length * 0.5);
+      case Co.Moeda:
+        return adultos.some((q) => m.sabeDe(q, K.Cobre)) ? 1.5 : 0;
       default:
         return 1;
     }
@@ -160,6 +173,8 @@ export function viverCostumes(s: Simulacao, grupo: Grupo, r: Resumo, dt: number,
   }
   if ((f[Co.Feira] ?? 0) > 0 && grupo.feira < 0 && trocam.length && rng.chance(1 - Math.exp(-0.8 * dt)))
     combinar(s, grupo, trocam[rng.inteiro(0, trocam.length - 1)]);
+  if ((f[Co.Festa] ?? 0) > 0 && grupo.festa < 0) grupo.festa = rng.inteiro(0, DIAS_POR_ANO - 1);
+  if ((f[Co.Moeda] ?? 0) > 0.3) grupo.moeda = DE_METAL;
   oficios(s, grupo, r, adultos, dt);
 }
 

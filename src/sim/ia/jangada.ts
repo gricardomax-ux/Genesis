@@ -12,12 +12,14 @@ import { fazerAqui, irPara, terminar } from './util';
 /** Até onde do acampamento se deixa uma jangada. */
 export const RAIO_JANGADA = 180;
 /** O mais longe que alguém se afasta da margem. */
-const LARGO = [24, 42];
+const LARGO = [24, 42, 70];
 /** Menos água que isto não vale uma jangada. */
 const ESTREITO = 6;
-const VELOCIDADE = [1.1, 1.9];
-/** 0 = jangada, 1 = canoa. */
-const qual = (s: Simulacao, k: number): 0 | 1 => (s.construcoes.tipo[k] === TipoConstrucao.Canoa ? 1 : 0);
+const VELOCIDADE = [1.1, 1.9, 3.4];
+/** Da mais lenta à mais rápida. */
+const BARCOS = [TipoConstrucao.Jangada, TipoConstrucao.Canoa, TipoConstrucao.Veleiro];
+/** Qual dos barcos é: 0 = jangada, 1 = canoa, 2 = veleiro. */
+const qual = (s: Simulacao, k: number): number => Math.max(0, BARCOS.indexOf(s.construcoes.tipo[k]));
 /** Metros entre a margem e o meio da jangada amarrada. */
 const AMARRADA = 2.3;
 
@@ -43,7 +45,7 @@ function aguaAberta(s: Simulacao, x: number, z: number, rumo: number, largo = LA
 /** Onde o povo pode montar uma jangada: terra seca ao lado de água larga. Null se não houver. */
 export function lugarDaJangada(s: Simulacao, g: number): [number, number] | null {
   const grupo = s.grupos[g];
-  const chave = g * 32 + 31;
+  const chave = g * 64 + 63;
   if (!grupo || (s.semFonte.get(chave) ?? 0) > s.tempo) return null;
   let [x, z] = [grupo.x, grupo.z];
   for (let n = 0; n < 60 && s.campoAgua.distanciaEm(x, z) > 4; n++) {
@@ -79,9 +81,12 @@ export function jangadaLivre(s: Simulacao, i: number, raio = RAIO_JANGADA): numb
   const p = s.pessoas;
   const c = s.construcoes;
   const livre = (k: number) => c.grupo[k] === p.bando[i] && c.valor[k] === 0 && c.aux[k] > 2;
-  // A canoa vai mais longe e mais depressa: quem tem as duas sai com ela.
-  const k = c.maisProxima(TipoConstrucao.Canoa, p.x[i], p.z[i], raio, livre);
-  return k >= 0 ? k : c.maisProxima(TipoConstrucao.Jangada, p.x[i], p.z[i], raio, livre);
+  // Quem tem mais de um barco sai com o que vai mais longe e mais depressa.
+  for (let b = BARCOS.length - 1; b >= 0; b--) {
+    const k = c.maisProxima(BARCOS[b], p.x[i], p.z[i], raio, livre);
+    if (k >= 0) return k;
+  }
+  return -1;
 }
 
 /** Vai até a margem, ao lado da jangada. */

@@ -586,6 +586,7 @@ function cargas(perto: boolean): THREE.BufferGeometry[] {
     [M.Fio, '#dccfae', Tx.Corda, 0.07],
     [M.Estanho, '#3a2e2a', Tx.Silex, 0.075],
     [M.Bronze, '#c99a4a', Tx.Metal, 0.05],
+    [M.Ferro, '#57575b', Tx.Metal, 0.05],
   ];
   for (const [m, cor, tx, r] of noCesto)
     for (let k = 0; k < (perto ? 6 : 3); k++) {
@@ -950,6 +951,7 @@ export function materialPessoa(uTempo: { value: number }): THREE.MeshLambertMate
           if (an == 26.0) return vec4(-1.55 + sin(t * 1.6) * 0.3, -0.55 + cos(t * 1.6) * 0.3, -1.5 - sin(t * 1.6) * 0.3, -0.55 - cos(t * 1.6) * 0.3);
           if (an == 27.0) return vec4(-1.75 + sin(t * 0.9) * 0.12, -0.9, -1.15 + sin(t * 9.0) * 0.05, -1.25);
           if (an == 28.0) return vec4(-0.8 + max(0.0, sin(t * 5.0)) * 0.16, -0.7, -0.8 + max(0.0, -sin(t * 5.0)) * 0.16, -0.7);
+          if (an == 30.0) return vec4(-2.2 + sin(t * 4.6) * 0.55, -0.7, -2.2 - sin(t * 4.6) * 0.55, -0.7);
           if (an == 29.0) return vec4(-0.95 + sin(t * 0.8) * 0.12, -0.35, -0.95 + sin(t * 0.8) * 0.12, -0.35);
           if (an == 18.0) {
             if (carga < 1.5) return vec4(-2.05, -1.75, 99.0, 0.0);
@@ -990,6 +992,7 @@ export function materialPessoa(uTempo: { value: number }): THREE.MeshLambertMate
           if (an == 25.0) return 0.62 + sin(t * 3.2) * 0.14;
           if (an == 28.0) return 0.35;
           if (an == 29.0) return 0.3;
+          if (an == 30.0) return sin(t * 2.3) * 0.1;
           if (an == 23.0) return 0.12 + sin(t * 1.1) * 0.1;
           if (an == 13.0) return 0.6 + sin(t * 5.0) * 0.12;
           if (an == 3.0) return 0.35;

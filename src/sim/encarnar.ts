@@ -532,7 +532,8 @@ export function corpoVisto(s: Simulacao): CorpoVisto | null {
       ? ''
       : e.tarefa.startsWith('inventar')
         ? 'Tentando'
-        : ACOES[p.acao[i]].nome[p.fase[i] === Fase.Indo ? 0 : 1],
+        : (ACOES[p.acao[i]].chamar?.(s, i, p.fase[i] === Fase.Indo) ??
+          ACOES[p.acao[i]].nome[p.fase[i] === Fase.Indo ? 0 : 1]),
     dormindo: dormindoEncarnado(s),
     acoes: livre ? acoesPossiveis(s) : [],
     perto: livre ? pessoaPerto(s, i, e) : null,

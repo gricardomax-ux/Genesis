@@ -159,6 +159,11 @@ export class Multidao {
     for (let w = 0; w < PALAVRAS; w++) this.sabe[r * PALAVRAS + w] = p.conheceBits[i * PALAVRAS + w];
   }
 
+  /** O registro r passa a saber tudo o que o registro `de` sabe. */
+  copiarSaber(r: number, de: number): void {
+    this.sabe.copyWithin(r * PALAVRAS, de * PALAVRAS, (de + 1) * PALAVRAS);
+  }
+
   /** O registro de quem tem este uid, ou -1. */
   registro(uid: number): number {
     return uid ? (this.#porUid.get(uid) ?? -1) : -1;

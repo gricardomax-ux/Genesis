@@ -19,8 +19,13 @@ export const enum Co {
   Dinheiro,
   Historias,
   Escola,
+  Festa,
+  Casamento,
+  Conselho,
+  Mercador,
+  Moeda,
 }
-export const N_COSTUMES = 12;
+export const N_COSTUMES = 17;
 /** Na linha do tempo, um costume é anotado como BASE_COSTUME + costume. */
 export const BASE_COSTUME = 100;
 
@@ -120,6 +125,41 @@ export const COSTUMES: DefCostume[] = [
     freia: [T.Egoismo, T.Tradicao],
     recusa: 'Criança aprende com os pais, como sempre foi.',
   },
+  {
+    nome: 'Festa num dia certo do ano',
+    requer: [Co.Historias],
+    puxa: [T.Extroversao, T.Tradicao],
+    freia: [T.Neuroticismo, T.Preguica],
+    recusa: 'Barulho a noite inteira, e no outro dia ninguém trabalha.',
+  },
+  {
+    nome: 'Casar na frente de todos',
+    requer: [Co.Presente],
+    puxa: [T.Lealdade, T.Tradicao],
+    freia: [T.Impulsividade, T.Desconfianca],
+    recusa: 'Com quem eu vivo é assunto meu.',
+  },
+  {
+    nome: 'Decidir as coisas em conselho',
+    requer: [Co.Historias],
+    puxa: [T.Paciencia, T.Inteligencia],
+    freia: [T.Impulsividade, T.Narcisismo],
+    recusa: 'Muita conversa. Alguém manda e pronto.',
+  },
+  {
+    nome: 'Viver de levar coisas de um povo a outro',
+    requer: [Co.Troca, Co.Feira],
+    puxa: [T.Ambicao, T.Abertura],
+    freia: [T.Conformismo, T.Neuroticismo],
+    recusa: 'Lugar de gente é em casa, não na estrada.',
+  },
+  {
+    nome: 'Fazer moedas de metal',
+    requer: [Co.Dinheiro],
+    puxa: [T.Inteligencia, T.Ambicao],
+    freia: [T.Tradicao, T.Desconfianca],
+    recusa: 'Prefiro as contas de sempre. Essas aí eu não sei quanto valem.',
+  },
 ];
 
 /** O que uma pessoa faz com as mãos para si e, se for do jeito dela, para os outros. */
@@ -193,7 +233,11 @@ export const CONTAS: { uma: string; varias: string }[] = [
   { uma: 'conta de osso', varias: 'contas de osso' },
   { uma: 'concha', varias: 'conchas' },
   { uma: 'conta de pedra verde', varias: 'contas de pedra verde' },
+  { uma: 'moeda de cobre', varias: 'moedas de cobre' },
 ];
+
+/** Em CONTAS, as de metal. */
+export const DE_METAL = 3;
 
 /** O que um povo sabe fazer, dito como ofício. */
 export const nomeDoOficio = (b: number, mulher: boolean): string => BENS[b].oficio[mulher ? 0 : 1];

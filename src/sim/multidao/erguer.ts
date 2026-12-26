@@ -1,9 +1,11 @@
 /** As construções de quem vive em resumo: o que o povo tem, do que precisa e onde põe. */
 import { efeitosDe, type Plano, temPlano } from '../../shared/plano';
+import { LUGARES, vagasFixas } from '../../shared/lugares';
+import { casasDoPovo, faltaLugar, raioDaCidade } from '../cidade';
 import { K } from '../cultura/conhecimentos';
 import { C } from '../cultura/crencas';
 import { lugarDaJangada } from '../ia/jangada';
-import { ehBarco, ROCA_CHEIA, TipoConstrucao } from '../mundo/construcoes';
+import { ehBarco, ehVolta, N_TIPOS_CONSTRUCAO, ROCA_CHEIA, TipoConstrucao } from '../mundo/construcoes';
 import { leste } from '../mundo/geo';
 import { abrirObra, concluir, deposito } from '../obras';
 import { planoAntigo } from '../planejar';
@@ -22,7 +24,6 @@ const DORMEM: Partial<Record<number, number>> = {
   [TipoConstrucao.Cabana]: 5,
   [TipoConstrucao.Casa]: 6,
 };
-const EM_VOLTA = 60;
 
 /** Tira do mundo as construções destes povos e as guarda com eles. */
 export function tirarObras(s: Simulacao, povos: Map<number, Resumo>): void {
@@ -62,17 +63,18 @@ export function tirarObras(s: Simulacao, povos: Map<number, Resumo>): void {
 
 /** Quantas de cada tipo o povo tem, e quanta gente dorme sob um teto. */
 export function inventario(s: Simulacao, g: number, r: Resumo): { tem: Uint8Array; vagas: number } {
-  const tem = new Uint8Array(32);
+  const tem = new Uint8Array(N_TIPOS_CONSTRUCAO);
   let vagas = 0;
   const contar = (tipo: number, plano: Plano | undefined) => {
     if (tem[tipo] < 255) tem[tipo]++;
+    vagas += vagasFixas(tipo);
     if (DORMEM[tipo]) vagas += plano ? efeitosDe(plano, tipo).vagas : DORMEM[tipo];
   };
   if (r.obras) for (const o of r.obras) contar(o.tipo, o.plano);
   else {
     const c = s.construcoes;
     const { x, z } = s.grupos[g];
-    c.perto(x, z, EM_VOLTA, (k) => {
+    c.perto(x, z, Math.max(60, raioDaCidade(s.tamanho(g)) + 8), (k) => {
       if (c.grupo[k] !== g) return;
       contar(c.oQueE(k), c.planoDe(k));
       // Continua de pé e cuidado, mesmo sem ninguém à vista cuidando.
@@ -96,7 +98,7 @@ export function precisaErguer(
   sabe: Uint16Array,
   { tem, vagas }: { tem: Uint8Array; vagas: number },
 ): number {
-  const n = r.gente.length;
+  const n = s.tamanho(g);
   const k = (q: K) => sabe[q] > 0;
   if (!tem[TipoConstrucao.Fogueira] && k(K.Fogo)) return TipoConstrucao.Fogueira;
   const { aldeia } = s.grupos[g];
@@ -106,7 +108,7 @@ export function precisaErguer(
   if (k(K.Agricultura) && tem[TipoConstrucao.Roca] < rocas) return TipoConstrucao.Roca;
   const fixo = tem[TipoConstrucao.Roca] > 0 || tem[TipoConstrucao.Curral] > 0;
   const casas = tem[TipoConstrucao.Casa];
-  if (fixo && k(K.Casa) && casas * 6 < n && casas < 40) return TipoConstrucao.Casa;
+  if (fixo && k(K.Casa) && vagas < n && casas < casasDoPovo(k(K.Sobrado))) return TipoConstrucao.Casa;
   if (vagas < n && k(K.Abrigo) && tem[TipoConstrucao.Abrigo] + tem[TipoConstrucao.Cabana] < 14)
     return k(K.Cabana) ? TipoConstrucao.Cabana : TipoConstrucao.Abrigo;
   if (fixo && k(K.Celeiro) && tem[TipoConstrucao.Celeiro] < (n > 45 ? 2 : 1)) return TipoConstrucao.Celeiro;
@@ -121,6 +123,15 @@ export function precisaErguer(
   if (n >= 5 && falta(K.Tear, TipoConstrucao.Tear, n > 40 ? 2 : 1)) return TipoConstrucao.Tear;
   if (n >= 5 && falta(K.Roda, TipoConstrucao.Carrinho, n > 30 ? 2 : 1)) return TipoConstrucao.Carrinho;
   if (fixo && falta(K.Arado, TipoConstrucao.Arado, n > 40 ? 2 : 1)) return TipoConstrucao.Arado;
+  if (fixo) {
+    const t = faltaLugar(
+      k,
+      n,
+      (t) => tem[t],
+      () => !!r.obras || !!lugarDaJangada(s, g),
+    );
+    if (t >= 0) return t;
+  }
   if (k(K.Ritual) && n >= 8 && !tem[TipoConstrucao.Totem] && (r.crencas[C.Espiritos] ?? 0) > 0.1)
     return TipoConstrucao.Totem;
   if ((r.crencas[C.NaturezaTemDono] ?? 0) > 0.4 && !tem[TipoConstrucao.Cerca]) return TipoConstrucao.Cerca;
@@ -139,6 +150,7 @@ const ORDEM: number[] = [
   TipoConstrucao.Poco,
   TipoConstrucao.Tear,
   TipoConstrucao.Moenda,
+  ...LUGARES.map((l) => l.tipo),
   TipoConstrucao.Totem,
   TipoConstrucao.Abrigo,
   TipoConstrucao.Roca,
@@ -167,13 +179,14 @@ export function erguerDoPovo(s: Simulacao, g: number, tipo: number, i: number): 
     const l = lugarDaJangada(s, g);
     return l ? pronta(s, tipo, l[0], l[1], g, i) : -1;
   }
-  if (tipo === TipoConstrucao.Cerca) return pronta(s, tipo, grupo.x, grupo.z, g, i);
+  if (ehVolta(tipo)) return pronta(s, tipo, grupo.x, grupo.z, g, i);
   const longe = tipo === TipoConstrucao.Roca || tipo === TipoConstrucao.Tumulo;
+  const ate = raioDaCidade(s.tamanho(g));
   // Começa perto do fogo e vai abrindo até achar lugar.
   for (let t = 0; t < 90; t++) {
     const raio = longe
       ? rng.entre(24, 46 + t * 0.2)
-      : rng.entre(9, Math.min(56, 16 + t)) + (tipo === TipoConstrucao.Curral ? 12 : 0);
+      : rng.entre(9, Math.min(ate, 16 + t * 1.5)) + (tipo === TipoConstrucao.Curral ? 12 : 0);
     const a = rng.entre(0, Math.PI * 2);
     const x = grupo.x + Math.sin(a) * raio * leste(grupo.z);
     const z = grupo.z + Math.cos(a) * raio;

@@ -8,7 +8,9 @@ import { Bioma } from '../../../shared/tipos';
 import { M } from '../../../shared/materiais';
 import { Bem, Co, N_FEITOS } from '../../../shared/costumes';
 import { segue } from '../../cultura/costumes';
+import { lugarDe } from '../../../shared/lugares';
 import { efeitosDe, ehMoradia, portaDo, vagaDo } from '../../../shared/plano';
+import { raioDaCidade } from '../../cidade';
 import { guardarCarga } from '../../obras';
 import { TipoConstrucao } from '../../mundo/construcoes';
 import { ANIMAIS, TipoAnimal } from '../../mundo/animais';
@@ -422,14 +424,15 @@ export const beber: DefAcao = {
 };
 
 /** Quantas vagas cabem no número que guarda a cama de alguém (casa × CAMA + vaga). */
-export const CAMA = 32;
+export const CAMA = 256;
 export const casaDaCama = (cama: number): number => Math.floor(cama / CAMA);
 
 /** Ponto do lado de fora da porta da frente de uma construção. */
 export function lugarDaPorta(s: Simulacao, k: number): [number, number] {
   const c = s.construcoes;
   const p = c.planoDe(k);
-  return p ? noMapa(s, k, ...portaDo(p)) : [c.x[k], c.z[k]];
+  const l = lugarDe(c.tipo[k]);
+  return p ? noMapa(s, k, ...portaDo(p)) : l ? noMapa(s, k, 0, l.raio * 0.8 + 0.4) : [c.x[k], c.z[k]];
 }
 
 /** Um ponto medido a partir do meio da construção (a porta fica para +z), no mapa. */
@@ -441,6 +444,8 @@ function noMapa(s: Simulacao, k: number, x: number, z: number): [number, number]
 
 const efeitosDaCasa = (s: Simulacao, k: number) => {
   const c = s.construcoes;
+  const l = lugarDe(c.tipo[k]);
+  if (l?.vagas) return { vagas: l.vagas, calor: l.calor ?? 24 };
   const p = ehMoradia(c.tipo[k]) ? c.planoDe(k) : undefined;
   return p && efeitosDe(p, c.tipo[k]);
 };
@@ -453,13 +458,13 @@ export function calorDaCama(s: Simulacao, i: number): number {
   return e.calor * (1 - Math.min(0.6, Math.max(0, s.construcoes.dano[casaDaCama(cama)] - 1) * 0.5));
 }
 
-/** Vagas ocupadas (máscara de bits) de uma casa, por quem já está dormindo nela. */
-function ocupadas(s: Simulacao, i: number, casa: number): number {
+/** Vagas ocupadas de uma casa, por quem já está dormindo nela. */
+function ocupadas(s: Simulacao, i: number, casa: number): Set<number> {
   const p = s.pessoas;
-  let m = 0;
+  const m = new Set<number>();
   for (const j of s.membros[p.bando[i]] ?? []) {
     if (j === i || p.acao[j] !== Acao.Dormir || s.cama[j] < 0) continue;
-    if (casaDaCama(s.cama[j]) === casa) m |= 1 << (s.cama[j] % CAMA);
+    if (casaDaCama(s.cama[j]) === casa) m.add(s.cama[j] % CAMA);
   }
   return m;
 }
@@ -467,7 +472,7 @@ function ocupadas(s: Simulacao, i: number, casa: number): number {
 function vagaLivre(s: Simulacao, i: number, casa: number): number {
   const n = efeitosDaCasa(s, casa)?.vagas ?? 0;
   const m = ocupadas(s, i, casa);
-  for (let v = 0; v < n; v++) if (!(m & (1 << v))) return v;
+  for (let v = 0; v < n; v++) if (!m.has(v)) return v;
   return -1;
 }
 
@@ -498,12 +503,12 @@ function escolherCama(s: Simulacao, i: number): number {
     if (v >= 0) return fam * CAMA + v;
   }
   let melhor = -1;
-  let melhorD = 45 * 45;
+  const raio = raioDaCidade(s.tamanho(g.id));
+  let melhorD = Math.max(45, raio) ** 2;
   // Até 83 m: a casa firme vale como se estivesse a pouco mais da metade disso.
-  c.perto(g.x, g.z, 83, (k, d2) => {
+  c.perto(g.x, g.z, Math.max(83, raio + 10), (k, d2) => {
     if (c.grupo[k] !== p.bando[i]) return;
-    const t = c.tipo[k];
-    const e = ehMoradia(t) ? efeitosDaCasa(s, k) : undefined;
+    const e = efeitosDaCasa(s, k);
     if (!e) return;
     // As mais quentes contam como se estivessem mais perto.
     const d = d2 * Math.max(0.25, 1.45 - e.calor * 0.024) * (1 + Math.max(0, c.dano[k] - 1));
@@ -536,7 +541,12 @@ function lugarDaVaga(s: Simulacao, cama: number): [number, number, number] {
   const c = s.construcoes;
   const k = casaDaCama(cama);
   const p = c.planoDe(k);
-  if (!p) return [c.x[k], c.z[k], c.rot[k]];
+  if (!p) {
+    // Lado a lado, em fileiras, dentro das paredes.
+    const l = (lugarDe(c.tipo[k])?.raio ?? 2) * 0.5;
+    const v = cama % CAMA;
+    return [...noMapa(s, k, (((v % 5) - 2) / 2) * l, (((Math.floor(v / 5) % 3) - 1) * l) / 1.2), c.rot[k]];
+  }
   const [x, z, giro] = vagaDo(p, c.tipo[k], cama % CAMA);
   return [...noMapa(s, k, x, z), c.rot[k] + giro];
 }
@@ -590,7 +600,7 @@ export const dormir: DefAcao = {
     if (cama >= 0) {
       const k = casaDaCama(cama);
       // A casa pode ter sumido, ou alguém pode ter pegado a vaga antes.
-      if (!s.construcoes.ativo[k] || ocupadas(s, i, k) & (1 << (cama % CAMA))) {
+      if (!s.construcoes.ativo[k] || ocupadas(s, i, k).has(cama % CAMA)) {
         s.cama[i] = escolherCama(s, i);
         if (s.cama[i] >= 0) {
           const [x, z] = lugarDaVaga(s, s.cama[i]);
@@ -809,7 +819,13 @@ export const cacar: DefAcao = {
     }
     const arma =
       (p.ferramenta[i] === 2 ? 0.55 : p.ferramenta[i] === 1 ? 0.3 : 0.12) +
-      (p.lamina[i] === Lamina.Bronze ? 0.2 : p.lamina[i] === Lamina.Cobre ? 0.15 : 0) +
+      (p.lamina[i] > Lamina.Bronze
+        ? 0.26
+        : p.lamina[i] === Lamina.Bronze
+          ? 0.2
+          : p.lamina[i] === Lamina.Cobre
+            ? 0.15
+            : 0) +
       (p.sabe(i, K.Arco) ? 0.3 : 0) +
       (p.sabe(i, K.Armadilha) ? 0.08 : 0);
     const chance = (1 - def.dificuldade) * (0.25 + arma) * (1 + ajudantes.length * 0.6);

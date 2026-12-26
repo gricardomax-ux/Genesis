@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { indexar, simplificar } from './malha-leve';
 import { DETALHE } from './peneira';
 import { geometriaPessoa, materialPessoa } from './corpo';
-import { Anim, LEVANDO, NA_CANOA, NA_JANGADA, PUXANDO } from '../shared/anim';
+import { Anim, LEVANDO, NA_CANOA, NA_JANGADA, NO_VELEIRO, PUXANDO } from '../shared/anim';
 import {
   CAIXOTE,
   CALADO_CANOA,
@@ -14,6 +14,7 @@ import {
   VARAL,
 } from './cadeia-geo';
 import { geometriasMontes } from './montes-geo';
+import { CALADO_VELEIRO, CONVES_VELEIRO, geoVeleiro } from './cidade-geo';
 import { CALADO_JANGADA, geoJangada } from './obras-geo';
 import { inclinacao } from './pecas';
 import { materialNatural } from './texturas';
@@ -162,6 +163,7 @@ export class PessoasMesh {
   /** Jangadas no meio da água, debaixo de quem rema ou pesca. */
   private jangadas: THREE.InstancedMesh;
   private canoas: THREE.InstancedMesh;
+  private veleiros: THREE.InstancedMesh;
   /** Carrinhos e arados sendo puxados, e o que vai em cada carrinho. */
   private carrinhos: THREE.InstancedMesh;
   private rodas: THREE.InstancedMesh;
@@ -249,6 +251,7 @@ export class PessoasMesh {
       MAX_JANGADAS,
     );
     this.canoas = this.deLevar(geoCanoa());
+    this.veleiros = this.deLevar(geoVeleiro());
     this.carrinhos = this.deLevar(geoCarrinho(false));
     this.rodas = this.deLevar(geoRodas());
     this.arados = this.deLevar(geoArado());
@@ -418,6 +421,7 @@ export class PessoasMesh {
     const levadas = [
       this.jangadas,
       this.canoas,
+      this.veleiros,
       this.carrinhos,
       this.rodas,
       this.arados,
@@ -458,10 +462,16 @@ export class PessoasMesh {
       const carga = this.debugCarga >= 0 ? this.debugCarga : Math.floor((gesto % PUXANDO) / LEVANDO);
       const reboque = Math.floor(gesto / PUXANDO);
       const naCanoa = carga === NA_CANOA;
-      const boia = anim === Anim.Remar || carga === NA_JANGADA || naCanoa;
+      const naVela = carga === NO_VELEIRO;
+      const [conves, calado] = naVela
+        ? [CONVES_VELEIRO - CALADO_VELEIRO, CALADO_VELEIRO]
+        : naCanoa
+          ? [FUNDO_CANOA, CALADO_CANOA]
+          : [CONVES, CALADO_JANGADA];
+      const boia = anim === Anim.Remar || carga === NA_JANGADA || naCanoa || naVela;
       // Em cima da jangada, sobe e desce devagar com a água.
       const y = boia
-        ? this.superficie(x, z) + (naCanoa ? FUNDO_CANOA : CONVES) + Math.sin(tempoSeg * 1.3 + i) * 0.03
+        ? this.superficie(x, z) + conves + Math.sin(tempoSeg * 1.3 + i) * 0.03
         : (x - cx) ** 2 + (z - cz) ** 2 < LONGE_DO_PISO
           ? Math.max(this.altura(x, z), this.pisoEm(x, z))
           : this.altura(x, z);
@@ -503,15 +513,13 @@ export class PessoasMesh {
         q.multiply(qDeitado);
         pos.y += 0.12 * escala;
       }
-      const barco = naCanoa ? this.canoas : this.jangadas;
+      const barco = naVela ? this.veleiros : naCanoa ? this.canoas : this.jangadas;
       if (reboque && d2 < LONGE_DO_PISO)
         this.rebocar(i, reboque, anim === Anim.Puxar ? carga : 0, x, z, rumo);
       if (boia && barco.count < MAX_JANGADAS) {
         balanco.setFromAxisAngle(eixoZ, Math.sin(tempoSeg * 0.9 + i * 2) * 0.025);
         m.compose(
-          naCanoa
-            ? base.set(x, y - FUNDO_CANOA - CALADO_CANOA, z)
-            : base.set(x, y - CONVES - CALADO_JANGADA, z),
+          base.set(x, y - conves - calado, z),
           balanco.premultiply(q).premultiply(inclinacao(this.superficie, x, z, 1.4)),
           um,
         );

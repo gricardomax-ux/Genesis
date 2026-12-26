@@ -44,13 +44,15 @@ export const enum Anim {
   Ordenhar = 28,
   /** Virando o pote sobre a terra. */
   Regar = 29,
+  Dancar = 30,
 }
 
 /** No quadro, o gesto vem somado a LEVANDO × (material nas mãos + 1). */
-export const LEVANDO = 32;
+export const LEVANDO = 64;
 /** No lugar do material: quem pesca está em cima da jangada. */
-export const NA_JANGADA = 30;
-export const NA_CANOA = 29;
-export const POTE_DE_AGUA = 28;
+export const NA_JANGADA = 62;
+export const NA_CANOA = 61;
+export const POTE_DE_AGUA = 60;
+export const NO_VELEIRO = 59;
 /** Somado ainda a PUXANDO × o que vai atrás da pessoa: 0 = nada, 1 = carrinho, 2 = arado. */
-export const PUXANDO = 1024;
+export const PUXANDO = 4096;

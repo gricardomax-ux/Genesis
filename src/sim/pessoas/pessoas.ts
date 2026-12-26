@@ -1,86 +1,11 @@
 import { MAX_PESSOAS } from '../constantes';
+import { Acao, Lamina, N_ACOES } from './acoes';
 import type { Aparencia } from './aparencia';
 import { N_TRACOS } from './tracos';
 import { N_CONHECIMENTOS, PALAVRAS } from '../cultura/conhecimentos';
 import { N_FEITOS, N_PRONTOS } from '../../shared/costumes';
 
-/** Todas as ações possíveis. A ordem define os índices das tabelas da IA. */
-export const enum Acao {
-  Descansar,
-  Explorar,
-  Comer,
-  Forragear,
-  Beber,
-  Dormir,
-  Coletar,
-  Cacar,
-  Pescar,
-  FazerFogo,
-  FazerFerramenta,
-  Construir,
-  GuardarComida,
-  DividirComida,
-  RoubarComida,
-  Conversar,
-  Ensinar,
-  Aprender,
-  Cortejar,
-  Acasalar,
-  CuidarFilho,
-  AbandonarFilho,
-  Proteger,
-  Ameacar,
-  Brigar,
-  Matar,
-  Fugir,
-  Vingar,
-  Ritual,
-  PintarCaverna,
-  Enterrar,
-  Liderar,
-  SeguirLider,
-  SairGrupo,
-  FormarGrupo,
-  Migrar,
-  Expulsar,
-  FazerAlianca,
-  TrairAlianca,
-  Aquecer,
-  Plantar,
-  Domesticar,
-  Unir,
-  Trocar,
-  Guerrear,
-  Atacar,
-  FazerPaz,
-  Juntar,
-  Experimentar,
-  Fundir,
-  /** Trocar com alguém ali mesmo (Trocar é viajar até outro povo). */
-  Negociar,
-  Presentear,
-  FazerBem,
-  Contar,
-  Ouvir,
-  DarAula,
-  IrAFeira,
-  Fiar,
-  Tecer,
-  Vestir,
-  Moer,
-  Ordenhar,
-  Regar,
-}
-
-/** De que é a lâmina da ferramenta, e o quanto ela dura. */
-export const enum Lamina {
-  Pedra,
-  /** Presa também com resina. */
-  Colada,
-  Cobre,
-  Bronze,
-}
-export const N_ACOES = 63;
+export { Acao, Lamina, N_ACOES };
 
 /** Fase da ação: indo até o lugar, fazendo a ação lá, ou livre para decidir. */
 export const enum Fase {
