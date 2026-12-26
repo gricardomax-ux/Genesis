@@ -226,6 +226,9 @@ export const MATERIAL: Record<string, number> = {
   CarvaoDePedra: M.Hulha,
   Aco: M.Aco,
   Polvora: M.Polvora,
+  Cimento: M.Cimento,
+  Petroleo: M.Petroleo,
+  Plastico: M.Plastico,
 };
 
 /** Efeito já decodificado (números dos enums). */

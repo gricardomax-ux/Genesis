@@ -34,7 +34,7 @@ import { DESENHOS } from './lugares-geo';
 import { CALADO_CARAVELA } from './industria-geo';
 import { CALADO_VELEIRO, geoLance, geoTorreao, LANCE } from './cidade-geo';
 
-const CAP = 400;
+const CAP = 900;
 /** Campos por construção (ver CAMPOS_CONSTRUCAO na simulação): tipo, x, z, valor, rot, grupo, extra, acabamento, lugar na lista, desgaste. */
 const CAMPOS = 10;
 /** Campos por monte de material: x, z, material, quantos. */
@@ -437,13 +437,16 @@ const EIXOS = { x: LADO, y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 
 const RAIO_MURALHA = 60;
 export const PORTOES = 4;
 
+function raioDe(g: THREE.BufferGeometry): number {
+  g.computeBoundingSphere();
+  return g.boundingSphere!.radius;
+}
 /** De longe, a mesma forma com menos pontos, conforme o tamanho dela. */
 function deLonge(g: THREE.BufferGeometry): { longe?: THREE.BufferGeometry; ate?: number } {
   const n = g.getAttribute('position')?.count ?? 0;
   if (n < 180) return {};
-  g.computeBoundingSphere();
-  const raio = g.boundingSphere!.radius;
-  const longe = simplificar(g, raio * 0.09, g.getAttribute('fase') ? ['fase'] : []);
+  const raio = raioDe(g);
+  const longe = simplificar(g, Math.min(raio * 0.09, 0.95), g.getAttribute('fase') ? ['fase'] : []);
   return { longe, ate: 14 + raio * 9 };
 }
 
@@ -684,11 +687,11 @@ export class ConstrucoesMesh {
     this.grupo.add(this.brilho);
   }
 
-  private deObra(g: THREE.BufferGeometry, cap = CAP): THREE.InstancedMesh {
+  private deObra(g: THREE.BufferGeometry, cap = CAP, longe?: THREE.BufferGeometry): THREE.InstancedMesh {
     const m = comAndamento(new THREE.InstancedMesh(g, this.matObra, cap));
     m.count = 0;
     m.frustumCulled = false;
-    this.grupo.add(peneirar(m, deLonge(g)));
+    this.grupo.add(peneirar(m, longe ? { longe, ate: 14 + raioDe(g) * 5 } : deLonge(g)));
     return m;
   }
 
@@ -700,7 +703,7 @@ export class ConstrucoesMesh {
       tipo,
       (d.mexe ?? []).map((m) => this.deObra(m.geo(), 120)),
     );
-    return (this.malhas[tipo] = this.deObra(d.geo()));
+    return (this.malhas[tipo] = this.deObra(d.geo(), CAP, d.longe?.()));
   }
 
   /** O que gira, solta fumaça ou tem fogo num lugar que acabou de ser posto em this.m. */
@@ -729,8 +732,15 @@ export class ConstrucoesMesh {
         this.chamines.push(new THREE.Vector3(...f.em).applyMatrix4(this.m));
   }
 
+  /** Onde ficam os aeroportos prontos e as roças lavradas a trator. */
+  readonly aeroportos: THREE.Matrix4[] = [];
+  readonly tratores: THREE.Matrix4[] = [];
+  /** Foguetes que estão subindo agora. */
+  readonly rastros: THREE.Vector3[] = [];
+
   /** Gira pás, rodas e braços. */
   private girar(tempo: number, camera: THREE.Camera): void {
+    this.rastros.length = 0;
     const mexeu = new Set<THREE.InstancedMesh>();
     for (const g of this.girando) {
       const d = DESENHOS[g.tipo as Tc]!.mexe![g.qual];
@@ -740,7 +750,10 @@ export class ConstrucoesMesh {
       this.q.setFromAxisAngle(EIXOS[d.eixo], g.emUso ? d.giro(tempo, g.vez) : d.giro(0, g.vez));
       this.p.set(...d.em);
       if (d.desliza) this.p.z += g.emUso ? d.desliza(tempo, g.vez) : 0;
-      this.m.compose(this.p, this.q, this.s.set(1, 1, 1));
+      const sobe = d.sobe && g.emUso ? d.sobe(tempo, g.vez) : 0;
+      this.p.y += Math.max(0, sobe);
+      this.m.compose(this.p, this.q, sobe < 0 ? this.s.set(0, 0, 0) : this.s.set(1, 1, 1));
+      if (sobe > 0 && d.rastro) this.rastros.push(this.p.clone().applyMatrix4(g.base));
       if (d.vira) this.m.premultiply(new THREE.Matrix4().makeRotationY(d.vira));
       this.m.premultiply(g.base);
       g.malha.setMatrixAt(g.n, this.m);
@@ -763,9 +776,11 @@ export class ConstrucoesMesh {
     const porLado = Math.round(n / PORTOES);
     const total = porLado * PORTOES;
     const noCaminho: [number, number, number][] = [];
+    const outras: [number, number][] = [];
     for (let k = 0; k < dados.length; k += CAMPOS) {
       const r = LARGURA[dados[k] === OBRA ? dados[k + 6] : dados[k]];
       const d = Math.hypot(dados[k + 1] - x, dados[k + 2] - z);
+      if (dados[k] === Tc.Muralha && d > 1 && d < RAIO_MURALHA * 2) outras.push([dados[k + 1], dados[k + 2]]);
       if (r && Math.abs(d - RAIO_MURALHA) < r + 0.8) noCaminho.push([dados[k + 1], dados[k + 2], r]);
     }
     for (let k = 0; k < total; k++) {
@@ -779,6 +794,8 @@ export class ConstrucoesMesh {
       // Onde a estrada passa, o muro abre.
       if (this.molhado(px, pz) || this.naEstrada(px, pz)) continue;
       if (noCaminho.some(([ox, oz, r]) => Math.hypot(ox - px, oz - pz) < r + 1.2)) continue;
+      // Duas cidades que se encostaram: por dentro não há muro entre elas.
+      if (outras.some(([ox, oz]) => Math.hypot(ox - px, oz - pz) < RAIO_MURALHA + 1.5)) continue;
       const parte = k / total;
       if (parte > feito) continue;
       this.q.setFromAxisAngle(this.eixo, a);
@@ -907,6 +924,7 @@ export class ConstrucoesMesh {
     this.mouroes.count = this.varas.count = this.troncos.count = this.caidas.length = 0;
     for (const m of [...this.copas, ...this.mortos, ...this.esteiras]) m.count = 0;
     this.posChamas.length = this.tamChamas.length = this.girando.length = this.chamines.length = 0;
+    this.aeroportos.length = this.tratores.length = 0;
     for (const l of this.giram.values()) for (const m of l) m.count = 0;
     if (this.lances) this.lances.count = this.torreoes!.count = 0;
     const posBrilho = this.brilho.geometry.getAttribute('position') as THREE.BufferAttribute;
@@ -994,7 +1012,7 @@ export class ConstrucoesMesh {
       this.s.set(e, e, e);
       if (tipo === ROCA) {
         // Terra virada pelo arado é mais escura; molhada, mais ainda.
-        const [arada, molhada] = [dados[k + 7] & 15, dados[k + 7] >> 4];
+        const [arada, molhada] = [dados[k + 7] & 15, (dados[k + 7] & 63) >> 4];
         const c = (arada ? 0.82 : 1) * (molhada ? 0.56 : 1);
         inst.setColorAt(
           contagem[tipo],
@@ -1005,10 +1023,14 @@ export class ConstrucoesMesh {
       inst.setMatrixAt(contagem[tipo]++, this.m.compose(this.p, this.q, this.s));
       if (tipo >= N_TIPOS) {
         this.darVida(tipo, emObra ? valor : 99, valor, dados[k + 7]);
+        if (tipo === Tc.Aeroporto && !emObra) this.aeroportos.push(this.m.clone());
         const fogo = DESENHOS[tipo as Tc]?.fogo;
-        if (fogo && !emObra && valor > 0 && this.posChamas.length < CAP)
+        if (fogo && !emObra && (valor > 0 || !fogo[3]) && this.posChamas.length < CAP)
           this.acender(new THREE.Vector3(fogo[0], fogo[1], fogo[2]).applyMatrix4(this.m), fogo[3], y);
       }
+      // Com a terra ainda nua, o trator passa em algumas.
+      if (tipo === ROCA && !emObra && valor <= 3 && dados[k + 7] >= 64 && sorte(Math.round(x + z * 3)) < 0.4)
+        this.tratores.push(this.m.clone());
       if (tipo === ROCA && valor > 3 && nPlantas < CAP) {
         this.s.set(1, 0.1 + Math.min(1, valor / 120) * 0.9, 1);
         this.plantas.setMatrixAt(nPlantas++, this.m.compose(this.p, this.q, this.s));
@@ -1083,7 +1105,7 @@ export class ConstrucoesMesh {
     (this.brilho.geometry.getAttribute('position') as THREE.BufferAttribute).setXYZ(
       n,
       em.x,
-      em.y + 0.4,
+      tam ? em.y + 0.4 : -9999,
       em.z,
     );
     this.posChamas.push(em);
@@ -1257,7 +1279,8 @@ export class ConstrucoesMesh {
       // O brilho não atravessa morros: some quando o terreno tapa a fogueira.
       // Uma parte das fogueiras por quadro: a vista muda devagar.
       if ((k + this.vez) % 8 === 0) this.tapadas[k] = this.tapada(c, camera.position);
-      posBrilho.setY(k, this.tapadas[k] ? -9999 : c.y + t);
+      // Lâmpada (tamanho zero) não tem o halo de fogo.
+      posBrilho.setY(k, this.tapadas[k] || !t ? -9999 : c.y + t);
       if (c.distanceToSquared(camera.position) < 90 * 90 && fumaca.length < 90)
         fumaca.push(c.x, c.y + 1.3, c.z); // no forno, sai pela chaminé
     }

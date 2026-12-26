@@ -717,11 +717,16 @@ function aoMudarAncora(movimento: THREE.Matrix4): void {
   fumaca.mover(movimento);
   efeitosPoderes.mover(movimento);
   porRotulos();
+  porLuzes();
   if (!planeta.noChao) return;
   pessoas.remedir(gentePerto(penultimasPosicoes), gentePerto(ultimasPosicoes));
   animais.receber(planeta.paraCenaPerto(ultimosAnimais, 5, 0));
   porConstrucoes();
   porEstradas();
+}
+let ultimasLuzes: Float32Array = new Float32Array(0);
+function porLuzes(): void {
+  if (naTerra) planeta?.acenderCidades(ultimasLuzes);
 }
 let ultimasVias: ViaVista[] = [];
 function porEstradas(): void {
@@ -1077,6 +1082,8 @@ worker.onmessage = (ev: MessageEvent<MsgDaSim>) => {
       if (msg.aldeias) {
         ultimasAldeias = msg.aldeias;
         ultimosDeLonge = msg.longe ?? ultimosDeLonge;
+        ultimasLuzes = msg.luzes ?? ultimasLuzes;
+        porLuzes();
         porRotulos();
       }
       if (msg.eventos) feed.adicionar(msg.eventos);
@@ -1301,9 +1308,19 @@ function quadro(agora: number): void {
     pessoas.atualizar(cena.camera, agora, agora / 1000);
     animais.desenhar(Math.min(0.1, dt));
     HORA.dia = dataDoTempo(tempoMundo).fracaoDia;
-    trafego.atualizar(agora / 1000, cena.camera);
+    estradas.atualizar(cena.camera);
+    trafego.atualizar(
+      agora / 1000,
+      cena.camera,
+      construcoes.aeroportos,
+      construcoes.tratores,
+      ceu.luzDia > 0.3,
+    );
     pessoas.fontesFumaca.push(...trafego.fumacas.flatMap((f) => [f.x, f.y, f.z]));
     construcoes.atualizar(agora / 1000, 1 - ceu.luzDia, cena.camera, pessoas.fontesFumaca);
+    // O foguete deixa uma nuvem por onde passa.
+    for (const r of construcoes.rastros)
+      for (let k = 0; k < 6; k++) pessoas.fontesFumaca.push(r.x, r.y - 1 - k * 1.6, r.z);
     pessoas.fontesFumaca.push(...efeitosPoderes.fumaca);
     fumaca.atualizar(Math.min(0.1, dt), pessoas.fontesFumaca, window.innerHeight, ceu.luzDia);
     atualizarEstrelas();
@@ -1366,6 +1383,22 @@ if (debug) {
       cena: () => cena,
       /** Chamadas e triângulos do último quadro. */
       peso: () => ({ ...cena.renderer.info.render }),
+      /** O que mais pesa na tela agora: [triângulos, cópias, pontos por cópia, onde está na cena]. */
+      pesados: () => {
+        const l: [number, number, number, string][] = [];
+        cena.cena.traverseVisible((o) => {
+          const m = o as THREE.InstancedMesh;
+          if (!m.geometry || !m.layers.test(cena.camera.layers)) return;
+          const g = m.geometry;
+          const n = Math.min(g.index?.count ?? g.getAttribute('position')?.count ?? 0, g.drawRange.count) / 3;
+          const c = m.isInstancedMesh ? m.count : 1;
+          const onde: string[] = [];
+          for (let p: THREE.Object3D | null = o; p?.parent; p = p.parent)
+            onde.push(`${p.parent.children.indexOf(p)}`);
+          l.push([Math.round(n * c), c, Math.round(n), `${m.type} ${onde.reverse().join('.')}`]);
+        });
+        return l.sort((a, b) => b[0] - a[0]).slice(0, 24);
+      },
       /** Seleciona a pessoa do espaço i e aproxima a câmera dela. */
       focar(i: number, dist = 25, incl?: number) {
         const p = ondeNoMapa(i);

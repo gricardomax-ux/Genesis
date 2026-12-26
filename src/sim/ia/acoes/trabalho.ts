@@ -1,10 +1,12 @@
+import { beiraDaEstrada } from '../../mundo/estradas';
+import { lugarDe } from '../../../shared/lugares';
 /**
  * Trabalhar com material de verdade. A pessoa tem um objetivo (uma cabana, o fogo da noite, um
  * machado), vê o que falta, vai atrás e volta com aquilo nos braços; quem está por perto ajuda.
  */
 import { Gesto, M, MATERIAIS, quantos } from '../../../shared/materiais';
 import { ehMoradia, temPlano } from '../../../shared/plano';
-import { raioDaCidade } from '../../cidade';
+import { chaveSemVaga, raioDaCidade } from '../../cidade';
 import { C } from '../../cultura/crencas';
 import { PRECISA_CONSERTO, reformaDoPovo } from '../../desgaste';
 import { type Desejo, nomeDaNovidade, planoAmpliado } from '../../planejar';
@@ -213,13 +215,22 @@ function irMarcar(s: Simulacao, i: number, tipo: TipoConstrucao): boolean {
     if (l) irPara(s, i, l[0], l[1], 1);
     return !!l;
   }
+  if (tipo === TipoConstrucao.Poste) {
+    const l = beiraDaEstrada(s, g.id, raioDaCidade(s.tamanho(g.id)));
+    if (l) irPara(s, i, l[0], l[1], 1);
+    else s.semFonte.set(chaveSemVaga(g.id, tipo), s.tempo + 1800);
+    return !!l;
+  }
   if (ehVolta(tipo)) {
     irPara(s, i, g.x, g.z, 1.5);
     return true;
   }
+  const fora = lugarDe(tipo)?.fora;
   const longe = Math.max(38, raioDaCidade(s.tamanho(g.id)) - 16);
   for (let t = 0; t < 24; t++) {
-    const raio = s.rng.entre(9, 16 + (t / 24) * longe) + (tipo === TipoConstrucao.Curral ? 12 : 0);
+    const raio = fora
+      ? s.rng.entre(fora[0], fora[0] + ((fora[1] - fora[0]) * (t + 4)) / 28)
+      : s.rng.entre(9, 16 + (t / 24) * longe) + (tipo === TipoConstrucao.Curral ? 12 : 0);
     const a = s.rng.entre(0, Math.PI * 2);
     const x = g.x + Math.sin(a) * raio * leste(g.z);
     const z = g.z + Math.cos(a) * raio;
@@ -227,6 +238,7 @@ function irMarcar(s: Simulacao, i: number, tipo: TipoConstrucao): boolean {
     irPara(s, i, x, z, 1);
     return true;
   }
+  if (lugarDe(tipo)) s.semFonte.set(chaveSemVaga(g.id, tipo), s.tempo + 1800);
   return false;
 }
 

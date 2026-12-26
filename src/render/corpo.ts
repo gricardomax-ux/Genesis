@@ -594,6 +594,10 @@ function cargas(perto: boolean): THREE.BufferGeometry[] {
     [M.Aco, '#8d959c', Tx.Metal, 0.055],
     [M.Polvora, '#6d4c33', Tx.Madeira, 0.09],
     [M.Peca, '#7d8389', Tx.Metal, 0.07],
+    [M.Cimento, '#cbc8be', Tx.Pano, 0.11],
+    [M.Petroleo, '#2f4a5c', Tx.Chapa, 0.1],
+    [M.Plastico, '#c2542f', Tx.Liso, 0.08],
+    [M.Eletronica, '#2f6b48', Tx.Liso, 0.07],
   ];
   for (const [m, cor, tx, r] of noCesto)
     for (let k = 0; k < (perto ? 6 : 3); k++) {
@@ -605,7 +609,8 @@ function cargas(perto: boolean): THREE.BufferGeometry[] {
           m === M.Osso ? [0.03, 0.03, 0.15] : [r, r * 0.8, r],
           6,
         ),
-        CARGA + m + 1,
+        // Os últimos não cabem na faixa de números dos outros.
+        (m >= M.Cimento ? 70 : CARGA) + m + 1,
         cor,
         tx,
       );
@@ -1040,6 +1045,7 @@ export function materialPessoa(uTempo: { value: number }): THREE.MeshLambertMate
           else if (so > 9.5 && so < 10.5) aparece = homem && crianca < 0.15 && varia < 0.7;
           else if (so > 10.5 && so < 11.5) aparece = homem ? varia > 0.7 : varia < 0.85;
           else if (so > 11.5 && so < 12.5) aparece = iPovo.x >= 0.0;
+          else if (so > 69.5) aparece = an == 18.0 && abs(so - 70.0 - carga) < 0.5;
           else if (so > 53.5) aparece = abs(so - objetoDa(an, carga)) < 0.5;
           else if (so > 50.5) {
             float junto = carga < 0.5 ? 0.0 : (carga < 2.5 || abs(carga - 6.0) < 0.5) ? 51.0

@@ -13,7 +13,7 @@ import { RAIO_MURALHA, TipoConstrucao } from '../src/sim/mundo/construcoes';
 import { comprimento, pontoDaVia } from '../src/sim/mundo/estradas';
 import { dist } from '../src/sim/mundo/geo';
 import { irParaAcampamento } from '../src/sim/ia/util';
-import { Acao } from '../src/sim/pessoas/pessoas';
+import { Acao, Fase } from '../src/sim/pessoas/pessoas';
 import { fotografar, restaurar } from '../src/sim/salvar';
 import { Simulacao } from '../src/sim/simulacao';
 import { medirCidades } from '../src/sim/social/aldeias';
@@ -202,5 +202,52 @@ describe('festa, casamento e moeda', () => {
       expect(lado()).toBe(true);
     }
     expect(testados).toBeGreaterThan(2);
+  });
+
+  it('onde as muralhas de duas cidades se cruzam, ninguém fica indo e voltando', () => {
+    const s = new Simulacao(config(40, 'murada'));
+    for (let n = 0; n < 1200; n++) s.passo(1);
+    const [p, c] = [s.pessoas, s.construcoes];
+    const g = maior(s);
+    const i = adultos(s, g.id)[0];
+    let testados = 0;
+    for (let a = 0; a < 6.2; a += 0.8) {
+      // A outra cidade fica a 104 m: as duas se sobrepõem numa fatia de 16 m.
+      const [u, w] = [Math.sin(a), Math.cos(a)];
+      const de = [g.x + u * 52, g.z + w * 52] as const;
+      const ate = [g.x + u * 25, g.z + w * 25] as const;
+      let seco = true;
+      for (let d = 10; d < 66; d += 3)
+        if (
+          !s.nav.passavel(g.x + u * d, g.z + w * d) ||
+          s.campoAgua.distanciaEm(g.x + u * d, g.z + w * d) < 12
+        )
+          seco = false;
+      if (!seco) continue;
+      const k = c.criar(TipoConstrucao.Muralha, g.x, g.z, g.id, 0.4);
+      const q = c.criar(TipoConstrucao.Muralha, g.x + u * 104, g.z + w * 104, g.id, 0.4);
+      s.passo(1);
+      s.muralhas.splice(0, s.muralhas.length, k, q);
+      for (const [x, z] of [ate, [g.x + u * 79, g.z + w * 79] as const]) {
+        if (!s.nav.passavel(x, z)) continue;
+        [p.x[i], p.z[i]] = de;
+        p.comida[i] = p.agua[i] = p.energia[i] = 90;
+        p.acao[i] = Acao.Explorar;
+        p.modo[i] = 0;
+        p.fase[i] = Fase.Indo;
+        [p.alvoX[i], p.alvoZ[i]] = [x, z];
+        testados++;
+        let chegou = false;
+        for (let n = 0; n < 900 && !chegou; n++) {
+          p.proximaDecisao[i] = s.tick + 99999;
+          s.passo(1);
+          chegou = dist(p.x[i], p.z[i], x, z) < 4;
+        }
+        expect(chegou).toBe(true);
+      }
+      c.remover(k);
+      c.remover(q);
+    }
+    expect(testados).toBeGreaterThan(1);
   });
 });

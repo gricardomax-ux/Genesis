@@ -18,7 +18,7 @@ import { gravarMundo, lerMundo } from '../shared/saves';
 import type { ConfigMundo } from '../shared/tipos';
 import { Terra } from '../terra/dados';
 import { Recursos } from './mundo/recursos';
-import { abertos, comprimento } from './mundo/estradas';
+import { abertos, comprimento, Piso } from './mundo/estradas';
 import { dist } from './mundo/geo';
 import { Trilhas } from './mundo/trilhas';
 import type { TrilhasTerra } from './mundo/terra-trilhas';
@@ -115,16 +115,30 @@ function viasPerto(s: Simulacao): ViaVista[] {
     .filter((v) => v.feito > 0 && dist(v.pts[0], v.pts[1], olhar.x, olhar.z) < comprimento(v) + 1500)
     .map((v) => ({
       piso: v.piso,
+      asfalto: v.piso === Piso.Asfalto ? 1 : (v.asfalto ?? 0),
       trilho: v.trilho,
       pts: abertos(v),
       gente: s.tamanho(v.a) + s.tamanho(v.b),
-      anda: v.feito < 1 ? 0 : 1,
+      anda: v.feito < 1 ? 0 : v.piso === Piso.Asfalto ? 2 : 1,
     }));
 }
 
 function povosDeLonge(s: Simulacao): Float32Array {
   const l: number[] = [];
   for (const g of s.multidao.resumos.keys()) l.push(s.grupos[g].x, s.grupos[g].z, s.tamanho(g));
+  return new Float32Array(l);
+}
+
+function cidadesComLuz(s: Simulacao): Float32Array {
+  const l: number[] = [];
+  let satelites = 0;
+  for (const g of s.grupos) {
+    if (!g.ativo || !g.aldeia) continue;
+    if (s.temDeNovo(g.id) & 1) l.push(g.x, g.z, s.tamanho(g.id));
+    if (s.temDeNovo(g.id) & 4) satelites += 3;
+  }
+  // Os satélites vão na frente: a lista tem limite, e eles são poucos.
+  for (let k = 1; k <= Math.min(24, satelites); k++) l.unshift(0, 0, -k);
   return new Float32Array(l);
 }
 
@@ -183,7 +197,7 @@ function enviarQuadro(agora: number): void {
     desde > INTERVALO_CONSTRUCOES_MS ||
     (desde > espera && sim.construcoes.versao !== versaoConstrucoesEnviada)
   ) {
-    construcoes = sim.construcoes.quadro();
+    construcoes = sim.construcoes.quadro(sim.temDeNovo);
     planosTodos = planosDe !== sim;
     planos = sim.construcoes.planosParaTela(planosTodos);
     planosDe = sim;
@@ -208,11 +222,13 @@ function enviarQuadro(agora: number): void {
   let aldeias: AldeiaVista[] | undefined;
   let nuvens: Float32Array | undefined;
   let longe: Float32Array | undefined;
+  let luzes: Float32Array | undefined;
   if (agora - ultimoAldeias > INTERVALO_ALDEIAS_MS) {
     aldeias = aldeiasNoMapa(sim);
     nuvens = sim.ceus?.nuvens(sim.tempo);
     longe = povosDeLonge(sim);
-    transf.push(longe.buffer);
+    luzes = cidadesComLuz(sim);
+    transf.push(longe.buffer, luzes.buffer);
     ultimoAldeias = agora;
   }
   let vias: ViaVista[] | undefined;
@@ -255,6 +271,7 @@ function enviarQuadro(agora: number): void {
       vias,
       aldeias,
       longe,
+      luzes,
     },
     transf,
   );
@@ -316,7 +333,7 @@ function laco(): void {
     // Modo "pular anos": roda o máximo possível, avisando o progresso.
     let k = 0;
     // Ninguém está vendo: todos podem viver em passos maiores.
-    sim.olhar = { ...vista(), raio: 0 };
+    sim.olhar = { ...vista(), raio: 0, pulo: true };
     if (pararPulo) ticksPulo = 0;
     while (ticksPulo > 0) {
       sim.passo(ESCALA_PULO);

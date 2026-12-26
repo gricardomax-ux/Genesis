@@ -56,6 +56,9 @@ const EM_SI: Partial<Record<M, [string, boolean]>> = {
   [M.Hulha]: ['carvão de pedra', false],
   [M.Aco]: ['aço', false],
   [M.Polvora]: ['pólvora', true],
+  [M.Cimento]: ['cimento', false],
+  [M.Petroleo]: ['petróleo', false],
+  [M.Plastico]: ['plástico', false],
 };
 export const emSi = (m: number): string => EM_SI[m as M]?.[0] ?? MATERIAIS[m].um;
 export const ehFeminino = (m: number): boolean => EM_SI[m as M]?.[1] ?? !!MATERIAIS[m].feminino;
@@ -86,6 +89,8 @@ type Saida = [Omit<Resultado, 'k' | 'quanto'>, [K, number][]];
 const saida = (texto: string, ideias: [K, number][] = [], gasta = false): Saida => [{ texto, gasta }, ideias];
 
 function naAgua(a: number, A: Propriedades): Saida {
+  if (a === M.Cimento) return saida('O pó molhado endurece e vira pedra.', [[K.Predio, 0.05]], true);
+  if (a === M.Petroleo) return saida('O óleo não se mistura: fica boiando, cheio de cores.');
   if ((A.molda ?? 0) > 0.5 || a === M.Papel || a === M.Polvora)
     return saida(`${O(a)} se desmancha na água.`, [], true);
   if ((A.cola ?? 0) > 0.5) return saida('A resina não molha: a água escorre por cima.', [[K.Cola, 0.1]]);
@@ -117,6 +122,10 @@ function noFogo(a: number, A: Propriedades, s: Situacao): Saida {
       : saida('A areia só esquenta.');
   if (a === M.Vidro) return saida('O vidro amolece e escorre como mel.', [[K.Lente, 0.1]], true);
   if (a === M.Polvora) return saida('A pólvora estoura de uma vez só, com um clarão!', [], true);
+  if (a === M.Cimento) return saida('O pó cinza só esquenta.');
+  if (a === M.Petroleo)
+    return saida('O óleo pega fogo num instante e solta uma fumaça preta.', [[K.Motor, 0.1]], true);
+  if (a === M.Plastico) return saida('O plástico amolece, pinga e cheira mal.', [], true);
   if (a === M.Hulha)
     return saida('O carvão de pedra custa a pegar, mas queima a noite inteira.', [[K.Aco, 0.15]], true);
   if (a === M.Ferro || a === M.Aco || a === M.Peca)

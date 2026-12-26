@@ -17,6 +17,7 @@ import { DIST_LUA, Espaco } from './espaco';
 import { Escolha } from './escolha';
 import { materialTerra } from './material';
 import { MatoTerra } from './mato';
+import { LuzesDaTerra } from './luzes';
 import { Nuvens } from './nuvens';
 
 const ESPACO = new THREE.Color('#010103');
@@ -65,6 +66,7 @@ export class Planeta {
   private readonly espaco = new Espaco(IMAGEM_LUA);
   /** Luz da Lua, para a noite vista do chão. */
   readonly nuvens = new Nuvens();
+  readonly luzes = new LuzesDaTerra();
   private readonly luar = new THREE.DirectionalLight('#9fb4ff', 0);
   private readonly nuvem = new THREE.Color();
   private readonly globo: ReturnType<typeof materialTerra>['globo'];
@@ -91,7 +93,7 @@ export class Planeta {
     this.chao = new ChaoTerra(terra, material);
     this.mato = new MatoTerra(terra, (x, z) => this.detalhes.temCaverna(x, z));
     this.grupo.add(this.luar, this.espaco.grupo, this.chao.grupo, this.mato.grupo, this.detalhes.grupo);
-    this.grupo.add(this.nuvens.malha);
+    this.grupo.add(this.nuvens.malha, this.luzes.pontos);
     this.grupo.visible = false;
     cena.cena.add(this.grupo);
     this.camera = new CameraControle(cena.camera, cena.canvas, {
@@ -293,6 +295,11 @@ export class Planeta {
     return vazio === undefined ? s.slice(0, n) : s;
   }
 
+  /** As cidades iluminadas, em volta da âncora de agora. */
+  acenderCidades(d: Float32Array): void {
+    this.luzes.receber(d, (x, z, v) => this.ancora.naCena(x, z, v));
+  }
+
   /** Um caminho do mapa nos lugares da cena; os pontos longe demais viram NaN. */
   caminhoNaCena(pts: number[]): Float32Array {
     const s = new Float32Array(pts.length).fill(NaN);
@@ -436,6 +443,7 @@ export class Planeta {
     this.mato.atualizar(x, z, dist, this.ancora.daqui, 3);
     this.detalhes.grupo.visible = dist < LONGE_DO_CHAO;
     this.nuvens.atualizar(dist, this.ancora.daqui);
+    this.luzes.atualizar(sol, alto, cena.pixelRatio, (agora / 1000) % 10000);
     this.escolha?.atualizar(agora, dist);
   }
 }

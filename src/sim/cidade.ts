@@ -140,6 +140,9 @@ export function riscoDeVelhice(idade: number, saude: number): number {
 export const noMomento = (v: Invencao, gente: number, tem: (t: TipoConstrucao) => number): boolean =>
   gente >= (v.gente ?? 0) && (v.lugares ?? []).every((t) => tem(t) > 0);
 
+/** Onde fica, em `semFonte`, que este tipo não achou lugar na cidade: ela cuida das outras obras antes. */
+export const chaveSemVaga = (g: number, tipo: number): number => -1e7 - (g * 64 + tipo);
+
 /** O lugar de trabalho ou a construção da cidade que mais falta, ou -1. */
 export function faltaLugar(
   sabe: (k: K) => boolean,

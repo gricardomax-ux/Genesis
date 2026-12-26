@@ -590,6 +590,13 @@ export class PessoasMesh {
     this.sombras.count = nMesh;
     this.sombras.instanceMatrix.needsUpdate = true;
     this.pontos.geometry.setDrawRange(0, nPontos);
+    // Vistos de uma cidade vizinha, do tamanho e da cor de gente; do alto, pontos que se acham no mapa.
+    const alto = THREE.MathUtils.smoothstep(camera.position.y, 350, 1500);
+    const mat = this.pontos.material as THREE.PointsMaterial;
+    if (!this.camada) {
+      mat.size = 2 + 3 * alto;
+      mat.color.setScalar(0.5 + 0.5 * alto);
+    } else mat.color.setScalar(1);
     this.lideres.geometry.setDrawRange(0, nLideres);
     posLider.needsUpdate = true;
     corLider.needsUpdate = true;

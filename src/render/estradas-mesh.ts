@@ -11,6 +11,8 @@ import { materialNatural } from './texturas';
 /** Uma estrada já com os lugares da cena. Um ponto que está longe demais vem como NaN. */
 export interface ViaNaCena {
   piso: number;
+  /** Até onde já tem asfalto por cima (0 a 1). */
+  asfalto?: number;
   trilho: number;
   gente: number;
   anda: number;
@@ -34,15 +36,20 @@ export interface Caminho {
   passos: Passo[];
 }
 
+/** Ver Piso em sim/mundo/estradas.ts. */
+const ASFALTO = 1;
 const LARGO = [3.2, 5.4];
 const COR = ['#8b8374', '#55534f'];
 const PASSO = 2;
+/** Quadrado do índice de estradas (m). */
+const CASA = 24;
 /** Do meio da estrada ao meio do trilho (m). */
 export const LADO_TRILHO = 6.5;
 
 export class EstradasMesh {
   readonly grupo = new THREE.Group();
-  private malha: THREE.Mesh | null = null;
+  /** Um pedaço por caminho, para só desenhar os que a câmera vê. */
+  private readonly pedacos: { malha: THREE.Mesh; miudo: boolean }[] = [];
   private readonly mat = materialNatural(
     { side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 },
     'pedra',
@@ -65,45 +72,78 @@ export class EstradasMesh {
 
   /** Alguma estrada passa a menos de 4 m daqui? */
   passaEm(x: number, z: number): boolean {
-    return this.vistas.some((v) => {
-      for (let k = 2; k < v.pts.length; k += 2) {
-        const [ax, az, bx, bz] = [v.pts[k - 2], v.pts[k - 1], v.pts[k], v.pts[k + 1]];
-        const [ux, uz] = [bx - ax, bz - az];
-        const t = Math.max(0, Math.min(1, ((x - ax) * ux + (z - az) * uz) / (ux * ux + uz * uz || 1)));
-        if ((ax + ux * t - x) ** 2 + (az + uz * t - z) ** 2 < 16) return true;
-      }
-      return false;
-    });
+    const l = this.trechos.get(Math.floor(x / CASA) * 1e5 + Math.floor(z / CASA));
+    if (!l) return false;
+    for (let k = 0; k < l.length; k += 4) {
+      const [ax, az, bx, bz] = [l[k], l[k + 1], l[k + 2], l[k + 3]];
+      const [ux, uz] = [bx - ax, bz - az];
+      const t = Math.max(0, Math.min(1, ((x - ax) * ux + (z - az) * uz) / (ux * ux + uz * uz || 1)));
+      if ((ax + ux * t - x) ** 2 + (az + uz * t - z) ** 2 < 16) return true;
+    }
+    return false;
   }
-  private vistas: ViaNaCena[] = [];
+  /** Os trechos de estrada que passam em cada quadrado (ou a menos de 4 m dele). */
+  private readonly trechos = new Map<number, number[]>();
+  private porTrechos(vias: ViaNaCena[]): void {
+    this.trechos.clear();
+    for (const { pts } of vias)
+      for (let k = 2; k < pts.length; k += 2) {
+        const [ax, az, bx, bz] = [pts[k - 2], pts[k - 1], pts[k], pts[k + 1]];
+        if (!(ax + az + bx + bz < Infinity)) continue;
+        const casa = (v: number) => Math.floor(v / CASA);
+        for (let i = casa(Math.min(ax, bx) - 4); i <= casa(Math.max(ax, bx) + 4); i++)
+          for (let j = casa(Math.min(az, bz) - 4); j <= casa(Math.max(az, bz) + 4); j++) {
+            const l = this.trechos.get(i * 1e5 + j);
+            if (l) l.push(ax, az, bx, bz);
+            else this.trechos.set(i * 1e5 + j, [ax, az, bx, bz]);
+          }
+      }
+  }
 
   receber(vias: ViaNaCena[]): void {
-    this.vistas = vias;
-    if (this.malha) {
-      this.grupo.remove(this.malha);
-      this.malha.geometry.dispose();
-      this.malha = null;
+    this.porTrechos(vias);
+    for (const { malha } of this.pedacos) {
+      this.grupo.remove(malha);
+      malha.geometry.dispose();
     }
+    this.pedacos.length = 0;
     this.pontes = [];
     this.caminhos.length = 0;
-    const l: THREE.BufferGeometry[] = [];
     for (const v of vias) {
       const passos = this.andar(v);
       for (const trecho of partes(passos)) {
         if (trecho.length < 3) continue;
         this.caminhos.push({ via: v, passos: trecho });
-        this.fita(l, trecho, v.piso);
-        this.pontesDe(l, trecho, LARGO[v.piso] / 2);
+        const l: THREE.BufferGeometry[] = [];
+        const lisos = v.piso === ASFALTO ? trecho.length : Math.floor(trecho.length * (v.asfalto ?? 0));
+        if (lisos > 1) this.fita(l, trecho.slice(0, lisos), ASFALTO);
+        if (lisos < trecho.length - 1) this.fita(l, trecho.slice(Math.max(0, lisos - 1)), v.piso);
+        this.pontesDe(l, trecho, LARGO[lisos ? ASFALTO : v.piso] / 2);
         if (v.trilho > 0) {
           const n = Math.floor(trecho.length * v.trilho);
-          if (n > 2) this.trilhos(l, trecho.slice(0, n));
+          const t: THREE.BufferGeometry[] = [];
+          if (n > 2) this.trilhos(t, trecho.slice(0, n));
+          this.por(t, true);
         }
+        this.por(l, false);
       }
     }
+  }
+
+  private por(l: THREE.BufferGeometry[], miudo: boolean): void {
     if (!l.length) return;
-    this.malha = new THREE.Mesh(juntar(l), this.mat);
-    this.malha.frustumCulled = false;
-    this.grupo.add(this.malha);
+    const malha = new THREE.Mesh(juntar(l), this.mat);
+    malha.geometry.computeBoundingSphere();
+    this.pedacos.push({ malha, miudo });
+    this.grupo.add(malha);
+  }
+
+  /** Dormentes e trilhos somem de quem está longe demais para vê-los. */
+  atualizar(camera: THREE.Camera): void {
+    for (const { malha, miudo } of this.pedacos) {
+      const b = malha.geometry.boundingSphere!;
+      if (miudo) malha.visible = b.center.distanceTo(camera.position) - b.radius < 480;
+    }
   }
 
   /** Um ponto a cada dois metros, até onde ela foi aberta. */

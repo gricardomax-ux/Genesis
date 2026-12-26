@@ -369,11 +369,35 @@ export function geometriasMontes(): THREE.BufferGeometry[] {
       g.translate(((k % 4) - 1.5) * 0.22, 0.04 + Math.floor(k / 4) * 0.07, (k % 2) * 0.24 - 0.1);
       return pintar(g, ['#7d8389', '#6b6f73', '#94785a'][k % 3], Tx.Metal);
     }),
+    // Cimento: sacos deitados, cruzados.
+    varios(9, (k) => {
+      const g = bola([((k % 3) - 1) * 0.36, 0.09 + Math.floor(k / 3) * 0.15, 0], [0.19, 0.09, 0.3], 8);
+      if (Math.floor(k / 3) % 2) g.rotateY(Math.PI / 2);
+      return pintar(g, ['#cbc8be', '#bdbab0'][k % 2], Tx.Pano);
+    }),
+    // Petróleo: tambores de chapa.
+    varios(6, (k) => {
+      const g = new THREE.CylinderGeometry(0.17, 0.17, 0.5, 14);
+      g.translate((k % 3) * 0.38 - 0.38, 0.25, Math.floor(k / 3) * 0.38);
+      return pintar(g, ['#2f4a5c', '#7a3328'][k % 2], Tx.Chapa);
+    }),
+    // Plástico: caixas coloridas, encaixadas.
+    varios(8, (k) => {
+      const g = new THREE.BoxGeometry(0.34, 0.2, 0.26);
+      g.translate((k % 3) * 0.38 - 0.38, 0.1 + Math.floor(k / 3) * 0.21, (k % 2) * 0.05);
+      return pintar(g, ['#c2542f', '#2f6a86', '#d6b13c', '#e4e1d4'][k % 4]);
+    }),
+    // Peças eletrônicas: placas verdes em pé, numa caixa.
+    varios(10, (k) => {
+      const g = new THREE.BoxGeometry(0.34, 0.24, 0.02).translate(0, 0.13, -0.24 + k * 0.05);
+      return pintar(g, ['#2f6b48', '#285c3e'][k % 2]);
+    }),
   ];
 }
 /** Quantas peças cada monte sabe mostrar. Além disso, ele engorda. */
 export const PECAS_MONTE = [
-  10, 24, 12, 18, 12, 9, 18, 14, 16, 12, 14, 12, 10, 12, 16, 6, 8, 6, 24, 12, 6, 8, 6, 8, 12, 18, 9, 6, 8,
+  10, 24, 12, 18, 12, 9, 18, 14, 16, 12, 14, 12, 10, 12, 16, 6, 8, 6, 24, 12, 6, 8, 6, 8, 12, 18, 9, 6, 8, 9,
+  6, 8, 10,
 ];
 
 /** Tronco de uma árvore de tamanho 1, em pé, em três toras (fase = qual delas, do pé à ponta). */

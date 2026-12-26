@@ -34,9 +34,13 @@ export const enum M {
   Aco,
   Polvora,
   Peca,
+  Cimento,
+  Petroleo,
+  Plastico,
+  Eletronica,
 }
 /** No máximo 58: o quadro guarda o material em poucos bits (ver anim.ts). */
-export const N_MATERIAIS = 29;
+export const N_MATERIAIS = 33;
 
 export interface DefMaterial {
   um: string;
@@ -93,6 +97,10 @@ export const MATERIAIS: DefMaterial[] = [
   { um: 'barra de aço', varios: 'barras de aço', feminino: true, leva: 2, juntar: 20 },
   { um: 'barril de pólvora', varios: 'barris de pólvora', leva: 1, juntar: 20 },
   { um: 'peça de máquina', varios: 'peças de máquina', feminino: true, leva: 2, juntar: 20 },
+  { um: 'saco de cimento', varios: 'sacos de cimento', leva: 2, juntar: 20 },
+  { um: 'barril de petróleo', varios: 'barris de petróleo', leva: 1, juntar: 20 },
+  { um: 'peça de plástico', varios: 'peças de plástico', feminino: true, leva: 4, juntar: 20 },
+  { um: 'peça eletrônica', varios: 'peças eletrônicas', feminino: true, leva: 3, juntar: 20 },
 ];
 
 /** Como cada material se comporta, de 0 a 1. É disto que saem os inventos, e não de receitas prontas. */
@@ -146,6 +154,10 @@ export const PROPRIEDADES: Propriedades[] = [
   { duro: 1, corta: 1, metal: 1 },
   { queima: 1, tinge: 0.7 },
   { duro: 1, metal: 1 },
+  { cola: 1 },
+  { queima: 1, boia: 0.6, tinge: 0.9, cola: 0.4 },
+  { duro: 0.4, boia: 0.7, queima: 0.8 },
+  { duro: 0.4 },
 ];
 
 /** "3 troncos", "1 pele". */

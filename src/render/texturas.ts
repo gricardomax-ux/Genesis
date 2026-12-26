@@ -421,7 +421,7 @@ ${molde ? glslMolde(molde, furos) : ''}`,
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nvarying vec3 vTex;\nvarying vec3 vOlho;\n${furos ? 'varying float vFuro;' : ''}\n${obra ? 'varying float vLuz;\nuniform float uNoite;' : ''}\n${GLSL_MATERIAIS}`,
+        `#include <common>\nvarying vec3 vTex;\nvarying vec3 vOlho;\n${furos ? 'varying float vFuro;' : ''}\nuniform float uNoite;\n${obra ? 'varying float vLuz;' : ''}\n${GLSL_MATERIAIS}`,
       )
       .replace(
         '#include <color_fragment>',
@@ -451,10 +451,17 @@ ${molde ? glslMolde(molde, furos) : ''}`,
         obra
           ? `#include <emissivemap_fragment>
         if (abs(vTex.z - ${Tx.Vidraca}.0) < 0.4) {
+          // Lâmpada (clara mesmo de dia): só depende de estar escuro.
+          float lampada = step(0.9, min(vColor.r, vColor.g));
           float acesa = step(fract(vLuz * 3.7 + 0.13), vLuz > 1.5 ? 0.62 : 0.42) * smoothstep(0.35, 0.8, uNoite);
-          totalEmissiveRadiance += (vLuz > 1.5 ? vec3(1.0, 0.86, 0.6) * 0.95 : vec3(1.0, 0.6, 0.24) * 0.6) * acesa;
+          totalEmissiveRadiance += (vLuz > 1.5 ? vec3(1.0, 0.86, 0.6) * 0.95 : vec3(1.0, 0.6, 0.24) * 0.6) * acesa * (1.0 - lampada)
+            + vec3(1.0, 0.9, 0.68) * 1.5 * lampada * smoothstep(0.15, 0.6, uNoite);
         }`
-          : '#include <emissivemap_fragment>',
+          : `#include <emissivemap_fragment>
+        #ifdef USE_COLOR
+        if (abs(vTex.z - ${Tx.Vidraca}.0) < 0.4 && min(vColor.r, vColor.g) > 0.9)
+          totalEmissiveRadiance += vec3(1.0, 0.9, 0.68) * 1.5 * smoothstep(0.15, 0.6, uNoite);
+        #endif`,
       );
   };
   return mat;

@@ -105,13 +105,14 @@ import {
 } from './ia/jangada';
 import { guardarNoMonte, montes, obrasDoTipo, umaObra } from './obras';
 import { efeitosDe, ehMoradia } from '../shared/plano';
-import { lugarDe, LUGARES, vagasFixas } from '../shared/lugares';
+import { lugarDe, LUGARES, vagasFixas, alcanceDe } from '../shared/lugares';
 import {
   avancoDe,
   avancosDiarios,
   casasDoPovo,
   faltaLugar,
   noResto,
+  chaveSemVaga,
   raioDaCidade,
   riscoDeVelhice,
   trabalhoDaCidade,
@@ -143,7 +144,15 @@ import {
 } from './cultura/descobertas';
 import { influenciaDiaria } from './cultura/influencia';
 import { passo, passoFluxo, ResultadoPasso } from './ia/movimento';
-import { estradasDiarias, naEstrada, pelaEstrada, pelaMuralha, porPortoes, type Via } from './mundo/estradas';
+import {
+  estradasDiarias,
+  naEstrada,
+  pelaEstrada,
+  pelaMuralha,
+  porPortoes,
+  povoSabe,
+  type Via,
+} from './mundo/estradas';
 import { Trilhas } from './mundo/trilhas';
 import {
   type HistoricoTrocas,
@@ -335,6 +344,9 @@ export class Simulacao {
   /** Muralhas prontas e por onde se passa em cada uma: refeito a cada segundo. */
   readonly muralhas: number[] = [];
   readonly portoes = new Map<number, number[]>();
+  /** Povos com luz elétrica (1) e com trator (2): refeito a cada dia, só para a tela. */
+  private readonly modernos = new Map<number, number>();
+  private diaDosModernos = -1;
   /** Os caminhos refeitos em volta das cidades muradas (ver porPortoes). */
   readonly murados = new Map<number, CampoMurado>();
   /** Trocas já feitas entre dois grupos (chave "a:b"). */
@@ -416,7 +428,8 @@ export class Simulacao {
   private intervaloDecisao = TICKS_ENTRE_DECISOES;
   decisoes = 0;
   /** Onde a câmera está e até onde ela vê gente (null = ninguém está olhando). Não faz parte do mundo salvo. */
-  olhar: { x: number; z: number; raio: number } | null = null;
+  /* `pulo`: os anos estão sendo pulados, e ninguém está vendo. */
+  olhar: { x: number; z: number; raio: number; pulo?: boolean } | null = null;
   private ritmoDeLonge = 1;
   /** Passando anos de uma vez. */
   private pulando = false;
@@ -903,6 +916,26 @@ export class Simulacao {
     const q = this.multidao.registro(par);
     if (q >= 0 && this.multidao.par[q] === uid) this.multidao.par[q] = 0;
   }
+
+  /** O que se vê na cidade de um povo: 1, luz elétrica; 2, trator; 4, satélite (somados). */
+  readonly temDeNovo = (g: number): number => {
+    const dia = Math.floor(this.tempo / 600);
+    if (dia !== this.diaDosModernos) {
+      this.diaDosModernos = dia;
+      this.modernos.clear();
+    }
+    let t = this.modernos.get(g);
+    if (t === undefined) {
+      t =
+        g < 0
+          ? 0
+          : (povoSabe(this, g, K.Lampada) ? 1 : 0) +
+            (povoSabe(this, g, K.Trator) ? 2 : 0) +
+            (povoSabe(this, g, K.Satelite) ? 4 : 0);
+      this.modernos.set(g, t);
+    }
+    return t;
+  };
 
   /** Quantas pessoas do povo sabem cada coisa. */
   saberDoGrupo(g: number): Uint16Array {
@@ -1586,7 +1619,10 @@ export class Simulacao {
       const t = faltaLugar(
         (k) => p.sabe(i, k),
         gente,
-        (t) => ha(t, ehBarco(t) ? RAIO_JANGADA : raio),
+        (t) =>
+          (this.semFonte.get(chaveSemVaga(g, t)) ?? 0) > this.tempo
+            ? Infinity
+            : ha(t, ehBarco(t) ? RAIO_JANGADA : alcanceDe(t, raio)),
         () => !!lugarDaJangada(this, g),
       );
       if (t >= 0) return t;
@@ -2529,7 +2565,7 @@ export class Simulacao {
       const longe = ehBarco(t)
         ? RAIO_JANGADA + 20
         : g
-          ? Math.max(70, raioDaCidade(this.tamanho(g.id)) + 30)
+          ? alcanceDe(t, Math.max(70, raioDaCidade(this.tamanho(g.id)) + 30))
           : 70;
       const emUso =
         g?.ativo && Math.abs(dx(g.x, g.z, c.x[k], c.z[k])) < longe && Math.abs(c.z[k] - g.z) < longe;

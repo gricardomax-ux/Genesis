@@ -11,6 +11,7 @@ import {
   geoMoinho,
   geoPas,
   geoSobrado,
+  geoSobradoLonge,
   geoTemplo,
   geoVeleiro,
 } from './cidade-geo';
@@ -36,12 +37,54 @@ import {
   MOSTRADOR,
 } from './industria-geo';
 
+import {
+  BALANCIM,
+  FILEIRAS,
+  FOGUETE,
+  FORNO_DO_CIMENTO,
+  geoAeroporto,
+  geoAntena,
+  geoBalancim,
+  geoCentroDeComputacao,
+  geoCimenteira,
+  geoFoguete,
+  geoFornoQueGira,
+  geoJato,
+  LAMPADA,
+  geoLoja,
+  geoParqueSolar,
+  geoPlacas,
+  geoPlataforma,
+  geoPoste,
+  geoPosteLonge,
+  geoPosto,
+  geoPredio,
+  geoPredioLonge,
+  geoRefinaria,
+  geoTorreDePetroleo,
+  geoUsina,
+  geoUsinaNuclear,
+  TOCHA,
+} from './moderna-geo';
+
+/** Segundos entre um lançamento e outro, e quanto o foguete leva para sumir no céu. */
+const ENTRE_LANCAMENTOS = 420;
+export const VOO_DO_FOGUETE = 34;
+/** Metros acima da plataforma. Depois de subir, um novo é montado e aparece no lugar. */
+export function subidaDoFoguete(t: number, n: number): number {
+  const u = (t + n * 60) % ENTRE_LANCAMENTOS;
+  if (u > ENTRE_LANCAMENTOS - 240 || u < 0.01) return 0;
+  return u < VOO_DO_FOGUETE ? 0.9 * u * u + 0.012 * u ** 3 : -1;
+}
+
 /** A hora do mundo (0 a 1 = um dia), para os relógios das torres. */
 export const HORA = { dia: 0 };
 
 type P3 = [number, number, number];
 export interface Desenho {
   geo: () => THREE.BufferGeometry;
+  /** Desenho mais simples para quem está longe; sem ele, sai do próprio desenho. */
+  longe?: () => THREE.BufferGeometry;
   /** Partes que se mexem: giram em volta de um ponto da construção. */
   mexe?: {
     geo: () => THREE.BufferGeometry;
@@ -53,6 +96,10 @@ export interface Desenho {
     vira?: number;
     /** Vai e vem para a frente, tantos metros. */
     desliza?: (t: number, n: number) => number;
+    /** Sobe tantos metros; negativo, some (o foguete). */
+    sobe?: (t: number, n: number) => number;
+    /** Deixa fogo e fumaça atrás enquanto sobe. */
+    rastro?: boolean;
     /** Só se mexe com gente trabalhando. */
     soEmUso?: boolean;
   }[];
@@ -84,7 +131,7 @@ export const DESENHOS: Partial<Record<Tc, Desenho>> = {
   },
   [Tc.Mercado]: { geo: geoMercado },
   [Tc.Veleiro]: { geo: geoVeleiro },
-  [Tc.Sobrado]: { geo: geoSobrado, fumaca: [{ em: [1.9, 8.1, -1], sempre: true }] },
+  [Tc.Sobrado]: { geo: geoSobrado, longe: geoSobradoLonge, fumaca: [{ em: [1.9, 8.1, -1], sempre: true }] },
   [Tc.Fonte]: { geo: geoFonte },
   [Tc.CasaDeCura]: { geo: geoCasaDeCura },
   [Tc.Vidraria]: { geo: geoVidraria, fumaca: [{ em: [-1.2, 5.3, -0.5] }], fogo: [-1.1, 1, 0.75, 0.3] },
@@ -142,4 +189,58 @@ export const DESENHOS: Partial<Record<Tc, Desenho>> = {
   [Tc.Hospital]: { geo: geoHospital },
   [Tc.Canhao]: { geo: geoCanhao },
   [Tc.Caravela]: { geo: geoCaravela },
+  [Tc.Usina]: {
+    geo: geoUsina,
+    fumaca: [
+      { em: [5.2, 15, -2.4], sempre: true },
+      { em: [5.2, 15, 2.4], sempre: true },
+    ],
+  },
+  [Tc.Poste]: { geo: geoPoste, longe: geoPosteLonge, fogo: [...LAMPADA, 0] },
+  [Tc.TorreDePetroleo]: {
+    geo: geoTorreDePetroleo,
+    mexe: [{ geo: geoBalancim, em: BALANCIM, eixo: 'z', giro: (t, n) => Math.sin(t * 1.1 + n) * 0.24 }],
+  },
+  [Tc.Posto]: { geo: geoPosto },
+  [Tc.Predio]: { geo: geoPredio, longe: geoPredioLonge },
+  [Tc.Antena]: { geo: geoAntena },
+  [Tc.Aeroporto]: { geo: geoAeroporto },
+  [Tc.UsinaNuclear]: {
+    geo: geoUsinaNuclear,
+    fumaca: [
+      { em: [-5, 15.5, -2.4], sempre: true },
+      { em: [4.4, 15.5, -3.6], sempre: true },
+    ],
+  },
+  [Tc.CentroDeComputacao]: { geo: geoCentroDeComputacao },
+  [Tc.Plataforma]: {
+    geo: geoPlataforma,
+    mexe: [
+      { geo: geoFoguete, em: FOGUETE, eixo: 'y', giro: () => 0, sobe: subidaDoFoguete, rastro: true },
+      {
+        geo: geoJato,
+        em: FOGUETE,
+        eixo: 'y',
+        giro: (t) => t * 9,
+        sobe: (t, n) => subidaDoFoguete(t, n) || -1,
+      },
+    ],
+  },
+  [Tc.ParqueSolar]: {
+    geo: geoParqueSolar,
+    mexe: FILEIRAS.map((em) => ({
+      geo: geoPlacas,
+      em,
+      eixo: 'x' as const,
+      // De pé para o Sol: deitadas ao meio-dia, inclinadas de manhã e à tarde.
+      giro: () => Math.max(-0.75, Math.min(0.75, (HORA.dia - 0.5) * 3.4)),
+    })),
+  },
+  [Tc.Loja]: { geo: geoLoja },
+  [Tc.Cimenteira]: {
+    geo: geoCimenteira,
+    fumaca: [{ em: [4.8, 12.9, -2.4], sempre: true }],
+    mexe: [{ geo: geoFornoQueGira, em: FORNO_DO_CIMENTO, eixo: 'x', giro: (t) => t * 0.5 }],
+  },
+  [Tc.Refinaria]: { geo: geoRefinaria, fogo: [...TOCHA, 0.6] },
 };

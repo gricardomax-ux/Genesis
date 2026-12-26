@@ -395,13 +395,15 @@ export function arrumarMultidao(s: Simulacao): void {
   if (olhar.raio)
     for (let i = 0; i < p.usados; i++)
       if (p.vivo[i] && dist(p.x[i], p.z[i], olhar.x, olhar.z) < olhar.raio) vistos.add(p.bando[i]);
+  // Pulando anos, ninguém está vendo: só os marcados e quem o jogador vive seguem passo a passo.
+  const cheia = olhar.pulo ? 0 : CHEIA;
   let gente = 0;
   let deMarcados = 0;
   let mudam = 0;
   let visto = 0;
   for (const l of lista) {
-    const vista = l.longe < olhar.raio + 120;
-    let cabe = gente + l.n <= CHEIA || (vista && gente + l.n <= MAIS_PERTO);
+    const vista = !olhar.pulo && l.longe < olhar.raio + 120;
+    let cabe = gente + l.n <= cheia || (vista && gente + l.n <= MAIS_PERTO);
     if (!cabe && marcados.has(l.g) && deMarcados + l.n <= MARCADOS) {
       cabe = true;
       deMarcados += l.n;

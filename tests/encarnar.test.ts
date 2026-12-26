@@ -357,7 +357,12 @@ describe('viver no corpo', () => {
     expect(s.construcoes.tipo[obra]).toBe(TipoConstrucao.Abrigo);
     expect(s.construcoes.contar(TipoConstrucao.Abrigo, p.x[i], p.z[i], 12)).toBe(antes + 1);
     p.aprender(i, K.Fogo);
-    p.rumo[i] += Math.PI;
+    // Vira para onde houver chão livre.
+    for (let k = 0; k < 8; k++) {
+      p.rumo[i] += Math.PI / 4;
+      const [x, z] = [p.x[i] + Math.sin(p.rumo[i]) * 2.3, p.z[i] + Math.cos(p.rumo[i]) * 2.3];
+      if (s.nav.passavel(x, z) && s.cabe(TipoConstrucao.Fogueira, x, z)) break;
+    }
     agir(s, 'lenha');
     expect(avisos(s, 12).join()).toMatch(/fogo pegou/);
     expect(s.fogoAcesoPerto(p.x[i], p.z[i], 6)).toBeGreaterThanOrEqual(0);
@@ -493,6 +498,8 @@ describe('viver no corpo', () => {
     }
     expect(p.idade[b]).toBeGreaterThan(4);
     pararDeCrescer(s);
+    // Se estava dormindo, primeiro acorda e levanta.
+    passar(s, 3);
     const [x, z] = [p.x[b], p.z[b]];
     passar(s, 5);
     expect(dist(p.x[b], p.z[b], x, z)).toBe(0);

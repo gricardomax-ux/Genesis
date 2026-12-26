@@ -269,6 +269,8 @@ export type MsgParaSim =
 /** O que já foi aberto de uma estrada: x, z de cada ponto. */
 export interface ViaVista {
   piso: number;
+  /** Até onde já tem asfalto por cima (0 a 1). */
+  asfalto: number;
   trilho: number;
   pts: number[];
   /** Gente nas duas pontas, para o tanto de movimento que ela tem. */
@@ -338,6 +340,8 @@ export type MsgDaSim =
       aldeias?: AldeiaVista[];
       /** Povos que vivem longe, em resumo: [x, z, quanta gente]. Vem junto com as aldeias. */
       longe?: Float32Array;
+      /** Cidades com luz elétrica: [x, z, quanta gente]. Vem junto com as aldeias. */
+      luzes?: Float32Array;
     }
   | { tipo: 'aparencias'; dados: Float32Array; uids: Uint32Array }
   /** `lugar`: onde a pessoa está no mapa. */

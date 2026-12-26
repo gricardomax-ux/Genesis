@@ -1,5 +1,5 @@
 import { TipoConstrucao } from '../../shared/construcoes-tipos';
-import { LUGARES } from '../../shared/lugares';
+import { LUGARES_POR_TIPO } from '../../shared/lugares';
 import { M } from '../../shared/materiais';
 import { PADRAO, type Plano, raioDoPlano, temPlano } from '../../shared/plano';
 import { LARGURA } from '../../terra/dados';
@@ -7,7 +7,7 @@ import { dist2, estreito, leste } from './geo';
 
 export { TipoConstrucao };
 /** No máximo 64 (ver #porTipo). */
-export const N_TIPOS_CONSTRUCAO = 49;
+export const N_TIPOS_CONSTRUCAO = 63;
 /** Fica na água e leva um pescador. */
 export const ehBarco = (tipo: number): boolean =>
   tipo === TipoConstrucao.Jangada ||
@@ -42,7 +42,7 @@ export const NOMES_CONSTRUCAO = [
   'carrinho',
   'arado',
   'canoa',
-  ...LUGARES.map((l) => l.nome),
+  ...LUGARES_POR_TIPO.map((l) => l.nome),
 ];
 
 /** Raio (m) do chão que cada tipo ocupa: tudo isso precisa ser terra seca. */
@@ -73,7 +73,7 @@ export const RAIO_CONSTRUCAO = [
   1.1,
   0.8,
   1.9,
-  ...LUGARES.map((l) => l.raio),
+  ...LUGARES_POR_TIPO.map((l) => l.raio),
 ];
 /** O maior deles, para saber até onde procurar vizinhas. */
 export const MAIOR_RAIO = Math.max(...RAIO_CONSTRUCAO);
@@ -87,7 +87,7 @@ export const ehVolta = (tipo: number): boolean =>
 /** Comida que cabe numa roça madura. */
 export const ROCA_CHEIA = 300;
 
-const CAP = 9000;
+const CAP = 24000;
 /** Quadrados da busca por perto (metros do mapa). */
 const CELULA = 64;
 /**
@@ -125,6 +125,8 @@ function tirar(m: Map<number, number[]>, k: number, i: number): boolean {
  */
 export class Construcoes {
   readonly ativo = new Uint8Array(CAP);
+  /** Antes deste lugar da lista não há nenhum vazio. */
+  #vaga = 0;
   readonly tipo = new Uint8Array(CAP);
   readonly x = new Float32Array(CAP);
   readonly z = new Float32Array(CAP);
@@ -154,11 +156,12 @@ export class Construcoes {
 
   criar(tipo: TipoConstrucao, x: number, z: number, grupo: number, valor: number, rot = 0, uid = 0): number {
     let i = -1;
-    for (let k = 0; k < this.usados; k++)
+    for (let k = this.#vaga; k < this.usados; k++)
       if (!this.ativo[k]) {
         i = k;
         break;
       }
+    this.#vaga = i < 0 ? this.usados : i;
     if (i < 0) {
       if (this.usados >= CAP) return -1;
       i = this.usados++;
@@ -196,6 +199,7 @@ export class Construcoes {
   remover(i: number): void {
     if (!this.ativo[i]) return;
     this.ativo[i] = 0;
+    this.#vaga = Math.min(this.#vaga, i);
     this.definirPlano(i, undefined);
     this.itens.delete(i);
     const emDia = this.#feitoEm === this.versao;
@@ -396,7 +400,8 @@ export class Construcoes {
     }
   }
 
-  quadro(): Float32Array {
+  /** `tem`: o que cada povo tem (1 = luz elétrica, 2 = trator); vai junto do acabamento. */
+  quadro(tem: (g: number) => number = () => 0): Float32Array {
     let n = 0;
     for (let i = 0; i < this.usados; i++) n += this.ativo[i];
     const out = new Float32Array(n * CAMPOS_CONSTRUCAO);
@@ -410,7 +415,13 @@ export class Construcoes {
       out[k++] = this.rot[i];
       out[k++] = this.tipo[i] >= TipoConstrucao.ArvoreCaida ? this.sobra(i) : this.grupo[i];
       out[k++] = this.aux[i];
-      out[k++] = this.acabamento[i];
+      const t = this.tipo[i];
+      out[k++] =
+        t === TipoConstrucao.Roca
+          ? this.acabamento[i] + (tem(this.grupo[i]) & 2 ? 64 : 0)
+          : t >= TipoConstrucao.Ferraria
+            ? tem(this.grupo[i]) & 1
+            : this.acabamento[i];
       out[k++] = i;
       out[k++] = temPlano(this.oQueE(i)) ? this.dano[i] : 0;
     }

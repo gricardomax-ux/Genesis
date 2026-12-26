@@ -3,8 +3,9 @@
  * nela, e a construção sobe do chão conforme o que já foi trazido e feito. Também cuida do monte de
  * materiais do acampamento.
  */
+import { rumoDaEstrada } from './mundo/estradas';
 import { M, MATERIAIS, quantos, RECEITAS, type Etapa } from '../shared/materiais';
-import { lugarDe, LUGARES } from '../shared/lugares';
+import { lugarDe, LUGARES_POR_TIPO, LONGE_DA_CIDADE, alcanceDe } from '../shared/lugares';
 import {
   efeitosDe,
   type EtapaDoPlano,
@@ -22,7 +23,6 @@ import { limparLugar } from './mundo/arvores';
 import { ehBarco, ehVolta, NOMES_CONSTRUCAO, RAIO_CONSTRUCAO, TipoConstrucao } from './mundo/construcoes';
 import { dist, leste } from './mundo/geo';
 import { raioDaCidade } from './cidade';
-import { RAIO_JANGADA } from './ia/jangada';
 import { CARRINHO_LEVA, puxando } from './ia/puxar';
 import { caber, type Desejo, planejar, reforcar } from './planejar';
 import type { Simulacao } from './simulacao';
@@ -83,7 +83,8 @@ export function abrirObra(
   }
   if (!lugar) return -1;
   const c = s.construcoes;
-  const k = c.criar(tipo, ...lugar, g, 0, rot, uid);
+  const virado = tipo === TipoConstrucao.Poste ? (rumoDaEstrada(s, ...lugar) ?? rot) : rot;
+  const k = c.criar(tipo, ...lugar, g, 0, virado, uid);
   if (k < 0) return -1;
   if (!cerca) limparLugar(s, ...lugar, raio);
   c.tipo[k] = TipoConstrucao.Obra;
@@ -102,8 +103,8 @@ export function obrasDoGrupo(s: Simulacao, g: number): number[] {
   const c = s.construcoes;
   const l: number[] = [];
   const raio = Math.max(RAIO_OBRA, raioDaCidade(s.tamanho(g)));
-  c.doTipo(TipoConstrucao.Obra, grupo.x, grupo.z, RAIO_JANGADA, (k, d2) => {
-    if (c.grupo[k] === g && (d2 < raio ** 2 || ehBarco(c.aux[k]))) l.push(k);
+  c.doTipo(TipoConstrucao.Obra, grupo.x, grupo.z, LONGE_DA_CIDADE, (k, d2) => {
+    if (c.grupo[k] === g && (d2 < alcanceDe(c.aux[k], raio) ** 2 || ehBarco(c.aux[k]))) l.push(k);
   });
   return l.sort((a, b) => c.valor[b] - c.valor[a] || a - b);
 }
@@ -446,7 +447,7 @@ const ARTIGO = [
   'o carrinho',
   'o arado',
   'a canoa',
-  ...LUGARES.map((l) => l.o),
+  ...LUGARES_POR_TIPO.map((l) => l.o),
 ];
 /** "uma cabana", "um abrigo". */
 export const umaObra = (tipo: number): string => aObra(tipo).replace(/^a /, 'uma ').replace(/^o /, 'um ');

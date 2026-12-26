@@ -9,7 +9,7 @@ import { TipoConstrucao } from '../mundo/construcoes';
 import { noMomento, peso, raioDaCidade } from '../cidade';
 import { DIAS_POR_ANO, SEGUNDOS_POR_ANO } from '../../shared/calendario';
 import { M } from '../../shared/materiais';
-import { lugarDe } from '../../shared/lugares';
+import { lugarDe, alcanceDe } from '../../shared/lugares';
 import { INVENCOES } from './invencoes';
 
 /**
@@ -248,7 +248,13 @@ export function estalosDiarios(s: Simulacao): void {
     const gente = s.tamanho(g.id);
     const raio = raioDaCidade(gente) + 10;
     const tem = (t: TipoConstrucao) => {
-      const k = s.construcoes.maisProxima(t, g.x, g.z, raio, (q) => s.construcoes.grupo[q] === g.id);
+      const k = s.construcoes.maisProxima(
+        t,
+        g.x,
+        g.z,
+        alcanceDe(t, raio),
+        (q) => s.construcoes.grupo[q] === g.id,
+      );
       return k >= 0 ? 1 : 0;
     };
     for (const v of INVENCOES) {

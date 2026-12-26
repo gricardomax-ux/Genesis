@@ -240,7 +240,7 @@ describe('costumes', () => {
       crencas: [],
       acoes: [],
       tracos: [],
-      conhecimentos: ['Troca', 'Ceramica', 'Celular'],
+      conhecimentos: ['Troca', 'Ceramica', 'Teletransporte'],
     };
     const j = interpretar(bruto, 'troquem o que sobra', () => null);
     expect(j.ideia.efeito.costumes).toEqual([Co.Troca]);

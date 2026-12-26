@@ -1,7 +1,7 @@
 import { Terreno } from './navegacao';
 import { type Campo, CUSTO, HeapMin } from './campo-fluxo';
 import { RAIO_MURALHA } from './construcoes';
-import { dx, leste } from './geo';
+import { dist, dx, leste } from './geo';
 
 /** O pedaço em volta da cidade em que se segue este caminho: quadrado de 180 m, em casas de 4 m. */
 const CASA = 4;
@@ -23,6 +23,15 @@ const VIZ = [
   [-1, -1],
 ];
 
+/** Uma muralha: o meio dela e os ângulos em que se passa. */
+export interface Murada {
+  cx: number;
+  cz: number;
+  portoes: number[];
+}
+/** Onde duas muralhas se cruzam não há pedra: uma cidade se abre para a outra. */
+export const ENTRE_CIDADES = RAIO_MURALHA + 4;
+
 /**
  * Um caminho já medido (até a água, até o acampamento), refeito em volta de uma cidade murada para só
  * cruzar a pedra pelos portões. Fora desse pedaço, vale o caminho de sempre.
@@ -30,26 +39,27 @@ const VIZ = [
 export class CampoMurado implements Campo {
   private readonly dist = new Float32Array(LADO * LADO).fill(Infinity);
   private readonly lx: number;
+  /** Último passo em que se viu que as muralhas continuam as mesmas. */
+  conferido = -1;
 
   constructor(
     chao: { custoEm(x: number, z: number): number },
     readonly base: Campo,
     private readonly cx: number,
     private readonly cz: number,
-    readonly portoes: number[],
+    /** Todas as muralhas que tocam este pedaço, a começar pela do meio. */
+    readonly muradas: Murada[],
   ) {
     this.lx = leste(cz);
     const custo = new Float32Array(LADO * LADO);
     const fila = new HeapMin(LADO * LADO);
     for (let v = 0; v < custo.length; v++) {
       const [i, j] = [v % LADO, Math.floor(v / LADO)];
-      const [u, w] = [i * CASA - MEIO, j * CASA - MEIO];
       const [x, z] = this.lugar(i, j);
       const falta = base.distanciaEm(x, z);
       const perto = falta < AQUI;
       const c = chao.custoEm(x, z);
-      const d = Math.hypot(u, w);
-      const pedra = !perto && Math.abs(d - RAIO_MURALHA) < FAIXA && !this.noPortao(u, w);
+      const pedra = !perto && this.pedra(x, z);
       custo[v] = c === Terreno.Bloqueado || pedra ? 0 : CUSTO[c];
       if (!custo[v]) continue;
       const beira = !i || !j || i === LADO - 1 || j === LADO - 1;
@@ -77,9 +87,13 @@ export class CampoMurado implements Campo {
     return [this.cx + (i * CASA - MEIO) * this.lx, this.cz + j * CASA - MEIO];
   }
 
-  private noPortao(u: number, w: number): boolean {
-    const eu = Math.atan2(u, w);
-    return this.portoes.some((a) => Math.abs(Math.sin((a - eu) / 2)) * 2 * RAIO_MURALHA < 3.4);
+  private pedra(x: number, z: number): boolean {
+    return this.muradas.some((m) => {
+      if (Math.abs(dist(x, z, m.cx, m.cz) - RAIO_MURALHA) >= FAIXA) return false;
+      if (this.muradas.some((o) => o !== m && dist(x, z, o.cx, o.cz) < ENTRE_CIDADES)) return false;
+      const eu = Math.atan2(dx(m.cx, m.cz, x, z), z - m.cz);
+      return !m.portoes.some((a) => Math.abs(Math.sin((a - eu) / 2)) * 2 * RAIO_MURALHA < 3.4);
+    });
   }
 
   /** Da beira do quadrado, o caminho de sempre segue para fora? */

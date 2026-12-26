@@ -554,6 +554,47 @@ export function geoSobrado(): Geo {
   return juntar(l);
 }
 
+/** O sobrado visto de longe: os dois andares, as janelas e o telhado. */
+export function geoSobradoLonge(): Geo {
+  const l: Geo[] = [
+    caixa([0, 0, 0], [6.4, 2.85, 4.8], TIJOLO, Tx.Tijolo, [1, 2]),
+    caixa([0, 2.85, 0], [6.65, 2.5, 5.05], CAL, Tx.Barro, [3, 4]),
+    caixa([1.9, 5.4, -1], [0.62, 2.55, 0.55], TIJOLO, Tx.Tijolo, [4.6, 4.9]),
+    duasAguas({
+      larg: 6.6,
+      fundo: 5,
+      y: 5.35,
+      alto: 1.9,
+      beiral: 0.42,
+      cor: TELHA,
+      tx: Tx.Telha,
+      quando: [4, 5],
+      oitao: [CAL, Tx.Barro],
+    }),
+  ];
+  const vao = (x: number, y: number, z: number, lx: number, h: number, lz: number, q: number) =>
+    l.push(caixa([x, y, z], [lx, h, lz], '#3c4a52', Tx.Vidraca, [q, q + 0.05]));
+  for (const s of [-1, 1]) {
+    for (const x of [-2.4, -0.8, 0.8, 2.4]) {
+      vao(x, 3.95, s * 2.5, 0.72, 1, 0.12, 3.9 + x * 0.01);
+      vao(
+        x,
+        s > 0 && Math.abs(x) < 1 ? 0.22 : 1.17,
+        s * 2.38,
+        0.75,
+        s > 0 && Math.abs(x) < 1 ? 2.05 : 1,
+        0.12,
+        1.9 + x * 0.01,
+      );
+    }
+    for (const z of [-1.2, 1.2]) {
+      vao(s * 3.3, 3.95, z, 0.12, 1, 0.72, 3.85);
+      vao(s * 3.18, 1.17, z, 0.12, 1, 0.72, 1.85);
+    }
+  }
+  return juntar(l);
+}
+
 export function geoFonte(): Geo {
   const l: Geo[] = [];
   for (let k = 0; k < 7; k++)

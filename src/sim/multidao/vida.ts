@@ -7,9 +7,18 @@
 import { SEGUNDOS_POR_ANO, SEGUNDOS_POR_DIA } from '../../shared/calendario';
 import { Co } from '../../shared/costumes';
 import { praticar, quantoSeguem } from '../cultura/costumes';
-import { acertarCidade, avancoDe, contarAvanco, noMomento, noResto, peso, riscoDeVelhice } from '../cidade';
+import {
+  acertarCidade,
+  avancoDe,
+  chaveSemVaga,
+  contarAvanco,
+  noMomento,
+  noResto,
+  peso,
+  riscoDeVelhice,
+} from '../cidade';
 import { invencaoDe } from '../cultura/invencoes';
-import { vagasFixas } from '../../shared/lugares';
+import { LUGARES, lugarDe, vagasFixas } from '../../shared/lugares';
 import { CONHECIMENTOS, K, N_CONHECIMENTOS, passaFacil, somarSaber } from '../cultura/conhecimentos';
 import { MOTIVOS } from '../cultura/descobertas';
 import { TipoConstrucao } from '../mundo/construcoes';
@@ -626,6 +635,8 @@ function construir(s: Simulacao, grupo: Grupo, r: Resumo, dt: number): void {
   const n = s.tamanho(grupo.id);
   const sabe = contarSaber(s, r);
   const tem = inventario(s, grupo.id, r);
+  for (const l of LUGARES)
+    if ((s.semFonte.get(chaveSemVaga(grupo.id, l.tipo)) ?? 0) > s.tempo) tem.tem[l.tipo] = 255;
   const vezes = Math.min(4 + Math.floor(Math.min(n, 600) / 100), Math.ceil(dt * 8 * (1 + n / 30)));
   for (let v = 0; v < vezes; v++) {
     const tipo = precisaErguer(s, grupo.id, r, sabe, tem);
@@ -635,7 +646,11 @@ function construir(s: Simulacao, grupo: Grupo, r: Resumo, dt: number): void {
     if (tipo === TipoConstrucao.Casa || tipo === TipoConstrucao.Cabana) tem.vagas += 5;
     else if (tipo === TipoConstrucao.Abrigo) tem.vagas += 3;
     if (r.obras) r.fazer.push(tipo);
-    else erguerDoPovo(s, grupo.id, tipo, -1);
+    // Não coube: desta vez fica para trás, sem segurar o resto.
+    else if (erguerDoPovo(s, grupo.id, tipo, -1) < 0) {
+      tem.tem[tipo] = 255;
+      if (lugarDe(tipo)) s.semFonte.set(chaveSemVaga(grupo.id, tipo), s.tempo + ANO / 2);
+    }
   }
   // Casas de barro tomam o lugar dos abrigos de galhos.
   if (r.obras && tem.tem[TipoConstrucao.Casa] * 5.5 >= n)

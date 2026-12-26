@@ -65,7 +65,7 @@ describe('resposta da IA', () => {
           'lixo',
         ],
         crencas: null,
-        conhecimentos: ['Internet', 3],
+        conhecimentos: ['Teletransporte', 3],
         forca: 'absurda',
       }),
       'x',

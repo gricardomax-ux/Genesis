@@ -144,6 +144,13 @@ No Android, abra o link no Chrome e use **⋮ → Adicionar à tela inicial** (o
   - Carroças passam pelas estradas prontas. Quando os dois lados sabem fazer trem, o povo prega trilhos ao lado da estrada, e o trem passa a ir e voltar (`render/trafego-mesh.ts`).
   - A roupa segue a técnica: pele, pano na cintura, túnica cosida (ferro) e camisa, calça ou vestido (fábrica).
   - Correção: em cidade murada, o caminho até a água ignorava a muralha, e muita gente morria de sede parada junto dela. Agora os caminhos passam pelos portões (`sim/mundo/campo-murado.ts`).
+- **Atualização: a cadeia, da eletricidade até hoje.** Eletricidade, lâmpada, telégrafo, telefone, petróleo, motor, carro, trator, avião, concreto, prédio, rádio, televisão, antibiótico, plástico, energia nuclear, foguete, computador, satélite, internet, celular e energia solar.
+  - Catorze construções novas em `render/moderna-geo.ts`. As grandes ou barulhentas ficam fora da cidade (`fora` em `shared/lugares.ts`), e os postes, na beira das ruas.
+  - De noite, janelas e postes acendem, e as cidades com luz elétrica aparecem do espaço (`terra/luzes.ts`), com os satélites em volta.
+  - Quem tem carro asfalta as estradas. Carros, caminhões, tratores e aviões andam conforme a gente que vive ali.
+  - Nada é liberado por data: num mundo de teste, sem ajuda, o primeiro trem apareceu perto do ano 280.
+  - Pular anos ficou bem mais rápido: enquanto ninguém vê, só vivem passo a passo os marcados e quem o jogador vive.
+  - Correção: onde as muralhas de duas cidades se cruzavam, quem ficava no meio ia e voltava até morrer de sede.
 - **Desempenho.** Só vai para a placa de vídeo o que a câmera vê (`render/peneira.ts`), com uma forma simples para o que está longe, e cada ponto das malhas é calculado uma vez só (`render/malha-leve.ts`). Se o fps cai de 50, o jogo corta sozinho um pouco de detalhe e de nitidez, e devolve quando há folga.
 
 ## Como rodar

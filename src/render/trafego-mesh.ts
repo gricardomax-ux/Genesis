@@ -7,7 +7,10 @@ import { pintar } from './cenario-mesh';
 import { type Caminho, LADO_TRILHO } from './estradas-mesh';
 import { bola, tubo } from './formas';
 import { CHAMINE_TREM, geoLocomotiva, geoVagao, montar } from './industria-geo';
+import { geoAviao, geoCaminhao, geoCarro, geoTrator } from './moderna-geo';
 import { Tx } from './materiais';
+import { simplificar } from './malha-leve';
+import { peneirar } from './peneira';
 import { sorte } from './pecas';
 import { caixa, viga } from './predios';
 import { materialNatural } from './texturas';
@@ -112,6 +115,10 @@ interface Tipo {
 }
 const CAP = 90;
 const VAGAO = 6.6;
+const CORES_DE_CARRO = ['#c9c7c0', '#8f2f26', '#2d4f6b', '#3b3d40', '#c79a35'] as const;
+/** Segundos entre um pouso e o outro no mesmo aeroporto, e quanto dura cada voo visível. */
+const ENTRE_VOOS = 95;
+const VOO = 38;
 
 export class TrafegoMesh {
   readonly grupo = new THREE.Group();
@@ -123,14 +130,18 @@ export class TrafegoMesh {
   private readonly e = new THREE.Euler();
   private readonly p = new THREE.Vector3();
   private readonly um = new THREE.Vector3(1, 1, 1);
-  private tipos: { carroca?: Tipo; locomotiva?: Tipo; vagao?: Tipo } = {};
+  private tipos: Record<string, Tipo> = {};
 
   constructor(private readonly caminhos: readonly Caminho[]) {}
 
-  private tipo(qual: keyof TrafegoMesh['tipos'], geo: () => Geo, veloz: number, lado: number): Tipo {
+  private tipo(qual: string, geo: () => Geo, veloz: number, lado: number): Tipo {
     const t = this.tipos[qual];
     if (t) return t;
-    const malha = new THREE.InstancedMesh(geo(), this.mat, CAP);
+    const g = geo();
+    const malha = peneirar(new THREE.InstancedMesh(g, this.mat, CAP), {
+      longe: simplificar(g, 0.3),
+      ate: 55,
+    });
     malha.frustumCulled = false;
     malha.count = 0;
     this.grupo.add(malha);
@@ -157,8 +168,16 @@ export class TrafegoMesh {
   }
 
   /** `tempo`: segundos do jogo. */
-  atualizar(tempo: number, camera: THREE.Camera): void {
+  atualizar(
+    tempo: number,
+    camera: THREE.Camera,
+    aeroportos: THREE.Matrix4[],
+    rocas: THREE.Matrix4[],
+    dia: boolean,
+  ): void {
     for (const t of Object.values(this.tipos)) t.malha.count = 0;
+    for (const a of aeroportos) this.voar(a, tempo);
+    if (dia) for (const r of rocas) this.lavrar(r, tempo);
     this.fumacas.length = 0;
     this.caminhos.forEach((c, n) => {
       const longo = (c.passos.length - 1) * 2;
@@ -171,7 +190,19 @@ export class TrafegoMesh {
       );
       if (longe > 1500 + longo) return;
       const semente = sorte(Math.round(c.passos[0].x * 3 + c.passos[0].z * 7) + n);
-      if (c.via.anda > 0)
+      if (c.via.anda === 2) {
+        const quantos = Math.min(12, Math.ceil((longo / 60) * Math.min(2, c.via.gente / 200)));
+        CORES_DE_CARRO.forEach((cor, k) =>
+          this.fila(
+            c,
+            this.tipo(cor, () => geoCarro(cor), 11, 1.3),
+            tempo,
+            sorte(semente * 57 + k),
+            Math.floor((quantos + k) / CORES_DE_CARRO.length),
+          ),
+        );
+        this.fila(c, this.tipo('caminhao', geoCaminhao, 9, 1.35), tempo, semente, Math.ceil(quantos / 5));
+      } else if (c.via.anda === 1)
         this.fila(
           c,
           this.tipo('carroca', geoCarroca, 1.5, 0.85),
@@ -192,6 +223,40 @@ export class TrafegoMesh {
         (tempo * v + (semente + (k + sorte(semente * 31 + k) * 0.6) / quantos) * longo * 2) % (longo * 2);
       this.por(c, t, d < longo ? d : longo * 2 - d, d < longo, false);
     }
+  }
+
+  /** Um avião decola, some no horizonte, e outro chega pelo lado de onde ele veio. */
+  private voar(base: THREE.Matrix4, tempo: number): void {
+    const t = this.tipo('aviao', geoAviao, 0, 0);
+    if (t.malha.count >= CAP) return;
+    const e = base.elements;
+    const ciclo = (tempo + sorte(Math.round(e[12] * 3 + e[14])) * ENTRE_VOOS) % ENTRE_VOOS;
+    const sai = ciclo < VOO;
+    if (!sai && (ciclo < ENTRE_VOOS / 2 || ciclo > ENTRE_VOOS / 2 + VOO)) return;
+    // u: segundos desde o chão, para quem sai; até o chão, para quem chega.
+    const u = sai ? ciclo : ENTRE_VOOS / 2 + VOO - ciclo;
+    const anda = 1.3 * u * u * (u < 20 ? 1 : 0) + (u >= 20 ? 520 + 52 * (u - 20) : 0);
+    const x = sai ? -8 + anda : 7 - anda;
+    const alto = Math.max(0, anda - 13);
+    const y = 0.92 + alto * 0.2 * THREE.MathUtils.smoothstep(alto, 0, 90);
+    const some = 0.55 * (1 - THREE.MathUtils.smoothstep(u, VOO - 5, VOO));
+    const bico = THREE.MathUtils.smoothstep(alto, 0, 40) * (sai ? 0.2 : -0.06);
+    this.q.setFromEuler(this.e.set(-bico, Math.PI / 2, 0, 'YXZ'));
+    this.m.compose(this.p.set(x, y, 5.6), this.q, new THREE.Vector3(some, some, some)).premultiply(base);
+    t.malha.setMatrixAt(t.malha.count++, this.m);
+  }
+
+  /** O trator vai e volta na roça de terra nua. */
+  private lavrar(base: THREE.Matrix4, tempo: number): void {
+    const t = this.tipo('trator', geoTrator, 0, 0);
+    if (t.malha.count >= CAP) return;
+    const volta = (tempo * 0.09 + sorte(Math.round(base.elements[12]))) % 2;
+    const vai = volta < 1;
+    const x = -1.9 + (vai ? volta : 2 - volta) * 3.8;
+    this.q.setFromEuler(this.e.set(0, vai ? Math.PI / 2 : -Math.PI / 2, 0));
+    this.m.compose(this.p.set(x, 0.12, vai ? -0.9 : 0.9), this.q, this.um.set(0.85, 0.85, 0.85));
+    this.um.set(1, 1, 1);
+    t.malha.setMatrixAt(t.malha.count++, this.m.premultiply(base));
   }
 
   /** Anda até a outra ponta, espera um pouco na estação e volta de ré, como os trens de linha curta. */

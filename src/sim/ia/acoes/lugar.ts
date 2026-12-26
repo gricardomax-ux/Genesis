@@ -3,7 +3,7 @@
  * está em shared/lugares.ts. Quem trabalha busca no monte o que vai gastar, vai até lá e, se fez alguma
  * coisa, leva de volta.
  */
-import { ABRIR_ESTRADA, lugarDe, POR_TRILHO, type Trabalho } from '../../../shared/lugares';
+import { ABRIR_ESTRADA, ASFALTAR, lugarDe, POR_TRILHO, type Trabalho } from '../../../shared/lugares';
 import { peso, raioDaCidade } from '../../cidade';
 import { CONHECIMENTOS, N_CONHECIMENTOS } from '../../cultura/conhecimentos';
 import { C } from '../../cultura/crencas';
@@ -27,7 +27,9 @@ const trabalhoEm = (s: Simulacao, k: number): Trabalho | undefined =>
     ? s.vias[k - NA_VIA]?.feito < 1
       ? ABRIR_ESTRADA
       : s.vias[k - NA_VIA]?.melhora
-        ? POR_TRILHO
+        ? s.vias[k - NA_VIA].melhora === 'trilho'
+          ? POR_TRILHO
+          : ASFALTAR
         : undefined
     : k >= 0 && s.construcoes.ativo[k]
       ? lugarDe(s.construcoes.tipo[k])?.trabalho

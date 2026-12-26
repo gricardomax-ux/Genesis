@@ -1,11 +1,12 @@
 /** As construções de quem vive em resumo: o que o povo tem, do que precisa e onde põe. */
 import { efeitosDe, type Plano, temPlano } from '../../shared/plano';
-import { LUGARES, vagasFixas } from '../../shared/lugares';
+import { LONGE_DA_CIDADE, LUGARES, lugarDe, vagasFixas } from '../../shared/lugares';
 import { casasDoPovo, faltaLugar, raioDaCidade } from '../cidade';
 import { K } from '../cultura/conhecimentos';
 import { C } from '../cultura/crencas';
 import { lugarDaJangada } from '../ia/jangada';
 import { ehBarco, ehVolta, N_TIPOS_CONSTRUCAO, ROCA_CHEIA, TipoConstrucao } from '../mundo/construcoes';
+import { beiraDaEstrada } from '../mundo/estradas';
 import { leste } from '../mundo/geo';
 import { abrirObra, concluir, deposito } from '../obras';
 import { planoAntigo } from '../planejar';
@@ -74,17 +75,22 @@ export function inventario(s: Simulacao, g: number, r: Resumo): { tem: Uint8Arra
   else {
     const c = s.construcoes;
     const { x, z } = s.grupos[g];
-    c.perto(x, z, Math.max(60, raioDaCidade(s.tamanho(g)) + 8), (k) => {
-      if (c.grupo[k] !== g) return;
-      contar(c.oQueE(k), c.planoDe(k));
-      // Continua de pé e cuidado, mesmo sem ninguém à vista cuidando.
-      if (c.tipo[k] === TipoConstrucao.Roca) c.aux[k] = s.tempo + 3600;
-      else if (c.tipo[k] === TipoConstrucao.Fogueira) c.valor[k] = Math.max(c.valor[k], 5400);
-      else if (temPlano(c.tipo[k]) && c.dano[k] > 0.85) {
-        c.dano[k] = 0.05;
-        c.mudouNaTela();
-      }
-    });
+    c.perto(
+      x,
+      z,
+      Math.max(60, raioDaCidade(s.tamanho(g)) + 8, s.tamanho(g) > 250 ? LONGE_DA_CIDADE : 0),
+      (k) => {
+        if (c.grupo[k] !== g) return;
+        contar(c.oQueE(k), c.planoDe(k));
+        // Continua de pé e cuidado, mesmo sem ninguém à vista cuidando.
+        if (c.tipo[k] === TipoConstrucao.Roca) c.aux[k] = s.tempo + 3600;
+        else if (c.tipo[k] === TipoConstrucao.Fogueira) c.valor[k] = Math.max(c.valor[k], 5400);
+        else if (temPlano(c.tipo[k]) && c.dano[k] > 0.85) {
+          c.dano[k] = 0.05;
+          c.mudouNaTela();
+        }
+      },
+    );
   }
   for (const t of r.fazer) contar(t, undefined);
   return { tem, vagas };
@@ -180,13 +186,20 @@ export function erguerDoPovo(s: Simulacao, g: number, tipo: number, i: number): 
     return l ? pronta(s, tipo, l[0], l[1], g, i) : -1;
   }
   if (ehVolta(tipo)) return pronta(s, tipo, grupo.x, grupo.z, g, i);
+  if (tipo === TipoConstrucao.Poste) {
+    const l = beiraDaEstrada(s, g, raioDaCidade(s.tamanho(g)));
+    return l ? pronta(s, tipo, l[0], l[1], g, i) : -1;
+  }
   const longe = tipo === TipoConstrucao.Roca || tipo === TipoConstrucao.Tumulo;
   const ate = raioDaCidade(s.tamanho(g));
+  const fora = lugarDe(tipo)?.fora;
   // Começa perto do fogo e vai abrindo até achar lugar.
   for (let t = 0; t < 90; t++) {
-    const raio = longe
-      ? rng.entre(24, 46 + t * 0.2)
-      : rng.entre(9, Math.min(ate, 16 + t * 1.5)) + (tipo === TipoConstrucao.Curral ? 12 : 0);
+    const raio = fora
+      ? rng.entre(fora[0], fora[0] + ((fora[1] - fora[0]) * (t + 10)) / 100)
+      : longe
+        ? rng.entre(24, 46 + t * 0.2)
+        : rng.entre(9, Math.min(ate, 16 + t * 1.5)) + (tipo === TipoConstrucao.Curral ? 12 : 0);
     const a = rng.entre(0, Math.PI * 2);
     const x = grupo.x + Math.sin(a) * raio * leste(grupo.z);
     const z = grupo.z + Math.cos(a) * raio;
