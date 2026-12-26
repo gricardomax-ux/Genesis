@@ -29,6 +29,8 @@ import { CameraControle } from './render/camera-controle';
 import { PessoasMesh } from './render/pessoas-mesh';
 import { AnimaisMesh } from './render/animais-mesh';
 import { ConstrucoesMesh } from './render/construcoes-mesh';
+import { HORA } from './render/lugares-geo';
+import { TrafegoMesh } from './render/trafego-mesh';
 import { EstradasMesh } from './render/estradas-mesh';
 import { Ceu } from './render/ceu';
 import { AMBIENTE, definirTrilhas } from './render/texturas';
@@ -141,7 +143,8 @@ const construcoes = new ConstrucoesMesh(altura, superficie, molhado);
 const estradas = new EstradasMesh(altura, superficie, molhado);
 construcoes.naEstrada = (x, z) => estradas.passaEm(x, z);
 pessoas.pisoEm = (x, z) => Math.max(construcoes.pisoEm(x, z), estradas.pisoEm(x, z));
-gente.add(construcoes.grupo, estradas.grupo);
+const trafego = new TrafegoMesh(estradas.caminhos);
+gente.add(construcoes.grupo, estradas.grupo, trafego.grupo);
 
 // Anel dourado sob a pessoa selecionada (a "luz divina" do Modo Deus).
 const anel = new THREE.Mesh(
@@ -1297,6 +1300,9 @@ function quadro(agora: number): void {
   if (gente.visible) {
     pessoas.atualizar(cena.camera, agora, agora / 1000);
     animais.desenhar(Math.min(0.1, dt));
+    HORA.dia = dataDoTempo(tempoMundo).fracaoDia;
+    trafego.atualizar(agora / 1000, cena.camera);
+    pessoas.fontesFumaca.push(...trafego.fumacas.flatMap((f) => [f.x, f.y, f.z]));
     construcoes.atualizar(agora / 1000, 1 - ceu.luzDia, cena.camera, pessoas.fontesFumaca);
     pessoas.fontesFumaca.push(...efeitosPoderes.fumaca);
     fumaca.atualizar(Math.min(0.1, dt), pessoas.fontesFumaca, window.innerHeight, ceu.luzDia);
@@ -1412,6 +1418,7 @@ if (debug) {
        * Numa esteira, feito é quantas coisas há nela e desgaste, de que tipo.
        */
       molhado: (x: number, z: number) => molhado(x, z),
+      trens: () => trafego.fumacas.map((f) => [f.x, f.y, f.z]),
       vitrine(l: [number, number, number, number, number, number, Plano][]) {
         const novas = l.flatMap(([tipo, x, z, rot, feito, dano], k) =>
           tipo === 19

@@ -7,6 +7,8 @@ import type { Simulacao } from '../simulacao';
 import { emGuerra } from '../social/guerras';
 import { relacaoGrupos, type Grupo } from '../social/grupos';
 import { RAIO_MURALHA, TipoConstrucao } from './construcoes';
+import type { Campo } from './campo-fluxo';
+import { ALCANCE_MURADO, CampoMurado } from './campo-murado';
 import { dist, dx, leste } from './geo';
 import { Terreno } from './navegacao';
 
@@ -28,6 +30,8 @@ export interface Via {
   ate: number[];
   /** Até onde já foi aberta (0 a 1). */
   feito: number;
+  /** O que se faz nela agora, depois de aberta. */
+  melhora?: 'trilho';
 }
 
 const PERTO = 80;
@@ -200,21 +204,40 @@ export function abertos(v: Via): number[] {
 
 /** Onde a obra parou, `antes` metros para trás. Ela sai sempre da ponta `a`. */
 export const frenteDaVia = (v: Via, antes: number): [number, number, number] =>
-  pontoDaVia(v, Math.max(1, v.feito * comprimento(v) - antes));
+  pontoDaVia(v, Math.max(1, ondeParou(v) * comprimento(v) - antes));
 
 /** A via que falta abrir de um povo, ou -1. */
 export const viaEmObra = (s: Simulacao, g: number): number =>
-  s.vias.findIndex((v) => v.feito < 1 && (v.a === g || (v.b === g && v.feito > 0.5)));
+  s.vias.findIndex(
+    (v) =>
+      (v.feito < 1 && (v.a === g || (v.b === g && v.feito > 0.5))) ||
+      (v.feito >= 1 && !!v.melhora && (v.a === g || (v.b === g && v.trilho > 0.5))),
+  );
+
+/** Até onde vai a obra de agora (0 a 1). */
+const ondeParou = (v: Via): number => (v.feito < 1 ? v.feito : v.melhora ? v.trilho : 1);
 
 /** A gente que trabalhou nela adiantou tantos metros. */
 export function adiantarVia(s: Simulacao, v: Via, metros: number): void {
-  if (v.feito >= 1) return;
+  if (v.feito >= 1) {
+    if (v.melhora) melhorarVia(s, v, metros);
+    return;
+  }
   const antes = v.feito;
   v.feito = Math.min(1, v.feito + metros / comprimento(v));
   bater(s, v, antes * comprimento(v), v.feito * comprimento(v));
   s.versaoVias++;
   if (v.feito >= 1)
     s.evento('descoberta', `A estrada entre ${s.grupos[v.a].nome} e ${s.grupos[v.b].nome} ficou pronta.`);
+}
+
+function melhorarVia(s: Simulacao, v: Via, metros: number): void {
+  v.trilho = Math.min(1, v.trilho + metros / comprimento(v));
+  if (v.trilho >= 1) {
+    v.melhora = undefined;
+    s.evento('descoberta', `O trem já vai de ${s.grupos[v.a].nome} a ${s.grupos[v.b].nome}.`);
+  }
+  s.versaoVias++;
 }
 
 /** O chão da estrada é firme: quem passa anda melhor, e prefere ir por ela. */
@@ -268,7 +291,9 @@ export function estradasDiarias(s: Simulacao): void {
     }
     // De longe, as duas pontas trabalham; de perto, quem trabalha é a gente que se vê (e a cidade em volta).
     const abre = (g: number) => (s.multidao.resumos.has(g) ? s.tamanho(g) * 0.05 : s.grupos[g].fora * 0.05);
-    if (v.feito < 1) adiantarVia(s, v, Math.min(30, abre(v.a) + abre(v.b)));
+    if (v.feito >= 1 && !v.melhora && v.trilho < 1 && (k * 7 + dia) % 20 === 0)
+      if (sabeAbrir(s, v.a, K.Trem) && sabeAbrir(s, v.b, K.Trem)) v.melhora = 'trilho';
+    if (v.feito < 1 || v.melhora) adiantarVia(s, v, Math.min(30, abre(v.a) + abre(v.b)));
     else if (dia % 10 === 0 && !(s.multidao.resumos.has(v.a) && s.multidao.resumos.has(v.b)))
       bater(s, v, 0, comprimento(v));
   }
@@ -291,33 +316,68 @@ export function naEstrada(s: Simulacao, x: number, z: number, folga: number): bo
 export const PORTOES = 4;
 
 /**
- * Pedra não se atravessa: quem ia cruzar a muralha fora de um portão (ou de uma estrada) anda ao longo
- * dela até o portão mais perto. Devolve verdadeiro se desviou.
+ * O caminho `campo` para quem está perto de uma cidade murada: passa pelos portões. `qual` diz que caminho
+ * é (o povo a que ele leva, ou -1 para a água).
+ */
+export function porPortoes(s: Simulacao, i: number, campo: Campo, qual: number): Campo {
+  const p = s.pessoas;
+  const c = s.construcoes;
+  for (const k of s.muralhas) {
+    if (dist(p.x[i], p.z[i], c.x[k], c.z[k]) > ALCANCE_MURADO) continue;
+    const portas = portoesDe(s, k);
+    // Sem portão por onde se passe, há vãos: segue.
+    if (!portas.length) return campo;
+    const chave = k * 65536 + qual + 1;
+    let m = s.murados.get(chave);
+    if (!m || m.base !== campo || (m.portoes !== portas && m.portoes.join() !== portas.join())) {
+      m = new CampoMurado(s.nav, campo, c.x[k], c.z[k], portas);
+      s.murados.set(chave, m);
+    }
+    return m;
+  }
+  return campo;
+}
+
+/**
+ * Pedra não se atravessa. Quem vai para o outro lado anda junto da muralha até o portão que encurta o
+ * caminho, e passa por ele. Quem só ia cortar por dentro dá a volta. Devolve verdadeiro se desviou.
  */
 export function pelaMuralha(s: Simulacao, i: number, x0: number, z0: number, passo: number): boolean {
   const p = s.pessoas;
+  const c = s.construcoes;
+  const R = RAIO_MURALHA;
+  const junto = Math.max(2.5, passo + 1);
   for (const k of s.muralhas) {
-    const c = s.construcoes;
     const [cx, cz] = [c.x[k], c.z[k]];
     const d0 = dist(x0, z0, cx, cz);
-    if (Math.abs(d0 - RAIO_MURALHA) > 20) continue;
-    const d1 = dist(p.x[i], p.z[i], cx, cz);
-    if (d0 < RAIO_MURALHA === d1 < RAIO_MURALHA) continue;
+    if (Math.abs(d0 - R) > junto) continue;
+    const dentro = d0 < R;
+    const [ax, az] = [p.alvoX[i], p.alvoZ[i]];
+    const la = dist(ax, az, cx, cz);
+    // O que fica bem na linha dela se alcança dos dois lados; e a beira da água a interrompe.
+    if (Math.abs(la - R) < 3 || s.campoAgua.distanciaEm(x0, z0) < 8) continue;
+    const cruza = dentro !== la < R;
+    if (!cruza && dentro === dist(p.x[i], p.z[i], cx, cz) < R) continue;
     const eu = Math.atan2(dx(cx, cz, x0, z0), z0 - cz);
-    const portas = portoesDe(s, k);
-    let melhor = Infinity;
-    for (const a of portas) {
-      const v = Math.atan2(Math.sin(a - eu), Math.cos(a - eu));
-      if (Math.abs(v) < Math.abs(melhor)) melhor = v;
-    }
-    // Sem portão por onde se passe, há vãos: segue.
-    if (melhor === Infinity || Math.abs(melhor) * RAIO_MURALHA < 2.2) return false;
-    const a = eu + Math.sign(melhor) * Math.min(Math.abs(melhor), passo / RAIO_MURALHA);
-    const r = d0 < RAIO_MURALHA ? Math.min(d0, RAIO_MURALHA - 1.4) : Math.max(d0, RAIO_MURALHA + 1.4);
+    const ate = (a: number) => Math.atan2(Math.sin(a - eu), Math.cos(a - eu));
+    let [vira, r] = [0, d0];
+    if (cruza) {
+      let menor = Infinity;
+      for (const a of portoesDe(s, k)) {
+        const m = Math.abs(ate(a)) * R + dist(cx + Math.sin(a) * R * leste(cz), cz + Math.cos(a) * R, ax, az);
+        if (m < menor) [menor, vira] = [m, ate(a)];
+      }
+      // Sem portão por onde se passe, há vãos: segue.
+      if (menor === Infinity) return false;
+      // No portão, atravessa reto.
+      if (Math.abs(vira) * R < 1.6) [vira, r] = [0, d0 + (dentro ? passo : -passo)];
+    } else vira = ate(Math.atan2(dx(cx, cz, ax, az), az - cz));
+    if (r === d0) r = dentro ? Math.min(d0, R - 1.4) : Math.max(d0, R + 1.4);
+    const a = eu + Math.sign(vira) * Math.min(Math.abs(vira), passo / R);
     const [nx, nz] = [cx + Math.sin(a) * r * leste(cz), cz + Math.cos(a) * r];
     if (!s.nav.passavel(nx, nz)) return false;
+    p.rumo[i] = Math.atan2(dx(x0, z0, nx, nz), nz - z0);
     [p.x[i], p.z[i]] = [nx, nz];
-    p.rumo[i] = a + (Math.sign(melhor) * Math.PI) / 2;
     p.travado[i] = 0;
     return true;
   }

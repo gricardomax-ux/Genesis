@@ -42,6 +42,7 @@ import { GradeDinamica, GradeTerra, type Vizinhos } from './espacial-dinamico';
 import { gerarCenario, gerarTerreno } from './mundo/terreno';
 import { type Chao, Navegacao } from './mundo/navegacao';
 import { type Campo, CampoFluxo } from './mundo/campo-fluxo';
+import type { CampoMurado } from './mundo/campo-murado';
 import { Recursos } from './mundo/recursos';
 import { Animais } from './mundo/animais';
 import {
@@ -128,7 +129,7 @@ import { ACOES } from './ia/acoes';
 import { conduzir, type Encarnado, morrerEncarnado, vivePorSi } from './encarnar';
 import type { MorteNoCorpo } from '../shared/encarnar';
 import { marcarFeita, obraDaOrdem, type Ordem, ordemVista, passoOrdens, seguirOrdem } from './ia/ordens';
-import { gastarPanos } from './ia/acoes/oficina';
+import { feitio, gastarPanos } from './ia/acoes/oficina';
 import { animDoTrabalho, materialNasMaos, pegarCarrinho, Tarefa } from './ia/oficio';
 import { oQuePuxa, puxando, recolherPuxados, sePuxa } from './ia/puxar';
 import { Modo, alvoValido, fazerAqui, irAPessoa, terminar } from './ia/util';
@@ -142,7 +143,7 @@ import {
 } from './cultura/descobertas';
 import { influenciaDiaria } from './cultura/influencia';
 import { passo, passoFluxo, ResultadoPasso } from './ia/movimento';
-import { estradasDiarias, naEstrada, pelaEstrada, pelaMuralha, type Via } from './mundo/estradas';
+import { estradasDiarias, naEstrada, pelaEstrada, pelaMuralha, porPortoes, type Via } from './mundo/estradas';
 import { Trilhas } from './mundo/trilhas';
 import {
   type HistoricoTrocas,
@@ -334,6 +335,8 @@ export class Simulacao {
   /** Muralhas prontas e por onde se passa em cada uma: refeito a cada segundo. */
   readonly muralhas: number[] = [];
   readonly portoes = new Map<number, number[]>();
+  /** Os caminhos refeitos em volta das cidades muradas (ver porPortoes). */
+  readonly murados = new Map<number, CampoMurado>();
   /** Trocas já feitas entre dois grupos (chave "a:b"). */
   readonly trocas = new Map<string, HistoricoTrocas>();
   /** A melhor troca possível de cada grupo hoje. */
@@ -1261,13 +1264,20 @@ export class Simulacao {
         );
     }
     let r: ResultadoPasso;
+    // Os caminhos já medidos passam pelos portões por conta própria (ver porPortoes).
+    let peloCampo = false;
+    const porta = (c: Campo, qual: number) => (this.muralhas.length ? porPortoes(this, i, c, qual) : c);
     switch (p.modo[i]) {
       case Modo.CampoAgua:
-        r = passoFluxo(p, this.nav, this.campoAgua, i, dt, p.raio[i]);
+        peloCampo = true;
+        r = passoFluxo(p, this.nav, porta(this.campoAgua, -1), i, dt, p.raio[i]);
         break;
       case Modo.CampoGrupo: {
         const campo = campoDoGrupo(this, p.bando[i]);
-        r = campo ? passoFluxo(p, this.nav, campo, i, dt, p.raio[i]) : ResultadoPasso.Chegou;
+        peloCampo = true;
+        r = campo
+          ? passoFluxo(p, this.nav, porta(campo, p.bando[i]), i, dt, p.raio[i])
+          : ResultadoPasso.Chegou;
         break;
       }
       case Modo.OutroGrupo: {
@@ -1280,7 +1290,8 @@ export class Simulacao {
           if (r === ResultadoPasso.Travado) r = passoFluxo(p, this.nav, campo, i, dt, p.raio[i]);
           break;
         }
-        r = passoFluxo(p, this.nav, campo, i, dt, p.raio[i]);
+        peloCampo = true;
+        r = passoFluxo(p, this.nav, porta(campo, p.alvoRecurso[i]), i, dt, p.raio[i]);
         break;
       }
       case Modo.Pessoa: {
@@ -1304,7 +1315,8 @@ export class Simulacao {
       default:
         r = passo(p, this.nav, i, dt, p.raio[i], correndo ? null : this.trilhas);
     }
-    if (this.muralhas.length && pelaMuralha(this, i, x, z, p.velocidade[i] * dt)) r = ResultadoPasso.Andando;
+    if (!peloCampo && this.muralhas.length && pelaMuralha(this, i, x, z, p.velocidade[i] * dt))
+      r = ResultadoPasso.Andando;
     p.visual[i] = correndo ? Visual.Correndo : Visual.Andando;
     if (r === ResultadoPasso.Chegou) {
       const def = ACOES[p.acao[i]];
@@ -2772,18 +2784,27 @@ export class Simulacao {
     const p = this.pessoas;
     const out = new Float32Array(p.usados * CAMPOS_APARENCIA);
     const uids = new Uint32Array(p.usados);
+    // Criança veste o que o povo dela faz.
+    const saberes = new Map<number, Uint16Array>();
+    const doPovo = (g: number, k: number) => {
+      let n = saberes.get(g);
+      if (!n) saberes.set(g, (n = this.saberDoGrupo(g)));
+      return n[k] > (this.membros[g]?.length ?? 0) * 0.3;
+    };
     for (let i = 0; i < p.usados; i++) {
       const a = p.aparencias[i];
       if (!p.vivo[i] || !a) continue;
       const o = i * CAMPOS_APARENCIA;
       const cabelo = cabeloPorIdade(a.cabelo, p.idade[i]);
+      const veste =
+        p.tecido[i] > 0 ? feitio((k) => p.sabe(i, k) || (p.idade[i] < 16 && doPovo(p.bando[i], k))) : 0;
       out.set(a.pele, o);
-      out.set(p.tecido[i] > 0 ? corDoPano(p.uid[i], p.sabe(i, K.Pintura)) : a.roupa, o + 3);
+      out.set(veste ? corDoPano(p.uid[i], p.sabe(i, K.Pintura), veste === 3) : a.roupa, o + 3);
       out.set(cabelo, o + 6);
       out[o + 9] = escalaPorIdade(p.idade[i], a.altura);
       out[o + 10] = p.sexo[i];
       out[o + 11] = p.idade[i];
-      out[o + 12] = p.tecido[i] > 0 ? 1 : 0;
+      out[o + 12] = veste;
       uids[i] = p.uid[i];
     }
     return { dados: out, uids };

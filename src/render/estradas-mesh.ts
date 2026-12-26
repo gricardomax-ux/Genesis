@@ -18,7 +18,7 @@ export interface ViaNaCena {
 }
 
 /** Amostra da fita: centro, para que lado vai, altura e se é ponte. */
-interface Passo {
+export interface Passo {
   x: number;
   z: number;
   /** Para o lado. */
@@ -26,6 +26,12 @@ interface Passo {
   lz: number;
   y: number;
   ponte: boolean;
+  /** Altura do trilho, ao lado. */
+  yTrilho: number;
+}
+export interface Caminho {
+  via: ViaNaCena;
+  passos: Passo[];
 }
 
 const LARGO = [3.2, 5.4];
@@ -43,7 +49,7 @@ export class EstradasMesh {
   );
   private pontes: Passo[] = [];
   /** Caminhos prontos, para quem anda neles. */
-  readonly caminhos: { via: ViaNaCena; passos: Passo[] }[] = [];
+  readonly caminhos: Caminho[] = [];
 
   constructor(
     private readonly altura: (x: number, z: number) => number,
@@ -117,7 +123,7 @@ export class EstradasMesh {
         const [x, z] = [x0 + dx * resto, z0 + dz * resto];
         const chao = this.altura(x, z);
         const ponte = this.molhado(x, z);
-        out.push({ x, z, lx: dz, lz: -dx, y: ponte ? this.superficie(x, z) : chao, ponte });
+        out.push({ x, z, lx: dz, lz: -dx, y: ponte ? this.superficie(x, z) : chao, ponte, yTrilho: 0 });
       }
       resto -= d;
     }
@@ -221,10 +227,11 @@ export class EstradasMesh {
 
   private trilhos(l: THREE.BufferGeometry[], t: Passo[]): void {
     this.fita(l, t, 0, LADO_TRILHO, 1.5);
-    const alturaEm = (p: Passo) => {
+    for (const p of t) {
       const [x, z] = [p.x + p.lx * LADO_TRILHO, p.z + p.lz * LADO_TRILHO];
-      return p.ponte ? p.y : Math.max(this.altura(x, z), p.y - 1.2);
-    };
+      p.yTrilho = p.ponte || this.molhado(x, z) ? p.y : Math.max(this.altura(x, z), p.y - 1.2);
+    }
+    const alturaEm = (p: Passo) => p.yTrilho;
     for (let k = 0; k + 1 < t.length; k++) {
       const [p, q] = [t[k], t[k + 1]];
       const [yp, yq] = [alturaEm(p) + 0.12, alturaEm(q) + 0.12];

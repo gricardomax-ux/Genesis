@@ -9,8 +9,11 @@ import { CONHECIMENTOS, K, N_CONHECIMENTOS } from '../src/sim/cultura/conhecimen
 import { adotar, casar, emFesta, inspirar, marcarFesta, segue } from '../src/sim/cultura/costumes';
 import { INVENCOES } from '../src/sim/cultura/invencoes';
 import { trabalharNoLugar } from '../src/sim/ia/acoes/lugar';
-import { TipoConstrucao } from '../src/sim/mundo/construcoes';
+import { RAIO_MURALHA, TipoConstrucao } from '../src/sim/mundo/construcoes';
 import { comprimento, pontoDaVia } from '../src/sim/mundo/estradas';
+import { dist } from '../src/sim/mundo/geo';
+import { irParaAcampamento } from '../src/sim/ia/util';
+import { Acao } from '../src/sim/pessoas/pessoas';
 import { fotografar, restaurar } from '../src/sim/salvar';
 import { Simulacao } from '../src/sim/simulacao';
 import { medirCidades } from '../src/sim/social/aldeias';
@@ -171,5 +174,33 @@ describe('festa, casamento e moeda', () => {
     expect(s.pessoas.vontade[a]).toBe(Co.Presente + 1);
     expect(CONTAS[DE_METAL].uma).toMatch(/moeda/);
     expect(ehMoradia(TipoConstrucao.Ferraria)).toBe(false);
+  });
+
+  it('quem mora numa cidade murada entra e sai pelos portões, e não fica preso na muralha', () => {
+    const s = new Simulacao(config(40, 'murada'));
+    for (let n = 0; n < 1200; n++) s.passo(1);
+    const [p, c] = [s.pessoas, s.construcoes];
+    const g = maior(s);
+    const k = c.criar(TipoConstrucao.Muralha, g.x, g.z, g.id, 0);
+    for (let n = 0; n < 60; n++) s.passo(1);
+    expect(s.muralhas).toContain(k);
+    const i = adultos(s, g.id)[0];
+    const lado = () => dist(p.x[i], p.z[i], g.x, g.z) < RAIO_MURALHA;
+    let testados = 0;
+    for (let a = 0.3; a < 6.2; a += 0.7) {
+      const [x, z] = [g.x + Math.sin(a) * 75, g.z + Math.cos(a) * 75];
+      if (!s.nav.passavel(x, z) || s.campoAgua.distanciaEm(x, z) < 12) continue;
+      [p.x[i], p.z[i]] = [x, z];
+      p.comida[i] = p.agua[i] = p.energia[i] = 90;
+      if (!irParaAcampamento(s, i, 8)) continue;
+      p.acao[i] = Acao.Explorar;
+      testados++;
+      for (let n = 0; n < 2500 && !lado(); n++) {
+        p.proximaDecisao[i] = s.tick + 99999;
+        s.passo(1);
+      }
+      expect(lado()).toBe(true);
+    }
+    expect(testados).toBeGreaterThan(2);
   });
 });

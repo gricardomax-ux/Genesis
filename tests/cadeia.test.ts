@@ -86,7 +86,7 @@ describe('a cadeia: da roda ao bronze', () => {
     expect(quantas(s, NOVOS)).toBe(0);
     ensinar(s);
     let [panos, fios, teares] = [0, 0, 0];
-    for (let d = 0; d < 26 && !(panos && teares); d++) {
+    for (let d = 0; d < 40 && !(panos && teares && fios && quantas(s, NOVOS) > 1); d++) {
       avancar(s, 1);
       teares = Math.max(teares, quantas(s, [TipoConstrucao.Tear]));
       const p = s.pessoas;

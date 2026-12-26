@@ -118,7 +118,7 @@ function viasPerto(s: Simulacao): ViaVista[] {
       trilho: v.trilho,
       pts: abertos(v),
       gente: s.tamanho(v.a) + s.tamanho(v.b),
-      anda: 0,
+      anda: v.feito < 1 ? 0 : 1,
     }));
 }
 

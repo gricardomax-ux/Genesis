@@ -587,6 +587,13 @@ function cargas(perto: boolean): THREE.BufferGeometry[] {
     [M.Estanho, '#3a2e2a', Tx.Silex, 0.075],
     [M.Bronze, '#c99a4a', Tx.Metal, 0.05],
     [M.Ferro, '#57575b', Tx.Metal, 0.05],
+    [M.Areia, '#cdb98a', Tx.Areia, 0.09],
+    [M.Vidro, '#a9c7c9', Tx.Liso, 0.075],
+    [M.Papel, '#e4dcc6', Tx.Pano, 0.08],
+    [M.Hulha, '#1c1b1f', Tx.Silex, 0.08],
+    [M.Aco, '#8d959c', Tx.Metal, 0.055],
+    [M.Polvora, '#6d4c33', Tx.Madeira, 0.09],
+    [M.Peca, '#7d8389', Tx.Metal, 0.07],
   ];
   for (const [m, cor, tx, r] of noCesto)
     for (let k = 0; k < (perto ? 6 : 3); k++) {
@@ -905,13 +912,16 @@ export function materialPessoa(uTempo: { value: number }): THREE.MeshLambertMate
         attribute vec3 iRoupa;
         attribute vec3 iCabelo;
         attribute vec4 iAnim;   // fase, passo (1 anda, 2 corre), pose (1 sentado, 2 ajoelhado) + 4 × carga, ação
-        attribute vec4 iCorpo;  // homem + 2 × veste pano, infância, velhice, variação
+        attribute vec4 iCorpo;  // homem + 2 × veste (1 pano, 2 túnica, 3 camisa e calça), infância, velhice, variação
         attribute vec3 iPovo;   // cor do povo se for líder; senão negativo
         uniform float uTempo;
         varying vec3 vCorPessoa;
         attribute vec3 tex;
         varying vec3 vTex;
         varying vec3 vOlho;
+        varying vec3 vVeste;   // altura no corpo, parte (1 tronco, 2 braço, 3 perna) e o que veste
+        varying vec3 vRoupa;
+        varying vec3 vCalca;
 
         void dobrar(inout vec3 p, inout vec3 n, float y, float a) {
           float c = cos(a), s = sin(a);
@@ -1019,7 +1029,8 @@ export function materialPessoa(uTempo: { value: number }): THREE.MeshLambertMate
           bool ajoelhado = pose > 1.5;
           float crianca = iCorpo.y, velho = iCorpo.z, varia = iCorpo.w;
           bool homem = mod(iCorpo.x, 2.0) > 0.5;
-          bool pano = iCorpo.x > 1.5;
+          float veste = floor(iCorpo.x * 0.5 + 0.01);
+          bool pano = veste > 0.5;
           bool perna = eixo > 0.8 && eixo < 1.0;
           bool braco = eixo > 1.3 && eixo < 1.45;
           bool cabeca = eixo > 1.45;
@@ -1036,6 +1047,17 @@ export function materialPessoa(uTempo: { value: number }): THREE.MeshLambertMate
             aparece = an > 18.5 && an < 21.5 && abs(so - junto) < 0.5;
           } else if (so > 49.5) aparece = an == 18.0 && (abs(carga - 8.0) < 1.5 || (carga > 10.5 && carga < 17.5) || carga == 20.0 || carga == 21.0);
           else if (so > 19.5) aparece = an == 18.0 && carga > 0.5 && abs(so - 20.0 - carga) < 0.5;
+
+          // De calça, a saia some; umas ficam de vestido, mais comprido.
+          bool saia = perna && parte > 0.5 && so < 0.5;
+          bool vestido = veste > 2.5 && !homem && varia < 0.55;
+          if (saia && veste > 2.5 && !vestido) aparece = false;
+          vVeste = vec3(position.y, 0.0, veste);
+          if (parte < 0.5 && so < 0.5 && !cabeca) vVeste.y = perna ? (vestido ? 0.0 : 3.0) : braco ? 2.0 : 1.0;
+          // O pano fica um dedo por fora da pele.
+          if (veste > 1.5 && vVeste.y > 0.5 && vVeste.y < 2.5 && position.y < 1.4) corpo += normal * 0.012;
+          if (veste > 2.5 && vVeste.y > 2.5 && position.y > 0.09) corpo += normal * 0.016;
+          if (saia && vestido) corpo.y -= max(0.0, 0.92 - corpo.y) * 0.75;
 
           // Corpo de mulher: ombros mais estreitos, quadril e busto; crianças não têm.
           float adulta = homem ? 0.0 : 1.0 - smoothstep(0.1, 0.5, crianca);
@@ -1103,6 +1125,10 @@ export function materialPessoa(uTempo: { value: number }): THREE.MeshLambertMate
           // As cores chegam em sRGB; a luz é calculada em espaço linear.
           vCorPessoa = parte < 0.5 ? pow(iPele, vec3(1.7)) : parte < 1.5 ? pow(iRoupa, vec3(1.8))
             : parte < 2.5 ? pow(iCabelo, vec3(2.0)) : parte < 3.5 ? corObj : pow(max(iPovo, 0.0), vec3(1.6));
+          vRoupa = pow(iRoupa, vec3(1.8));
+          float qual = fract(varia * 7.3);
+          vCalca = qual < 0.3 ? vec3(0.035, 0.045, 0.09) : qual < 0.55 ? vec3(0.09, 0.075, 0.055)
+            : qual < 0.8 ? vec3(0.045, 0.045, 0.05) : vec3(0.2, 0.16, 0.1);
           // Uns vestem couro raspado, outros a pele ainda com o pelo.
           vTex = tex;
           if (parte > 0.5 && parte < 1.5) {
@@ -1116,18 +1142,30 @@ export function materialPessoa(uTempo: { value: number }): THREE.MeshLambertMate
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nvarying vec3 vCorPessoa;\nvarying vec3 vTex;\nvarying vec3 vOlho;\n${GLSL_MATERIAIS}`,
+        `#include <common>\nvarying vec3 vCorPessoa;\nvarying vec3 vTex;\nvarying vec3 vOlho;\nvarying vec3 vVeste;\nvarying vec3 vRoupa;\nvarying vec3 vCalca;\n${GLSL_MATERIAIS}`,
       )
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        vec4 tMat = lerMaterial(vTex.xy, vTex.z);
-        diffuseColor.rgb *= tingir(vCorPessoa, tMat);`,
+        vec3 cPessoa = vCorPessoa;
+        vec3 tPessoa = vTex;
+        if (vVeste.z > 1.5) {
+          float y = vVeste.x;
+          bool longa = vVeste.z > 2.5;
+          bool cobre = vVeste.y > 0.5 && vVeste.y < 1.5 ? y < 1.405 : vVeste.y > 1.5 && vVeste.y < 2.5 ? y > (longa ? 0.86 : 1.13) : false;
+          if (cobre) { cPessoa = vRoupa; tPessoa = vec3(vTex.xy * 7.5, ${Tx.Pano}.0); }
+          if (vVeste.y > 2.5) {
+            if (y < 0.095) { cPessoa = vec3(0.05, 0.032, 0.02); tPessoa.z = 0.0; }
+            else if (longa) { cPessoa = vCalca; tPessoa = vec3(vTex.xy * 7.5, ${Tx.Pano}.0); }
+          }
+        }
+        vec4 tMat = lerMaterial(tPessoa.xy, tPessoa.z);
+        diffuseColor.rgb *= tingir(cPessoa, tMat);`,
       )
       .replace(
         '#include <normal_fragment_begin>',
         `#include <normal_fragment_begin>
-        if (vTex.z > 0.5) normal = relevo(normal, vOlho, vTex.xy, tMat, 0.7);`,
+        if (tPessoa.z > 0.5) normal = relevo(normal, vOlho, tPessoa.xy, tMat, 0.7);`,
       );
   };
   return mat;

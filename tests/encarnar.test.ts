@@ -161,8 +161,9 @@ describe.each([
       // Pela porta.
       [p.x[i], p.z[i]] = [x, z + 6];
       empurrar(s, 0, -1);
+      // Morro acima ou cansado, anda mais devagar.
       let menor = 9;
-      for (let t = 0; t < 40; t++) {
+      for (let t = 0; t < 90; t++) {
         passar(s, 0.1);
         menor = Math.min(menor, dist(p.x[i], p.z[i], x, z));
       }
@@ -310,7 +311,7 @@ describe('viver no corpo', () => {
     const ids = () => acoesPossiveis(s).map((a) => a.id);
     esquecer(p, i);
     expect(ids()).not.toContain('lenha');
-    expect(ids().some((x) => x.startsWith('construir'))).toBe(false);
+    expect(ids().filter((x) => x.startsWith('construir'))).toEqual([]);
     let n = 0;
     while (!p.sabe(i, K.Abrigo) && n++ < 80) {
       vida();

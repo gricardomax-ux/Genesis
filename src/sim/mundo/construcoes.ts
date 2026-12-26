@@ -7,10 +7,13 @@ import { dist2, estreito, leste } from './geo';
 
 export { TipoConstrucao };
 /** No máximo 64 (ver #porTipo). */
-export const N_TIPOS_CONSTRUCAO = 36;
+export const N_TIPOS_CONSTRUCAO = 49;
 /** Fica na água e leva um pescador. */
 export const ehBarco = (tipo: number): boolean =>
-  tipo === TipoConstrucao.Jangada || tipo === TipoConstrucao.Canoa || tipo === TipoConstrucao.Veleiro;
+  tipo === TipoConstrucao.Jangada ||
+  tipo === TipoConstrucao.Canoa ||
+  tipo === TipoConstrucao.Veleiro ||
+  tipo === TipoConstrucao.Caravela;
 
 export const NOMES_CONSTRUCAO = [
   'fogueira',

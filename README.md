@@ -139,6 +139,11 @@ No Android, abra o link no Chrome e use **⋮ → Adicionar à tela inicial** (o
   - **Cidades sem limite:** o jogo acompanha uma parte da gente pessoa por pessoa; o resto é contado e vive na mesma medida (`sim/cidade.ts`). A aldeia que cresce vira vila, cidade e metrópole.
   - **Estradas:** ligam povos que se dão bem, abertas pedaço a pedaço por quem trabalha nelas, com pontes sobre os rios (`sim/mundo/estradas.ts`).
   - **Costumes novos:** festa num dia certo, casar na frente de todos, conselho, mercador e moeda de metal.
+- **Atualização: a cadeia, do vidro ao trem.** Vidro, papel, imprensa, pólvora, lente, relógio, ciência, vacina, navio, mina, aço, vapor, fábrica e trem.
+  - Treze construções novas, com gente trabalhando, fumaça e partes que se mexem (`render/industria-geo.ts`). O relógio da torre marca a hora do mundo.
+  - Carroças passam pelas estradas prontas. Quando os dois lados sabem fazer trem, o povo prega trilhos ao lado da estrada, e o trem passa a ir e voltar (`render/trafego-mesh.ts`).
+  - A roupa segue a técnica: pele, pano na cintura, túnica cosida (ferro) e camisa, calça ou vestido (fábrica).
+  - Correção: em cidade murada, o caminho até a água ignorava a muralha, e muita gente morria de sede parada junto dela. Agora os caminhos passam pelos portões (`sim/mundo/campo-murado.ts`).
 - **Desempenho.** Só vai para a placa de vídeo o que a câmera vê (`render/peneira.ts`), com uma forma simples para o que está longe, e cada ponto das malhas é calculado uma vez só (`render/malha-leve.ts`). Se o fps cai de 50, o jogo corta sozinho um pouco de detalhe e de nitidez, e devolve quando há folga.
 
 ## Como rodar

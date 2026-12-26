@@ -3,6 +3,7 @@
  * vê o que deu errado, muda alguma coisa e tenta de novo. Pode acertar, desistir, ou não achar o que
  * precisa. Se falta saber outra coisa antes, começa por ela.
  */
+import { LUGARES } from '../../shared/lugares';
 import { M, MATERIAIS } from '../../shared/materiais';
 import { SEGUNDOS_POR_DIA } from '../../shared/calendario';
 import type { Pedido } from '../../shared/ordens';
@@ -40,7 +41,7 @@ export const PRAZO_TENTATIVA = 9 * DIA;
 const ALCANCE = 900;
 const PRAZO_CAMPO = 44 * DIA;
 /** Estas só saem no forno. */
-const NO_FORNO = new Set<number>([K.Cobre, K.Tijolo, K.Bronze]);
+const NO_FORNO = new Set<number>([K.Cobre, K.Tijolo, K.Bronze, K.Ferro, K.Vidro, K.Aco]);
 
 export interface Tentativa {
   /** Conhecimento em que está agora, ou -1 (mistura ou coisa que o jogo não conhece). */
@@ -175,6 +176,10 @@ function buscarPara(s: Simulacao, i: number, o: Ordem, c: Contexto, m: number): 
     o.situacao = m === M.Fio ? 'Fiando para a tentativa' : 'Tirando cobre para a tentativa';
     if (tentar(s, i, c, m === M.Fio ? Acao.Fiar : Acao.Fundir)) return true;
     if (m === M.Cobre) return buscarPara(s, i, o, c, M.Malaquita);
+  }
+  if (LUGARES.some((l) => l.trabalho?.sai.que === 'material' && l.trabalho.sai.m === m)) {
+    o.situacao = `Trabalhando para ter ${nome}`;
+    if (tentar(s, i, c, Acao.Trabalhar)) return true;
   }
   o.passo!.buscar = m;
   if (tentar(s, i, c, Acao.Juntar)) return true;

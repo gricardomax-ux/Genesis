@@ -67,9 +67,12 @@ export function lancarNaAgua(s: Simulacao, k: number): boolean {
   const c = s.construcoes;
   const beira = s.beiraDaAgua(c.x[k], c.z[k]);
   if (!beira) return false;
-  const [rumo, metros] = aguaAberta(s, ...beira, LARGO[qual(s, k)]);
-  c.x[k] = beira[0] + Math.sin(rumo) * AMARRADA * leste(beira[1]);
-  c.z[k] = beira[1] + Math.cos(rumo) * AMARRADA;
+  // O navio é largo e fundo: fica mais longe da margem.
+  const navio = c.tipo[k] === TipoConstrucao.Caravela;
+  const [rumo, metros] = aguaAberta(s, ...beira, navio ? LARGO[1] : LARGO[qual(s, k)]);
+  const longe = navio ? Math.max(AMARRADA, Math.min(9, metros * 0.5)) : AMARRADA;
+  c.x[k] = beira[0] + Math.sin(rumo) * longe * leste(beira[1]);
+  c.z[k] = beira[1] + Math.cos(rumo) * longe;
   c.rot[k] = rumo;
   c.aux[k] = Math.max(1, metros - AMARRADA);
   c.versao++;

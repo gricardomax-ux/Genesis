@@ -319,12 +319,20 @@ export function usarPano(s: Simulacao, i: number, gasto = 0): void {
   s.versaoAparencia++;
 }
 
+/**
+ * Como é a roupa de quem veste pano: 1, enrolado na cintura; 2, túnica cortada com tesoura e cosida com
+ * agulha de ferro; 3, camisa e calça (ou vestido) de fábrica.
+ */
+export const feitio = (sabe: (k: number) => boolean): number => (sabe(K.Fabrica) ? 3 : sabe(K.Ferro) ? 2 : 1);
+
 /** Uma vez por dia: o pano que se gastou vira trapo, e a pessoa volta à pele. */
 export function gastarPanos(s: Simulacao): void {
   const p = s.pessoas;
   for (let i = 0; i < p.usados; i++)
     if (p.vivo[i] && p.tecido[i] && p.tecido[i] <= s.tempo) {
-      p.tecido[i] = 0;
+      // Onde há fábrica, roupa nova é coisa de toda semana.
+      if (p.sabe(i, K.Fabrica)) usarPano(s, i);
+      else p.tecido[i] = 0;
       s.versaoAparencia++;
     }
 }

@@ -27,9 +27,16 @@ export const enum M {
   Estanho,
   Bronze,
   Ferro,
+  Areia,
+  Vidro,
+  Papel,
+  Hulha,
+  Aco,
+  Polvora,
+  Peca,
 }
 /** No máximo 58: o quadro guarda o material em poucos bits (ver anim.ts). */
-export const N_MATERIAIS = 22;
+export const N_MATERIAIS = 29;
 
 export interface DefMaterial {
   um: string;
@@ -73,6 +80,19 @@ export const MATERIAIS: DefMaterial[] = [
   },
   { um: 'pedaço de bronze', varios: 'pedaços de bronze', leva: 2, juntar: 3 },
   { um: 'barra de ferro', varios: 'barras de ferro', feminino: true, leva: 2, juntar: 3 },
+  { um: 'punhado de areia', varios: 'punhados de areia', leva: 3, juntar: 10, noCesto: true },
+  { um: 'chapa de vidro', varios: 'chapas de vidro', feminino: true, leva: 2, juntar: 20 },
+  { um: 'maço de papel', varios: 'maços de papel', leva: 5, juntar: 20 },
+  {
+    um: 'pedaço de carvão de pedra',
+    varios: 'pedaços de carvão de pedra',
+    leva: 3,
+    juntar: 14,
+    noCesto: true,
+  },
+  { um: 'barra de aço', varios: 'barras de aço', feminino: true, leva: 2, juntar: 20 },
+  { um: 'barril de pólvora', varios: 'barris de pólvora', leva: 1, juntar: 20 },
+  { um: 'peça de máquina', varios: 'peças de máquina', feminino: true, leva: 2, juntar: 20 },
 ];
 
 /** Como cada material se comporta, de 0 a 1. É disto que saem os inventos, e não de receitas prontas. */
@@ -119,6 +139,13 @@ export const PROPRIEDADES: Propriedades[] = [
   { duro: 0.7, metal: 1 },
   { duro: 0.9, corta: 0.95, metal: 1 },
   { duro: 1, corta: 1, metal: 1 },
+  {},
+  { duro: 0.6, corta: 0.9 },
+  { boia: 0.6, queima: 1 },
+  { duro: 0.5, queima: 1, tinge: 0.8 },
+  { duro: 1, corta: 1, metal: 1 },
+  { queima: 1, tinge: 0.7 },
+  { duro: 1, metal: 1 },
 ];
 
 /** "3 troncos", "1 pele". */

@@ -77,6 +77,21 @@ const PANOS: [number, number, number][] = [
   [0.78, 0.6, 0.28],
   [0.33, 0.33, 0.32],
 ];
+/** Tinta de fábrica: cor que a terra não dá. */
+const PANOS_DE_FABRICA: [number, number, number][] = [
+  [0.92, 0.91, 0.88],
+  [0.85, 0.86, 0.88],
+  [0.36, 0.48, 0.66],
+  [0.24, 0.32, 0.5],
+  [0.62, 0.2, 0.2],
+  [0.3, 0.46, 0.38],
+  [0.86, 0.74, 0.42],
+  [0.55, 0.38, 0.52],
+  [0.42, 0.42, 0.45],
+  [0.8, 0.52, 0.42],
+];
 /** A cor da roupa de pano: sempre a mesma para a mesma pessoa. */
-export const corDoPano = (uid: number, tinge: boolean): [number, number, number] =>
-  PANOS[(Math.imul(uid, 0x9e3779b1) >>> 8) % (tinge ? PANOS.length : 3)];
+export const corDoPano = (uid: number, tinge: boolean, fabrica = false): [number, number, number] =>
+  fabrica
+    ? PANOS_DE_FABRICA[(Math.imul(uid, 0x9e3779b1) >>> 8) % PANOS_DE_FABRICA.length]
+    : PANOS[(Math.imul(uid, 0x9e3779b1) >>> 8) % (tinge ? PANOS.length : 3)];

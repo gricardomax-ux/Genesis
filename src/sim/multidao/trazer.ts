@@ -149,7 +149,10 @@ function nascerDoResumo(s: Simulacao, r: Resumo, q: number, i: number): void {
           ? Lamina.Cobre
           : p.lamina[i];
   // Num povo que tece, boa parte já se veste de pano.
-  if (idade >= 5 && temTear(s, r) && rng.chance(0.65)) usarPano(s, i, rng.real() * 0.9);
+  const fazem = (k: number) => p.sabe(i, k) || (mae >= 0 && p.sabe(mae, k));
+  const vestem = fazem(K.Fabrica) ? 1 : fazem(K.Ferro) ? 0.92 : 0.65;
+  if (idade >= (vestem > 0.9 ? 1 : 5) && temTear(s, r) && rng.chance(vestem))
+    usarPano(s, i, rng.real() * 0.9);
   p.mae[i] = m.mae[q];
   p.pai[i] = m.pai[q];
   const ano = Math.floor(m.nasc[q] / ANO) + 1;

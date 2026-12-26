@@ -533,6 +533,8 @@ function desejos(s: Simulacao, i: number): [number, number, number][] {
   if (p.sabe(i, K.Ferramenta)) l.push([M.Silex, 4, 0.16], [M.Tronco, 1, 0.07]);
   if (p.sabe(i, K.Ferro)) l.push([M.Ocre, 10, 0.26]);
   else if (p.sabe(i, K.Pintura) || p.sabe(i, K.Ritual)) l.push([M.Ocre, 3, 0.1]);
+  if (p.sabe(i, K.Vidro)) l.push([M.Areia, 6, 0.2]);
+  if (p.sabe(i, K.Papel)) l.push([M.Palha, 8, 0.16]);
   if (p.sabe(i, K.Muralha) || p.sabe(i, K.Templo)) l.push([M.Pedra, 12, 0.14]);
   return l;
 }

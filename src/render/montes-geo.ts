@@ -310,10 +310,71 @@ export function geometriasMontes(): THREE.BufferGeometry[] {
       if (f) g.rotateY(Math.PI / 2);
       return pintar(g, ['#5b5c60', '#4c4a4b', '#6a5e57'][k % 3], Tx.Metal);
     }),
+    // Areia: um montinho que vai se espalhando.
+    varios(6, (k) =>
+      pintar(
+        bola(
+          [Math.sin(k * 2.4) * 0.05 * k, 0.02 + k * 0.012, Math.cos(k * 2.4) * 0.05 * k],
+          [0.26, 0.17, 0.26],
+          9,
+        ),
+        ['#cdb98a', '#c2ac7b'][k % 2],
+        Tx.Areia,
+      ),
+    ),
+    // Chapas de vidro em pé, encostadas num cavalete.
+    varios(8, (k) => {
+      const g = new THREE.BoxGeometry(0.5, 0.42, 0.015).rotateX(-0.22);
+      g.translate(0, 0.21, -0.14 + k * 0.045);
+      return pintar(g, ['#a9c7c9', '#98babd'][k % 2]);
+    }),
+    // Papel: maços empilhados, cada um um pouco torto.
+    varios(12, (k) => {
+      const g = new THREE.BoxGeometry(0.24, 0.055, 0.32).rotateY((sorte(k) - 0.5) * 0.25);
+      g.translate((k % 3) * 0.3 - 0.3, 0.03 + Math.floor(k / 3) * 0.058, 0);
+      return pintar(g, ['#e8e0cb', '#dcd2b8'][k % 2], Tx.Pano);
+    }),
+    // Carvão de pedra: pedaços grandes, que brilham.
+    varios(18, (k) => {
+      const a = k * 2.4;
+      const r = Math.sqrt(k / 18) * 0.42;
+      const g = new THREE.DodecahedronGeometry(0.085 + sorte(k) * 0.05, 0).rotateY(k * 1.7).rotateX(k);
+      g.translate(Math.sin(a) * r, 0.07 + (1 - r / 0.44) * 0.2, Math.cos(a) * r);
+      g.computeVertexNormals();
+      return pintar(g, ['#1c1b1f', '#26252a', '#141317'][k % 3], Tx.Silex);
+    }),
+    // Aço: vigas claras, empilhadas em cruz.
+    varios(9, (k) => {
+      const f = Math.floor(k / 3);
+      const g = new THREE.BoxGeometry(0.09, 0.09, 0.95).translate(((k % 3) - 1) * 0.17, 0.045 + f * 0.092, 0);
+      if (f % 2) g.rotateY(Math.PI / 2);
+      return pintar(g, ['#8d959c', '#7f878e', '#9aa2a8'][k % 3], Tx.Metal);
+    }),
+    // Pólvora: barris em pé.
+    varios(6, (k) => {
+      const [x, z] = [(k % 3) * 0.36 - 0.36, Math.floor(k / 3) * 0.36];
+      const p: [number, number, number, number][] = [
+        [x, 0, z, 0.13],
+        [x, 0.2, z, 0.165],
+        [x, 0.42, z, 0.13],
+      ];
+      return pintar(tubo(p, 10), ['#6d4c33', '#7b583a'][k % 2], Tx.Madeira);
+    }),
+    // Peças de máquina: rodas de dentes e eixos.
+    varios(8, (k) => {
+      const g =
+        k % 2
+          ? new THREE.CylinderGeometry(0.035, 0.035, 0.42, 8).rotateZ(Math.PI / 2)
+          : new THREE.CylinderGeometry(0.15, 0.15, 0.05, 12);
+      g.translate(((k % 4) - 1.5) * 0.22, 0.04 + Math.floor(k / 4) * 0.07, (k % 2) * 0.24 - 0.1);
+      return pintar(g, ['#7d8389', '#6b6f73', '#94785a'][k % 3], Tx.Metal);
+    }),
   ];
 }
 /** Quantas peças cada monte sabe mostrar. Além disso, ele engorda. */
-export const PECAS_MONTE = [10, 24, 12, 18, 12, 9, 18, 14, 16, 12, 14, 12, 10, 12, 16, 6, 8, 6, 24, 12, 6, 8];
+export const PECAS_MONTE = [
+  10, 24, 12, 18, 12, 9, 18, 14, 16, 12, 14, 12, 10, 12, 16, 6, 8, 6, 24, 12, 6, 8, 6, 8, 12, 18, 9, 6, 8,
+];
 
 /** Tronco de uma árvore de tamanho 1, em pé, em três toras (fase = qual delas, do pé à ponta). */
 export function geoTroncoCaido(): THREE.BufferGeometry {

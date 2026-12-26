@@ -26,6 +26,7 @@ import { Simulacao } from './simulacao';
 const FORA = new Set([
   'muralhas',
   'portoes',
+  'murados',
   'config',
   'terreno',
   'cenario',

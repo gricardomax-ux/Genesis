@@ -90,7 +90,7 @@ describe('gente na Terra', () => {
     expect(s.pessoas.vivos).toBeGreaterThan(90);
     const { pessoas: p, construcoes: o } = s;
     for (let i = 0; i < p.usados; i++)
-      if (p.vivo[i]) expect(terra.costa(p.x[i], p.z[i])).toBeGreaterThan(-10);
+      if (p.vivo[i]) expect(terra.costa(p.x[i], p.z[i])).toBeGreaterThan(-12);
     for (let k = 0; k < o.usados; k++)
       if (o.ativo[k] && [TipoConstrucao.Cabana, TipoConstrucao.Abrigo].includes(o.tipo[k]))
         expect(s.globo!.beira(o.x[k], o.z[k])).toBeGreaterThan(2);

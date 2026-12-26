@@ -168,6 +168,7 @@ function natureza(
       if (r >= 0) ver(Tarefa.Colher, pedras[r * 4], pedras[r * 4 + 1], -1);
       return;
     }
+    case M.Areia:
     case M.Barro: {
       const d = s.campoAgua.distanciaEm(x, z);
       if (d < LONGE_AGUA) ver(Tarefa.Colher, x, z, -1, d);
@@ -214,6 +215,7 @@ export function materialNoLugar(s: Simulacao, i: number, m: number, beira: boole
     }
     case M.Palha:
       return s.nav.bioma(x, z) === Bioma.Campo ? achado(Tarefa.Colher, x, z + 0.01) : null;
+    case M.Areia:
     case M.Barro:
       return beira ? achado(Tarefa.Colher, x, z) : null;
     case M.Pedra:
@@ -256,7 +258,7 @@ export function pegarCarrinho(s: Simulacao, i: number): void {
 
 function irAteAFonte(s: Simulacao, i: number, m: number, a: Achado): void {
   const p = s.pessoas;
-  if (m === M.Barro && a.k < 0) return irParaAgua(s, i);
+  if ((m === M.Barro || m === M.Areia) && a.k < 0) return irParaAgua(s, i);
   // Para ao lado do tronco ou da pedra, do lado de quem vem.
   const r = rumoAte(a.x, a.z, p.x[i], p.z[i]);
   const d =
@@ -273,7 +275,7 @@ export function chegarNaFonte(s: Simulacao, i: number): boolean {
   if (p.tarefa[i] === Tarefa.Pegar) {
     if (!c.ativo[p.fonte[i]] || c.quantos(p.fonte[i], m) < 1) return false;
     segundos = c.tipo[p.fonte[i]] === TipoConstrucao.Deposito ? 3 : segundos * 0.7;
-  } else if (m === M.Barro) {
+  } else if (m === M.Barro || m === M.Areia) {
     const beira = s.beiraDaAgua(p.x[i], p.z[i]);
     if (beira && p.modo[i] === Modo.CampoAgua && dist(beira[0], beira[1], p.x[i], p.z[i]) > 0.8) {
       irPara(s, i, beira[0], beira[1], 0.4);
@@ -460,7 +462,7 @@ export function animDoTrabalho(s: Simulacao, i: number): Anim {
     case Tarefa.Derrubar:
       return Anim.Derrubar;
     case Tarefa.Colher:
-      return p.material[i] === M.Barro
+      return p.material[i] === M.Barro || p.material[i] === M.Areia
         ? Anim.Cavar
         : p.material[i] === M.Folha
           ? Anim.Cobrir

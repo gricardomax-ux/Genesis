@@ -31,6 +31,7 @@ import { pintar } from './cenario-mesh';
 import { TipoConstrucao as Tc } from '../shared/construcoes-tipos';
 import { LUGARES } from '../shared/lugares';
 import { DESENHOS } from './lugares-geo';
+import { CALADO_CARAVELA } from './industria-geo';
 import { CALADO_VELEIRO, geoLance, geoTorreao, LANCE } from './cidade-geo';
 
 const CAP = 400;
@@ -62,11 +63,12 @@ const CANOA = 25;
 const N_TIPOS = 26;
 const MURALHA = Tc.Muralha;
 const VELEIRO = Tc.Veleiro;
-const BARCOS = new Set<number>([JANGADA, CANOA, VELEIRO]);
+const BARCOS = new Set<number>([JANGADA, CANOA, VELEIRO, Tc.Caravela]);
 const CALADO: Record<number, number> = {
   [JANGADA]: CALADO_JANGADA,
   [CANOA]: CALADO_CANOA,
   [VELEIRO]: CALADO_VELEIRO,
+  [Tc.Caravela]: CALADO_CARAVELA,
 };
 /** Quem está usando leva junto (ver PessoasMesh). */
 const DE_LEVAR = new Set([CARRINHO, ARADO]);
@@ -736,7 +738,11 @@ export class ConstrucoesMesh {
       const longe = this.p.distanceToSquared(camera.position) > 500 * 500;
       if (longe && (this.vez + g.n) % 10) continue;
       this.q.setFromAxisAngle(EIXOS[d.eixo], g.emUso ? d.giro(tempo, g.vez) : d.giro(0, g.vez));
-      this.m.compose(this.p.set(...d.em), this.q, this.s.set(1, 1, 1)).premultiply(g.base);
+      this.p.set(...d.em);
+      if (d.desliza) this.p.z += g.emUso ? d.desliza(tempo, g.vez) : 0;
+      this.m.compose(this.p, this.q, this.s.set(1, 1, 1));
+      if (d.vira) this.m.premultiply(new THREE.Matrix4().makeRotationY(d.vira));
+      this.m.premultiply(g.base);
       g.malha.setMatrixAt(g.n, this.m);
       mexeu.add(g.malha);
     }

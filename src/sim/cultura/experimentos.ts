@@ -49,6 +49,13 @@ const EM_SI: Partial<Record<M, [string, boolean]>> = {
   [M.Fio]: ['fio', false],
   [M.Tecido]: ['pano', false],
   [M.Bronze]: ['bronze', false],
+  [M.Ferro]: ['ferro', false],
+  [M.Areia]: ['areia', true],
+  [M.Vidro]: ['vidro', false],
+  [M.Papel]: ['papel', false],
+  [M.Hulha]: ['carvão de pedra', false],
+  [M.Aco]: ['aço', false],
+  [M.Polvora]: ['pólvora', true],
 };
 export const emSi = (m: number): string => EM_SI[m as M]?.[0] ?? MATERIAIS[m].um;
 export const ehFeminino = (m: number): boolean => EM_SI[m as M]?.[1] ?? !!MATERIAIS[m].feminino;
@@ -79,7 +86,8 @@ type Saida = [Omit<Resultado, 'k' | 'quanto'>, [K, number][]];
 const saida = (texto: string, ideias: [K, number][] = [], gasta = false): Saida => [{ texto, gasta }, ideias];
 
 function naAgua(a: number, A: Propriedades): Saida {
-  if ((A.molda ?? 0) > 0.5) return saida(`${O(a)} se desmancha na água.`, [], true);
+  if ((A.molda ?? 0) > 0.5 || a === M.Papel || a === M.Polvora)
+    return saida(`${O(a)} se desmancha na água.`, [], true);
   if ((A.cola ?? 0) > 0.5) return saida('A resina não molha: a água escorre por cima.', [[K.Cola, 0.1]]);
   if ((A.boia ?? 0) >= 0.5) {
     const firme = (A.longo ?? 0) > 0.5;
@@ -103,6 +111,16 @@ function noFogo(a: number, A: Propriedades, s: Situacao): Saida {
     return s.muitoQuente
       ? saida('Da pedra escura pinga um metal branco e mole.', [[K.Bronze, 0.4]], true)
       : saida('A pedra escura só esquenta. Falta calor.', [[K.Forno, 0.3]]);
+  if (a === M.Areia)
+    return s.muitoQuente
+      ? saida('Um punhado de areia vira uma gota dura que deixa a luz passar.', [[K.Vidro, 0.5]], true)
+      : saida('A areia só esquenta.');
+  if (a === M.Vidro) return saida('O vidro amolece e escorre como mel.', [[K.Lente, 0.1]], true);
+  if (a === M.Polvora) return saida('A pólvora estoura de uma vez só, com um clarão!', [], true);
+  if (a === M.Hulha)
+    return saida('O carvão de pedra custa a pegar, mas queima a noite inteira.', [[K.Aco, 0.15]], true);
+  if (a === M.Ferro || a === M.Aco || a === M.Peca)
+    return saida(`${O(a)} fica em brasa e amolece, mas não derrete.`, a === M.Ferro ? [[K.Aco, 0.2]] : []);
   if (a === M.Bronze) return saida('O bronze brilha no fogo, mas segura a forma.');
   if (A.metal) {
     if (s.muitoQuente)
