@@ -4,7 +4,7 @@
  * As chances foram medidas na simulação completa, para o mundo não mudar de rumo por não ser olhado
  * (ver tests/multidao.test.ts).
  */
-import { juntarRuas } from '../mundo/urbe';
+import { juntarRuas, mesmaMalha } from '../mundo/urbe';
 import { SEGUNDOS_POR_ANO, SEGUNDOS_POR_DIA } from '../../shared/calendario';
 import { Co } from '../../shared/costumes';
 import { praticar, quantoSeguem } from '../cultura/costumes';
@@ -601,6 +601,8 @@ function irParaCidade(s: Simulacao, grupo: Grupo, r: Resumo, dt: number, vizinho
   for (const o of vizinhos)
     if (
       o.tracado &&
+      // Duas cidades já formadas só encostam uma na outra: as ruas de cada uma seguem para um lado.
+      (!grupo.tracado || mesmaMalha(grupo.tracado, o.tracado)) &&
       s.tamanho(o.id) > Math.max(300, n * 1.4) &&
       s.multidao.resumos.has(o.id) &&
       dist(o.x, o.z, grupo.x, grupo.z) < o.tracado.raio + 85 &&

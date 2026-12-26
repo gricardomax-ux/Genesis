@@ -1,4 +1,4 @@
-import type { Aterro } from '../shared/aterros';
+import type { Aterro, Faixa } from '../shared/aterros';
 import {
   acharLote,
   cidadeEm,
@@ -359,7 +359,17 @@ export class Simulacao {
   versaoRuas = 0;
   /** A terra que os povos mexeram, e quantas vezes mudou (para a tela). */
   aterros: Aterro[] = [];
+  /** A terra acertada embaixo das estradas (ver mundo/rede.ts). */
+  faixas: Faixa[] = [];
   versaoAterros = 0;
+  /** A terra mudou desde que as estradas foram niveladas. */
+  terraMexida = false;
+  /** Alguma obra de estrada avançou: falta cortar a terra embaixo dela. */
+  cortar = false;
+  /** Onde ela mudou: x, z e raio. */
+  readonly mexidos: [number, number, number][] = [];
+  /** Quantas vezes a rede de estradas mudou de desenho. */
+  versaoRede = 0;
   /** Muralhas prontas e por onde se passa em cada uma: refeito a cada segundo. */
   readonly muralhas: number[] = [];
   readonly portoes = new Map<number, number[]>();
@@ -488,6 +498,7 @@ export class Simulacao {
     if (config.tipoTerreno === 'terra') {
       if (!terra) throw new Error('Faltou o mapa da Terra.');
       terra.aterros.por([]);
+      terra.aterros.porFaixas([]);
       const globo = (this.globo = new ChaoTerra(terra));
       const natureza = (this.natureza = new NaturezaTerra(terra, config.abundancia));
       natureza.cortada = (chave) => dePe(this, chave) < 0.3;

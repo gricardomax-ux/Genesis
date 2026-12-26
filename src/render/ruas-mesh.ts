@@ -79,6 +79,8 @@ class Tintas {
 }
 
 const [LESTE, OESTE, SUL, NORTE] = [1, 2, 4, 8];
+/** O mesmo, para as estradas que chegam de fora. */
+const DE_FORA = 16;
 
 interface Linha {
   /** Pontos na cidade, um a cada dois metros. */
@@ -184,6 +186,9 @@ class Cidade {
         if (this.chao.agua(...daMalha(this.malha, u, v))) molhadas.add(r);
       }
     }
+    // A estrada que chega conta como mais uma rua na esquina, mas quem pavimenta o cruzamento é a cidade.
+    for (const [u, v, du, dv] of d.saidas)
+      chega(u, v, (du > 0 ? LESTE : du < 0 ? OESTE : dv > 0 ? SUL : NORTE) * DE_FORA);
     const em = (u: number, v: number) => esquinas.get(`${Math.round(u)}:${Math.round(v)}`) ?? 0;
     this.pontes = [...molhadas].map((r) => {
       const t = trechoDe(r);
@@ -288,12 +293,13 @@ class Cidade {
       txPista,
     );
     // As esquinas são de quem chega nelas primeiro.
-    const pontas = [t.a, t.b].map(([u, v]) => em(u, v));
+    const cruas = [t.a, t.b].map(([u, v]) => em(u, v));
+    const pontas = cruas.map((b) => (b % DE_FORA) | Math.floor(b / DE_FORA));
     const [adiante, atras] = t.comprida ? [LESTE, OESTE] : [SUL, NORTE];
     const [mais, menos] = t.comprida ? [SUL, NORTE] : [LESTE, OESTE];
-    pontas.forEach((bits, fim) => {
+    pontas.forEach((_, fim) => {
       const s = fim ? t.metros : 0;
-      const dono = [LESTE, OESTE, SUL, NORTE].find((b) => bits & b);
+      const dono = [LESTE, OESTE, SUL, NORTE].find((b) => cruas[fim] & b);
       if (dono === (fim ? atras : adiante))
         faixa(
           s - m,
@@ -613,12 +619,9 @@ export class RuasMesh {
       c.grupo.matrixWorldNeedsUpdate = true;
       for (const { pts, lisa } of c.linhas) {
         const via = {
-          piso: lisa ? 1 : 0,
-          trilho: 0,
           gente: c.dados.gente,
           anda: c.dados.moderna && lisa ? 2 : 1,
           rua: true,
-          pts: new Float32Array(0),
         };
         const l = pts.map((p) => v.copy(p).applyMatrix4(m).clone());
         const passos: Passo[] = l.map((p, k) => {

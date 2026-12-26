@@ -9,7 +9,15 @@ import { verConstrucao } from './ver-construcao';
  * no máximo ~30 vezes por segundo, só o necessário em arrays transferíveis.
  */
 import { tocosPerto } from './mundo/arvores';
-import type { AldeiaVista, AlvoIdeia, ModoCamada, MsgDaSim, MsgParaSim, ViaVista } from '../shared/protocolo';
+import type {
+  AldeiaVista,
+  AlvoIdeia,
+  ModoCamada,
+  MsgDaSim,
+  MsgParaSim,
+  TrechoVisto,
+  ViaVista,
+} from '../shared/protocolo';
 import { coresDaCamada, crencasComuns } from './social/camadas';
 import { aldeiasNoMapa } from './social/aldeias';
 import { dataDoTempo, SEGUNDOS_POR_ANO } from '../shared/calendario';
@@ -20,7 +28,8 @@ import { gravarMundo, lerMundo } from '../shared/saves';
 import type { ConfigMundo } from '../shared/tipos';
 import { Terra } from '../terra/dados';
 import { Recursos } from './mundo/recursos';
-import { abertos, comprimento, Piso } from './mundo/estradas';
+import { chegadas, comprimento, Piso } from './mundo/estradas';
+import { trechosDe } from './mundo/rede';
 import { dist } from './mundo/geo';
 import { Trilhas } from './mundo/trilhas';
 import type { TrilhasTerra } from './mundo/terra-trilhas';
@@ -112,17 +121,22 @@ let versaoViasEnviada = -1;
 let viasDaqui = 0;
 let ultimasVias = 0;
 /** As estradas que dá para ver do lugar da câmera. */
-function viasPerto(s: Simulacao): ViaVista[] {
-  return s.vias
-    .filter((v) => v.feito > 0 && dist(v.pts[0], v.pts[1], olhar.x, olhar.z) < comprimento(v) + 1500)
-    .map((v) => ({
-      piso: v.piso,
-      asfalto: v.piso === Piso.Asfalto ? 1 : (v.asfalto ?? 0),
-      trilho: v.trilho,
-      pts: abertos(v),
-      gente: s.tamanho(v.a) + s.tamanho(v.b),
-      anda: v.feito < 1 ? 0 : v.piso === Piso.Asfalto ? 2 : 1,
-    }));
+function viasPerto(s: Simulacao): { rotas: ViaVista[]; trechos: TrechoVisto[] } {
+  const l = s.vias.filter(
+    (v) => v.feito > 0 && dist(v.pts[0], v.pts[1], olhar.x, olhar.z) < comprimento(v) + 1500,
+  );
+  return {
+    trechos: trechosDe(l),
+    rotas: l
+      .filter((v) => v.feito >= 1)
+      .map((v) => ({
+        trem: !!v.trem,
+        liso: v.piso === Piso.Asfalto,
+        pts: v.pts,
+        h: v.h ?? [],
+        gente: s.tamanho(v.a) + s.tamanho(v.b),
+      })),
+  };
 }
 
 let versaoRuasEnviada = -1;
@@ -146,6 +160,7 @@ function ruasPerto(s: Simulacao): RuasNaCena[] {
         asfalto: t.asfalto,
         abrindo: t.fila[0] ?? -1,
         feito: Math.floor(t.feito * 10) / 10,
+        saidas: chegadas(s, g.id),
         moderna: !!(s.temDeNovo(g.id) & 1),
       };
     });
@@ -259,17 +274,20 @@ function enviarQuadro(agora: number): void {
     transf.push(longe.buffer, luzes.buffer);
     ultimoAldeias = agora;
   }
-  let vias: ViaVista[] | undefined;
+  let vias: { rotas: ViaVista[]; trechos: TrechoVisto[] } | undefined;
   const aqui = Math.round(olhar.x / 400) * 1000 + Math.round(olhar.z / 400) + (olhar.dist < 2600 ? 1e9 : 0);
   if (aqui !== viasDaqui || (sim.versaoVias !== versaoViasEnviada && agora - ultimasVias > 1500)) {
     ultimasVias = agora;
     [versaoViasEnviada, viasDaqui] = [sim.versaoVias, aqui];
-    vias = olhar.dist < 2600 ? viasPerto(sim) : [];
+    vias = olhar.dist < 2600 ? viasPerto(sim) : { rotas: [], trechos: [] };
   }
   let cidades: RuasNaCena[] | undefined;
-  if (aqui !== ruasDaqui || (sim.versaoRuas !== versaoRuasEnviada && agora - ultimasRuas > 2000)) {
+  if (
+    aqui !== ruasDaqui ||
+    (sim.versaoRuas + sim.versaoVias !== versaoRuasEnviada && agora - ultimasRuas > 2000)
+  ) {
     ultimasRuas = agora;
-    [versaoRuasEnviada, ruasDaqui] = [sim.versaoRuas, aqui];
+    [versaoRuasEnviada, ruasDaqui] = [sim.versaoRuas + sim.versaoVias, aqui];
     cidades = olhar.dist < 2600 ? ruasPerto(sim) : [];
   }
   let aterros: Aterro[] | undefined;
@@ -314,6 +332,7 @@ function enviarQuadro(agora: number): void {
       vias,
       cidades,
       aterros,
+      faixas: aterros && sim.faixas,
       aldeias,
       longe,
       luzes,

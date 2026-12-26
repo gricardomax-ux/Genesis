@@ -46,7 +46,11 @@ export function malhaPedaco(
   for (let j = 0; j < P; j++)
     for (let i = 0; i < P; i++) {
       const [x, z] = [cx + (i - 1) * px - larg / 2, cz + (j - 1) * pz - lado / 2];
-      alt[j * P + i] = terra.altura(x, z) - (lado < 700 && coberto(x, z) ? 1.1 : 0);
+      let h = terra.altura(x, z) - (lado < 700 && coberto(x, z) ? 1.1 : 0);
+      // Os quadrados grandes não acompanham o corte da estrada: a terra cede um pouco em volta dela.
+      const e = lado < 2600 ? terra.aterros.estradaEm(x, z) : null;
+      if (e && e[0] < pz * 0.75) h = Math.min(h, e[1] - 0.12 - pz * 0.03);
+      alt[j * P + i] = h;
     }
   const pos = new Float32Array(P * P * 3);
   const nor = new Float32Array(P * P * 3);

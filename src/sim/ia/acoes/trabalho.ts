@@ -1,4 +1,4 @@
-import { beiraDaEstrada } from '../../mundo/estradas';
+import { beiraDaEstrada, lugarDaEstacao } from '../../mundo/estradas';
 import { lugarDe } from '../../../shared/lugares';
 /**
  * Trabalhar com material de verdade. A pessoa tem um objetivo (uma cabana, o fogo da noite, um
@@ -231,6 +231,12 @@ function irMarcar(s: Simulacao, i: number, tipo: TipoConstrucao): boolean {
   if (ehVolta(tipo)) {
     irPara(s, i, g.x, g.z, 1.5);
     return true;
+  }
+  if (tipo === TipoConstrucao.Estacao) {
+    const l = lugarDaEstacao(s, g.id);
+    if (l) irPara(s, i, l.x, l.z, 1.5);
+    else s.semFonte.set(chaveSemVaga(g.id, tipo), s.tempo + 1800);
+    return !!l;
   }
   const fora = lugarDe(tipo)?.fora;
   const alem = foraDasRuas(s, g.id);

@@ -13,6 +13,7 @@ import type {
   DetalhesPessoa,
   MsgDaSim,
   MsgParaSim,
+  TrechoVisto,
   ViaVista,
 } from './shared/protocolo';
 import { BuscaIdeias } from './ideias/busca';
@@ -759,20 +760,26 @@ let ultimasLuzes: Float32Array = new Float32Array(0);
 function porLuzes(): void {
   if (naTerra) planeta?.acenderCidades(ultimasLuzes);
 }
-let ultimasVias: ViaVista[] = [];
+let ultimasVias: { rotas: ViaVista[]; trechos: TrechoVisto[] } = { rotas: [], trechos: [] };
 function porEstradas(): void {
   if (naTerra && !gente.visible) return;
-  const naCena = (pts: number[]) => (naTerra ? planeta!.caminhoNaCena(pts) : new Float32Array(pts));
-  estradas.receber([
-    ...ultimasVias.map((v) => ({ ...v, pts: naCena(v.pts) })),
-    ...ruas.pontes.map((r) => ({
-      piso: r.lisa ? 1 : 0,
-      trilho: 0,
-      gente: r.gente,
-      anda: r.anda,
-      pts: naCena(r.pts),
-    })),
-  ]);
+  const naCena = (pts: number[], h?: number[]) =>
+    naTerra ? planeta!.caminhoNaCena(pts, h) : { pts: new Float32Array(pts) };
+  estradas.receber(
+    [
+      ...ultimasVias.trechos.map((v) => ({ ...v, ...naCena(v.pts, v.h) })),
+      ...ruas.pontes.map((r) => ({ trem: false, liso: r.lisa, ...naCena(r.pts) })),
+    ],
+    [
+      ...ultimasVias.rotas.map((v) => ({
+        trem: v.trem,
+        gente: v.gente,
+        anda: v.trem ? 0 : v.liso ? 2 : 1,
+        ...naCena(v.pts, v.h),
+      })),
+      ...ruas.pontes.map((r) => ({ trem: false, gente: r.gente, anda: r.anda, ...naCena(r.pts) })),
+    ],
+  );
 }
 let ultimasCidades: RuasNaCena[] = [];
 /** Ruas novas, ou as mesmas em cima de um chão que mudou. */
@@ -1055,11 +1062,11 @@ worker.onmessage = (ev: MessageEvent<MsgDaSim>) => {
       ultimasAldeias = [];
       rotulos.receber([]);
       definirTrilhas(null);
-      ultimasVias = [];
+      ultimasVias = { rotas: [], trechos: [] };
       ultimasCidades = [];
       ruas.receber([]);
       if (planeta) planeta.aberto = false;
-      estradas.receber([]);
+      estradas.receber([], []);
       ultimasPosicoes = penultimasPosicoes = ultimosDeLonge = new Float32Array(0);
       const escolhendo = !!planeta?.escolha;
       if (msg.mapa) abrirMapa(msg.mapa.terreno, msg.mapa.cenario);
@@ -1129,7 +1136,7 @@ worker.onmessage = (ev: MessageEvent<MsgDaSim>) => {
         else cenario?.receberTocos(msg.tocos!);
       }
       if (msg.cidades) ultimasCidades = msg.cidades;
-      if (msg.aterros && naTerra && planeta!.mexerNaTerra(msg.aterros)) {
+      if (msg.aterros && naTerra && planeta!.mexerNaTerra(msg.aterros, msg.faixas ?? [])) {
         porRuas(true);
         aoMudarAncora(new THREE.Matrix4());
       } else if (msg.cidades) porRuas(false);

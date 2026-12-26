@@ -115,6 +115,8 @@ interface Tipo {
 }
 const CAP = 90;
 const VAGAO = 6.6;
+/** O espaço de cada veículo na pista (m). */
+const VAGA = 7.5;
 const CORES_DE_CARRO = ['#c9c7c0', '#8f2f26', '#2d4f6b', '#3b3d40', '#c79a35'] as const;
 /** Segundos entre um pouso e o outro no mesmo aeroporto, e quanto dura cada voo visível. */
 const ENTRE_VOOS = 95;
@@ -131,6 +133,8 @@ export class TrafegoMesh {
   private readonly p = new THREE.Vector3();
   private readonly um = new THREE.Vector3(1, 1, 1);
   private tipos: Record<string, Tipo> = {};
+  /** Quem já está em cada lugar da pista neste quadro: x, z e para onde vai. */
+  private readonly ocupado = new Map<number, [number, number, number, number][]>();
 
   /** Estradas e, à parte, as ruas das cidades. */
   constructor(private readonly caminhos: readonly (readonly Caminho[])[]) {}
@@ -162,8 +166,23 @@ export class TrafegoMesh {
     const [ya, yb] = [a.y, b.y].map((y) => y + (trilho ? 0.28 : 0.06));
     const sobe = Math.atan2(yb - ya, Math.hypot(bx - ax, bz - az));
     const rumo = Math.atan2(bx - ax, bz - az) + (vai ? 0 : Math.PI);
+    const [x, z] = [ax + (bx - ax) * f, az + (bz - az) * f];
+    // Onde duas estradas viram uma só, ninguém anda por dentro do outro.
+    if (!trilho) {
+      const [i, j] = [Math.floor(x / VAGA), Math.floor(z / VAGA)];
+      const d2 = [Math.sin(rumo), Math.cos(rumo)];
+      for (let a = i - 1; a <= i + 1; a++)
+        for (let b2 = j - 1; b2 <= j + 1; b2++)
+          for (const o of this.ocupado.get(a * 1e5 + b2) ?? [])
+            if ((o[0] - x) ** 2 + (o[1] - z) ** 2 < VAGA * VAGA && o[2] * d2[0] + o[3] * d2[1] > 0.7)
+              return null;
+      const l = this.ocupado.get(i * 1e5 + j);
+      const eu: [number, number, number, number] = [x, z, d2[0], d2[1]];
+      if (l) l.push(eu);
+      else this.ocupado.set(i * 1e5 + j, [eu]);
+    }
     this.q.setFromEuler(this.e.set(vai ? -sobe : sobe, rumo, 0, 'YXZ'));
-    this.p.set(ax + (bx - ax) * f, ya + (yb - ya) * f, az + (bz - az) * f);
+    this.p.set(x, ya + (yb - ya) * f, z);
     this.m.compose(this.p, this.q, this.um);
     t.malha.setMatrixAt(t.malha.count++, this.m);
     return this.p;
@@ -178,6 +197,7 @@ export class TrafegoMesh {
     dia: boolean,
   ): void {
     for (const t of Object.values(this.tipos)) t.malha.count = 0;
+    this.ocupado.clear();
     for (const a of aeroportos) this.voar(a, tempo);
     if (dia) for (const r of rocas) this.lavrar(r, tempo);
     this.fumacas.length = 0;
@@ -206,7 +226,7 @@ export class TrafegoMesh {
             Math.floor((quantos + k) / CORES_DE_CARRO.length),
           ),
         );
-        this.fila(c, this.tipo('caminhao', geoCaminhao, 9, 1.35), tempo, semente, Math.ceil(quantos / 5));
+        this.fila(c, this.tipo('caminhao', geoCaminhao, 11, 1.35), tempo, semente, Math.ceil(quantos / 5));
       } else if (c.via.anda === 1)
         this.fila(
           c,
@@ -224,7 +244,7 @@ export class TrafegoMesh {
   private fila(c: Caminho, t: Tipo, tempo: number, semente: number, quantos: number): void {
     const longo = (c.passos.length - 1) * 2;
     for (let k = 0; k < quantos; k++) {
-      const v = t.veloz * (0.85 + sorte(semente * 99 + k) * 0.3);
+      const v = t.veloz;
       const d =
         (tempo * v + (semente + (k + sorte(semente * 31 + k) * 0.6) / quantos) * longo * 2) % (longo * 2);
       this.por(c, t, d < longo ? d : longo * 2 - d, d < longo, false);

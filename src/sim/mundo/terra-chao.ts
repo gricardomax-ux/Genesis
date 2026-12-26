@@ -142,6 +142,12 @@ export class ChaoTerra implements Chao {
     return c === Terreno.Normal ? 1 : c === Terreno.Agua ? 0.45 : c === Terreno.Ingreme ? 0.6 : 0;
   }
 
+  /** O que há neste ponto exato, sem medir o pedaço em volta: terra, rio, ou água que não se atravessa. */
+  aguaEm(x: number, z: number): Terreno {
+    if (this.terra.costa(x, z) <= 0) return Terreno.Bloqueado;
+    return this.terra.rio(x, z) > 0 ? Terreno.Agua : Terreno.Normal;
+  }
+
   altura(x: number, z: number): number {
     return this.terra.altura(x, z);
   }

@@ -75,13 +75,54 @@ describe('a malha das ruas', () => {
 
 describe('a terra que o povo aplaina', () => {
   it('fica no plano no meio e volta ao natural longe dali', () => {
-    const a = new Aterros(80000, () => 1);
-    a.por([{ g: 0, tipo: -1, x: 0, z: 0, h: 20, gx: 0, gz: 0, raio: 50, feito: 1 }]);
+    const a = new Aterros(
+      80000,
+      () => 1,
+      () => 33,
+      () => -Infinity,
+    );
+    a.por([{ g: 0, tipo: 1, x: 0, z: 0, h: 20, gx: 0, gz: 0, raio: 50, feito: 1 }]);
     expect(a.aplicar(5, 5, 33, () => 500, 0)).toBeCloseTo(20, 3);
     expect(a.aplicar(300, 0, 33, () => 500, 0)).toBe(33);
     const rampa = a.aplicar(66, 0, 33, () => 500, 0);
     expect(rampa).toBeGreaterThan(20);
     expect(rampa).toBeLessThan(33);
+  });
+});
+
+describe('um lago mais alto que a cidade', () => {
+  it('não fica pendurado: em volta dele a terra desce devagar, em toda a margem', () => {
+    // Um lago comprido a 40 m, num chão que já era baixo a leste.
+    const noLago = (x: number, z: number) => Math.abs(x) < 20 && Math.abs(z) < 300;
+    const chao = (x: number, z: number) =>
+      noLago(x, z) ? 40 : x > 0 ? Math.max(5, 41 - (x - 20) * 0.2) : 41;
+    const a = new Aterros(
+      80000,
+      () => 1,
+      chao,
+      (x, z) => (noLago(x, z) ? 40 : -Infinity),
+    );
+    const malhaDali: Malha = { x: 150, z: 0, lx: 1, rot: 0 };
+    a.por([
+      {
+        g: 0,
+        tipo: -1,
+        x: 150,
+        z: 0,
+        h: 0,
+        gx: 0,
+        gz: 0,
+        raio: 60,
+        feito: 1,
+        malha: malhaDali,
+        quadras: [codigo(0, 0), codigo(0, 1), codigo(0, -1)],
+      },
+    ]);
+    for (let z = -280; z <= 280; z += 20)
+      for (const x of [30, 40, -40]) {
+        const h = a.aplicar(x, z, chao(x, z), () => 500, 0);
+        expect(40 - h).toBeLessThan(5);
+      }
   });
 });
 

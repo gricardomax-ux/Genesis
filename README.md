@@ -137,11 +137,11 @@ No Android, abra o link no Chrome e use **⋮ → Adicionar à tela inicial** (o
 - **Atualização: a cadeia, da escrita às cidades.** O povo pode chegar a escrita, contas e medidas, ferro, estradas, moinho, templo, mercado, muralha, vela, sobrado, fonte e remédio, cada um na sua hora ou nunca.
   - Cada invenção é uma linha em `sim/cultura/invencoes.ts` (o que pede, quem costuma ter a ideia, o que muda na vida) e cada lugar de trabalho uma linha em `shared/lugares.ts` (receita, o que se gasta e o que sai dali). A simulação completa, os povos distantes, o cartão e a tela leem as mesmas tabelas.
   - **Cidades sem limite:** o jogo acompanha uma parte da gente pessoa por pessoa; o resto é contado e vive na mesma medida (`sim/cidade.ts`). A aldeia que cresce vira vila, cidade e metrópole.
-  - **Estradas:** ligam povos que se dão bem, abertas pedaço a pedaço por quem trabalha nelas, com pontes sobre os rios (`sim/mundo/estradas.ts`).
+  - **Estradas:** ligam povos que se dão bem, abertas pedaço a pedaço por quem trabalha nelas (`sim/mundo/estradas.ts`). O traçado (`sim/mundo/tracar.ts`) sai da ponta de uma rua, só faz curva larga, foge de ladeira e margem, cruza o rio no lugar estreito e entra na estrada que já existe em vez de correr ao lado dela. A altura do piso, os cortes, os aterros e as pontes são acertados para a rede inteira (`sim/mundo/rede.ts`).
   - **Costumes novos:** festa num dia certo, casar na frente de todos, conselho, mercador e moeda de metal.
 - **Atualização: a cadeia, do vidro ao trem.** Vidro, papel, imprensa, pólvora, lente, relógio, ciência, vacina, navio, mina, aço, vapor, fábrica e trem.
   - Treze construções novas, com gente trabalhando, fumaça e partes que se mexem (`render/industria-geo.ts`). O relógio da torre marca a hora do mundo.
-  - Carroças passam pelas estradas prontas. Quando os dois lados sabem fazer trem, o povo prega trilhos ao lado da estrada, e o trem passa a ir e voltar (`render/trafego-mesh.ts`).
+  - Carroças passam pelas estradas prontas. Quando os dois lados sabem fazer trem, o povo abre uma linha própria, de estação a estação na beira das cidades, e o trem passa a ir e voltar (`render/trafego-mesh.ts`).
   - A roupa segue a técnica: pele, pano na cintura, túnica cosida (ferro) e camisa, calça ou vestido (fábrica).
   - Correção: em cidade murada, o caminho até a água ignorava a muralha, e muita gente morria de sede parada junto dela. Agora os caminhos passam pelos portões (`sim/mundo/campo-murado.ts`).
 - **Atualização: a cadeia, da eletricidade até hoje.** Eletricidade, lâmpada, telégrafo, telefone, petróleo, motor, carro, trator, avião, concreto, prédio, rádio, televisão, antibiótico, plástico, energia nuclear, foguete, computador, satélite, internet, celular e energia solar.
@@ -153,7 +153,7 @@ No Android, abra o link no Chrome e use **⋮ → Adicionar à tela inicial** (o
   - Correção: onde as muralhas de duas cidades se cruzavam, quem ficava no meio ia e voltava até morrer de sede.
 - **Atualização: cidades com ruas.** Quem inventa a rua risca uma malha em volta da praça e deixa para trás o que era do acampamento.
   - Ruas, calçadas, quarteirões, lotes e parques seguem a mesma conta na simulação e na tela (`shared/tracado.ts`); o povo abre, calça e asfalta trecho a trecho (`sim/mundo/urbe.ts`), e a cidade cresce um quarteirão por vez, com ponte sobre rio estreito.
-  - Terraplenagem: o povo corta morro e aterra baixada (`shared/aterros.ts`); a altura do chão muda para todos.
+  - Terraplenagem: o povo corta morro e aterra baixada (`shared/aterros.ts`); a altura do chão muda para todos. A cidade inteira fica num chão quase plano, sem morro sobrando no meio, e as encostas em volta descem suaves até as ruas.
   - Totem, cerca, cabana, poço, tear e outros somem quando algo melhor já é de todo dia. Na cidade, a fogueira vira coreto, o celeiro vira armazém e a esteira vira banca de feira (`render/urbano-geo.ts`, `render/ruas-mesh.ts`).
   - Cada construção tem o próprio lote; `tests/urbe.test.ts` confere que nada fica em cima de nada.
 - **Desempenho.** Só vai para a placa de vídeo o que a câmera vê (`render/peneira.ts`), com uma forma simples para o que está longe, e cada ponto das malhas é calculado uma vez só (`render/malha-leve.ts`). Se o fps cai de 50, o jogo corta sozinho um pouco de detalhe e de nitidez, e devolve quando há folga.

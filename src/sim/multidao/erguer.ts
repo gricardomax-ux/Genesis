@@ -14,7 +14,7 @@ import {
   ROCA_CHEIA,
   TipoConstrucao,
 } from '../mundo/construcoes';
-import { beiraDaEstrada } from '../mundo/estradas';
+import { beiraDaEstrada, lugarDaEstacao } from '../mundo/estradas';
 import { leste } from '../mundo/geo';
 import { abrirObra, concluir, deposito } from '../obras';
 import { planoAntigo } from '../planejar';
@@ -219,6 +219,10 @@ export function erguerDoPovo(s: Simulacao, g: number, tipo: number, i: number): 
   if (tipo === TipoConstrucao.Poste) {
     const l = beiraDaEstrada(s, g, raioDoPovo(s, g));
     return l ? pronta(s, tipo, l[0], l[1], g, i) : -1;
+  }
+  if (tipo === TipoConstrucao.Estacao) {
+    const l = lugarDaEstacao(s, g);
+    return l ? pronta(s, tipo, l.x, l.z, g, i) : -1;
   }
   const longe = tipo === TipoConstrucao.Roca || tipo === TipoConstrucao.Tumulo;
   const ate = raioDaCidade(s.tamanho(g));

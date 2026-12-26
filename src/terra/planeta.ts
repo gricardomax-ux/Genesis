@@ -7,13 +7,13 @@ import { astros, horaSolar } from '../shared/astros';
 import { calorDoClima, estacaoNoLugar } from '../sim/mundo/terra-lugar';
 import type { TipoClima } from '../shared/poderes';
 import { dataDoTempo, type DataMundo } from '../shared/calendario';
-import { type Aterro, RAMPA } from '../shared/aterros';
+import { type Aterro, type Faixa, RAMPA } from '../shared/aterros';
 import { Ancora } from './ancora';
 import { baixarTerra, IMAGEM_LUA } from './baixar';
 import { ChaoTerra } from './chao';
 import { compactar, LARGURA, paraGlobo, paraMapa, Terra, type DadosTerra, type TerraCompacta } from './dados';
 import { DetalhesTerra } from './detalhes';
-import { encolhe, RAIO, referencia, Z_MAX } from './esfera';
+import { encolhe, noGlobo, RAIO, referencia, Z_MAX } from './esfera';
 import { DIST_LUA, Espaco } from './espaco';
 import { Escolha } from './escolha';
 import { materialTerra } from './material';
@@ -263,18 +263,38 @@ export class Planeta {
   }
 
   /** O povo cortou morros e aterrou baixadas: refaz o chão só onde ele mudou. */
-  mexerNaTerra(lista: Aterro[]): boolean {
+  mexerNaTerra(lista: Aterro[], faixas: Faixa[]): boolean {
     const antes = this.aterros;
     const chave = (a: Aterro) => `${a.g}:${a.tipo}:${Math.round(a.x)}:${Math.round(a.z)}`;
     this.aterros = new Map(lista.map((a) => [chave(a), a]));
     const areas: [number, number, number][] = [];
     for (const [k, a] of new Map([...antes, ...this.aterros])) {
       const [v, n] = [antes.get(k), this.aterros.get(k)];
-      if (v && n && v.raio === n.raio && v.h === n.h && v.feito === n.feito) continue;
-      areas.push([a.x, a.z, Math.max(v?.raio ?? 0, n?.raio ?? 0) + RAMPA]);
+      if (v && n && v.raio === n.raio && v.h === n.h && v.quadras?.length === n.quadras?.length) continue;
+      areas.push([a.x, a.z, Math.max(v?.raio ?? 0, n?.raio ?? 0) + (a.tipo < 0 ? RAMPA : 40)]);
     }
+    // Das estradas, só os pedaços que mudaram de lugar ou de altura.
+    const antigas = this.pernas;
+    this.pernas = new Set();
+    for (const { pts, h } of faixas)
+      for (let k = 1; k < h.length; k++)
+        this.pernas.add(
+          [pts[k * 2 - 2], pts[k * 2 - 1], pts[k * 2], pts[k * 2 + 1], h[k - 1] * 4, h[k] * 4]
+            .map(Math.round)
+            .join(),
+        );
+    for (const [a, b] of [
+      [antigas, this.pernas],
+      [this.pernas, antigas],
+    ])
+      for (const p of a)
+        if (!b.has(p)) {
+          const [x, z] = p.split(',').map(Number);
+          areas.push([x, z, 32]);
+        }
     if (!areas.length) return false;
     this.terra.aterros.por(lista);
+    this.terra.aterros.porFaixas(faixas);
     this.ancora.esquecer();
     this.chao.refazer(areas);
     this.mato.refazer();
@@ -282,6 +302,7 @@ export class Planeta {
     return true;
   }
   private aterros = new Map<string, Aterro>();
+  private pernas = new Set<string>();
   /** Falso até o primeiro piso do mundo aberto chegar. */
   aberto = false;
 
@@ -334,18 +355,22 @@ export class Planeta {
   }
 
   /** Um caminho do mapa nos lugares da cena; os pontos longe demais viram NaN. */
-  caminhoNaCena(pts: number[]): Float32Array {
+  caminhoNaCena(pts: number[], h: number[] = []): { pts: Float32Array; ys?: Float32Array } {
     const s = new Float32Array(pts.length).fill(NaN);
+    const ys = h.length ? new Float32Array(h.length) : undefined;
     const v = new THREE.Vector3();
     const ex = encolhe(this.ancora.z);
     for (let k = 0; k < pts.length; k += 2) {
       const [x, z] = [pts[k], pts[k + 1]];
       if (Math.abs(z - this.ancora.z) > PERTO_DA_ANCORA) continue;
       if (Math.abs(this.dx(this.ancora.x, x)) * ex > PERTO_DA_ANCORA) continue;
-      this.ancora.naCena(x, z, v);
+      if (ys) {
+        noGlobo(x, z, h[k / 2], v).applyMatrix4(this.ancora.daqui);
+        ys[k / 2] = v.y;
+      } else this.ancora.naCena(x, z, v);
       [s[k], s[k + 1]] = [v.x, v.z];
     }
-    return s;
+    return { pts: s, ys };
   }
 
   /** Até onde, em volta da âncora, uma pessoa ainda aparece nesta altura da câmera. */

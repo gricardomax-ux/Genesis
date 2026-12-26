@@ -4,7 +4,7 @@
  * muralha. Quem sabe mexer na terra corta os morros e aterra as baixadas até a cidade ficar no plano.
  */
 import { lancarNaAgua } from '../ia/jangada';
-import type { Aterro } from '../../shared/aterros';
+import { type Aterro, RAMPA } from '../../shared/aterros';
 import { SEGUNDOS_POR_ANO } from '../../shared/calendario';
 import { lugarDe, LUGARES, vagasFixas } from '../../shared/lugares';
 import { efeitosDe, ehMoradia, type Plano } from '../../shared/plano';
@@ -36,7 +36,7 @@ import type { Simulacao } from '../simulacao';
 import { type Grupo, mudarAcampamento } from '../social/grupos';
 import { limparLugar } from './arvores';
 import { ehBarco, ehVolta, MAIOR_RAIO, RAIO_MURALHA, TipoConstrucao as Tc } from './construcoes';
-import { cortarNaCidade } from './estradas';
+import { cortarNaCidade, trilhoEm } from './estradas';
 import { dist, leste } from './geo';
 
 export interface Tracado {
@@ -103,10 +103,23 @@ export const foraDasRuas = (s: Simulacao, g: number): number => {
   return t ? t.raio * 0.72 + 6 : 0;
 };
 
+/** Até onde vai a maior de todas: duas que se juntaram passam do tamanho que uma sozinha teria. */
+const maiores = new WeakMap<Simulacao, { versao: number; raio: number }>();
+function maiorRaio(s: Simulacao): number {
+  const versao = s.versaoRuas + s.comRuas * 1e7;
+  let m = maiores.get(s);
+  if (m?.versao !== versao) {
+    let raio = MAIOR_CIDADE;
+    for (const g of s.grupos) if (g.ativo && g.tracado) raio = Math.max(raio, g.tracado.raio);
+    maiores.set(s, (m = { versao, raio }));
+  }
+  return m!.raio;
+}
+
 /** As cidades com ruas que alcançam este ponto. */
 export function cidadesPerto(s: Simulacao, x: number, z: number, folga: number): Grupo[] {
   return s
-    .gruposPerto(x, z, MAIOR_CIDADE + folga)
+    .gruposPerto(x, z, maiorRaio(s) + folga)
     .filter((g) => g.ativo && g.tracado && dist(g.x, g.z, x, z) < g.tracado.raio + folga + 2);
 }
 
@@ -244,6 +257,9 @@ export function ondeFica(tipo: number): Onde {
     case Tc.Fonte:
     case Tc.TorreDoRelogio:
       return 'praca';
+    // Fica na beira da cidade, onde passa o trem.
+    case Tc.Estacao:
+      return 'solto';
     case Tc.Poste:
       return 'rua';
     case Tc.Pilha:
@@ -269,7 +285,7 @@ export function ondeFica(tipo: number): Onde {
 /** Perto da praça, pela distância em que o povo procura por eles. */
 const JUNTO = new Set<number>([Tc.Celeiro, Tc.Deposito, Tc.Pilha, Tc.Forno, Tc.Poco, Tc.Tear, Tc.Moenda]);
 /** Barulho e fumaça ficam nas quadras de fora. */
-const AFASTADO = new Set<number>([Tc.Fabrica, Tc.Moinho, Tc.Vidraria, Tc.Papelaria, Tc.Posto, Tc.Estacao]);
+const AFASTADO = new Set<number>([Tc.Fabrica, Tc.Moinho, Tc.Vidraria, Tc.Papelaria, Tc.Posto]);
 const NA_PRACA: [number, number, number][] = [
   [-13, 0, 0],
   [13, 0, 0],
@@ -447,10 +463,21 @@ function serve(s: Simulacao, m: Malha, i: number, j: number, aplaina: boolean): 
     const [x, z] = daMalha(m, (i + a) * QU, (j + b) * QV);
     if (!s.chaoSeco(x, z, 5) || !s.nav.passavel(x, z)) return false;
     // Morro que a cidade já cortou não atrapalha mais.
-    const h = !s.globo ? s.nav.altura(x, z) : s.globo.terra[aplaina ? 'altura' : 'natural'](x, z);
+    const h = !s.globo ? s.nav.altura(x, z) : s.globo.terra[aplaina ? 'semEstradas' : 'natural'](x, z);
     [min, max] = [Math.min(min, h), Math.max(max, h)];
   }
-  return max - min < (aplaina ? 26 : 9);
+  return max - min < (aplaina ? 40 : 9);
+}
+
+/** Este quarteirão ficaria em cima do de outro povo? Na mesma malha, só se for o mesmo quarteirão. */
+function emOutra(s: Simulacao, g: number, m: Malha, i: number, j: number, folga = 9): boolean {
+  const [x, z] = daMalha(m, i * QU, j * QV);
+  return cidadesPerto(s, x, z, 50).some((o) => {
+    if (o.id === g) return false;
+    const t = o.tracado!;
+    if (t.malha.x === m.x && t.malha.z === m.z) return indice(t).quadras.has(codigo(i, j));
+    return PONTAS.some(([a, b]) => dentro(t, ...daMalha(m, (i + a) * QU, (j + b) * QV), folga));
+  });
 }
 
 /** O melhor jeito de deitar a malha em volta do povo: mais quarteirões secos e planos perto do meio. */
@@ -465,7 +492,8 @@ function riscar(s: Simulacao, g: Grupo, aplaina: boolean): { malha: Malha; praca
       for (let b = j - 1; b <= j + 1; b++) {
         const [x, z] = daMalha(malha, a * QU, b * QV);
         const v = dist(x, z, g.x, g.z);
-        if (v < d && serve(s, malha, a, b, aplaina) && cidadeEm(s, x, z, 20) < 0) [d, melhor] = [v, [a, b]];
+        if (v < d && serve(s, malha, a, b, aplaina) && !emOutra(s, g.id, malha, a, b))
+          [d, melhor] = [v, [a, b]];
       }
     if (melhor) return { malha, praca: melhor };
   }
@@ -485,7 +513,7 @@ function riscar(s: Simulacao, g: Grupo, aplaina: boolean): { malha: Malha; praca
       [-26, -26],
     ]) {
       const malha: Malha = { x: g.x + a * lx, z: g.z + b, lx, rot: (r / 6) * Math.PI - Math.PI / 2 };
-      if (!serve(s, malha, 0, 0, aplaina)) continue;
+      if (!serve(s, malha, 0, 0, aplaina) || emOutra(s, g.id, malha, 0, 0)) continue;
       let n = 1 - Math.hypot(a, b) * 0.02;
       for (let i = -2; i <= 2; i++)
         for (let j = -2; j <= 2; j++)
@@ -536,7 +564,7 @@ function porQuadra(s: Simulacao, g: Grupo, t: Tracado, i: number, j: number): vo
   // O que não tinha achado lugar tenta de novo.
   for (const l of LUGARES) s.semFonte.delete(chaveSemVaga(g.id, l.tipo));
   const vizinhas = s
-    .gruposPerto(g.x, g.z, 2 * MAIOR_CIDADE)
+    .gruposPerto(g.x, g.z, MAIOR_CIDADE + maiorRaio(s))
     .filter((o) => o.id !== g.id && o.tracado?.malha.x === t.malha.x && o.tracado.malha.z === t.malha.z);
   const novas = ruasEmVolta(i, j).filter(
     (r) =>
@@ -560,8 +588,6 @@ function porQuadra(s: Simulacao, g: Grupo, t: Tracado, i: number, j: number): vo
       c.remover(k);
     else if (c.tipo[k] === Tc.Tumulo) levarTumulo(s, g, t, k);
   });
-  cortarNaCidade(s, g.id);
-  s.versaoVias++;
   s.versaoRuas++;
 }
 
@@ -583,6 +609,9 @@ export function enterrarFora(s: Simulacao, g: number, x: number, z: number, rot:
   if (t) porTumulo(s, s.grupos[g], t, g, 0, rot, uid);
 }
 
+export const mesmaMalha = (a: Tracado, b: Tracado): boolean =>
+  a.malha.x === b.malha.x && a.malha.z === b.malha.z;
+
 /** As ruas do povo `de` passam a ser de `para`, se seguem a mesma malha. */
 export function juntarRuas(s: Simulacao, de: Grupo, para: Grupo): void {
   const [a, b] = [de.tracado, para.tracado];
@@ -594,7 +623,10 @@ export function juntarRuas(s: Simulacao, de: Grupo, para: Grupo): void {
   for (let k = s.vias.length - 1; k >= 0; k--) if (s.vias[k].a === s.vias[k].b) s.vias.splice(k, 1);
   s.versaoVias++;
   s.versaoRuas++;
-  if (a.malha.x !== b.malha.x || a.malha.z !== b.malha.z) return;
+  if (!mesmaMalha(a, b)) {
+    cortarNaCidade(s, para.id);
+    return;
+  }
   const tem = new Set(b.quadras);
   b.quadras.push(...a.quadras.filter((q) => !tem.has(q)));
   const ruas = new Set([...b.ruas, ...b.fila]);
@@ -609,6 +641,7 @@ export function juntarRuas(s: Simulacao, de: Grupo, para: Grupo): void {
     for (const [x, y] of PONTAS)
       b.raio = Math.max(b.raio, Math.hypot((i + x) * QU - pu, (j + y) * QV - pv) + CALCADA);
   }
+  cortarNaCidade(s, para.id);
 }
 
 /** Os mortos descansam fora das ruas. */
@@ -691,7 +724,7 @@ function proximaQuadra(
   let melhor: { q: [number, number]; ponte: number[] } | null = null;
   let nota = MAIOR_CIDADE - QU / 2;
   const vizinhos = s
-    .gruposPerto(g.x, g.z, 2 * MAIOR_CIDADE)
+    .gruposPerto(g.x, g.z, MAIOR_CIDADE + maiorRaio(s))
     .filter((o) => o.id !== g.id && o.ativo && o.aldeia);
   for (const q of t.quadras) {
     const [i, j] = deCodigo(q);
@@ -732,19 +765,20 @@ function proximaQuadra(
 function livreDeOutros(s: Simulacao, g: number, t: Tracado, i: number, j: number): boolean {
   const c = s.construcoes;
   const [x, z] = daMalha(t.malha, i * QU, j * QV);
-  // Só vale a rua de outra malha: na mesma, os quarteirões não se cruzam.
-  for (const o of cidadesPerto(s, x, z, 40)) {
-    const mesma = o.tracado!.malha.x === t.malha.x && o.tracado!.malha.z === t.malha.z;
-    if (o.id === g) continue;
-    if (mesma ? indice(o.tracado!).quadras.has(codigo(i, j)) : dentro(o.tracado!, x, z, 24)) return false;
-  }
+  if (emOutra(s, g, t.malha, i, j)) return false;
   for (const k of s.muralhas) {
     if (c.grupo[k] === g || !c.ativo[k]) continue;
     if (Math.abs(dist(x, z, c.x[k], c.z[k]) - RAIO_MURALHA) < 36) return false;
   }
+  const noQuarteirao = (px: number, pz: number, r: number) => {
+    const [u, v] = naMalha(t.malha, px, pz);
+    return Math.abs(u - i * QU) < QU / 2 + r && Math.abs(v - j * QV) < QV / 2 + r;
+  };
+  if (trilhoEm(s, x, z, (px, pz) => noQuarteirao(px, pz, CALCADA + 3))) return false;
   let livre = true;
   c.perto(x, z, 50, (k) => {
     const t2 = c.oQueE(k);
+    if (t2 === Tc.Estacao && noQuarteirao(c.x[k], c.z[k], CALCADA + 7)) livre = false;
     if (PASSAGEIRO.has(t2) || t2 === Tc.Tumulo || ehVolta(t2)) return;
     // O que é do próprio povo sai e é erguido mais longe.
     if (c.grupo[k] === g && !ehBarco(t2)) return;
@@ -871,23 +905,25 @@ function aplainar(s: Simulacao, g: Grupo, t: Tracado, ate: number): void {
   t.terra = Math.min(t.raio + 6, ate);
   if (!s.globo) return;
   let a = s.aterros.find((q) => q.g === g.id && q.tipo < 0);
-  if (!a) s.aterros.push((a = { g: g.id, tipo: -1, ...plano(s, g.x, g.z, 125), raio: 0, feito: 0 }));
+  if (!a) s.aterros.push((a = { g: g.id, tipo: -1, x: g.x, z: g.z, h: 0, gx: 0, gz: 0, raio: 0, feito: 0 }));
   // De pouco em pouco, para não refazer o chão a cada pá de terra.
-  if (Math.floor(t.terra / 5) === Math.floor(antes / 5) && t.terra < t.raio + 6 && a.feito) return;
+  if (Math.floor(t.terra / 15) === Math.floor(antes / 15) && t.terra < t.raio + 6 && a.feito) return;
   a.raio = t.terra;
   a.feito = 1;
+  [a.x, a.z] = [g.x, g.z];
+  [a.malha, a.quadras] = [t.malha, t.quadras.slice()];
   mexeuNaTerra(s, a);
 }
 
-const RAMPA_NAV = 40;
 export function mexeuNaTerra(s: Simulacao, a: Aterro): void {
+  const longe = a.tipo < 0 ? RAMPA : 40;
   s.globo!.terra.aterros.por(s.aterros);
-  s.globo!.esquecer(a.x, a.z, a.raio + RAMPA_NAV);
+  s.globo!.esquecer(a.x, a.z, a.raio + longe);
   for (const o of s.gruposPerto(a.x, a.z, a.raio + 700)) o.campo = null;
   // Onde o corte virou barranco não dá para plantar nem prender bicho.
   const { terra } = s.globo!;
   const c = s.construcoes;
-  c.perto(a.x, a.z, a.raio + RAMPA_NAV, (k) => {
+  c.perto(a.x, a.z, a.raio + longe, (k) => {
     if (c.tipo[k] !== Tc.Roca && c.tipo[k] !== Tc.Curral) return;
     const [x, z] = [c.x[k], c.z[k]];
     const l = 3 * leste(z);
@@ -897,6 +933,9 @@ export function mexeuNaTerra(s: Simulacao, a: Aterro): void {
     );
     if (sobe / 6 > 0.38) c.remover(k);
   });
+  // As estradas que chegam ali acompanham o chão novo.
+  s.terraMexida = true;
+  s.mexidos.push([a.x, a.z, a.raio + longe + 8]);
   s.versaoAterros++;
 }
 
@@ -936,8 +975,8 @@ function plano(
   const det = cxx * czz - cxz * cxz;
   let [gx, gz] = det > 1 ? [(cxh * czz - czh * cxz) / det, (czh * cxx - cxh * cxz) / det] : [0, 0];
   const incl = Math.hypot(gx, gz);
-  const limite = raio > 60 ? 0.05 : 0.01;
-  if (incl > limite) [gx, gz] = [(gx * limite) / incl, (gz * limite) / incl];
+  const LIMITE = 0.01;
+  if (incl > LIMITE) [gx, gz] = [(gx * LIMITE) / incl, (gz * LIMITE) / incl];
   return { x, z, h: sh / n - (gx * sx + gz * sz) / n, gx, gz };
 }
 
@@ -1040,6 +1079,7 @@ export function avancarCidade(s: Simulacao, g: number, f: Folego): void {
     return m;
   });
   // Um quarteirão novo quando os lotes estão acabando.
+  const tinha = t.quadras.length;
   const quer = Math.max(5, Math.ceil(t.quadras.length * 0.4)) + f.lotes + Math.min(velhas.length, 60);
   for (let v = 0; v < 80 && (!t.fila.length || f.rua === Infinity); v++) {
     if (lotesVazios(s, g, t, quer) >= quer) break;
@@ -1048,6 +1088,7 @@ export function avancarCidade(s: Simulacao, g: number, f: Folego): void {
     porQuadra(s, grupo, t, ...q.q);
     t.fila.push(...q.ponte.filter((r) => !t.fila.includes(r) && !t.ruas.includes(r)));
   }
+  if (t.quadras.length > tinha) cortarNaCidade(s, g);
   if (aplaina && t.terra < t.raio + 6 && f.terra) {
     if (!t.terra)
       s.evento('descoberta', `${grupo.nome} começou a cortar os morros para a cidade ficar no plano.`);
@@ -1103,6 +1144,10 @@ const vagas = (s: Simulacao, k: number): number => {
 export function urbanizar(s: Simulacao): void {
   soltarBarcos(s);
   const dia = Math.floor(s.tempo / 600);
+  if (dia % 10 === 7) {
+    desmancharSobrepostas(s);
+    limparOrfas(s);
+  }
   s.comRuas = 0;
   for (const g of s.grupos) {
     if (!g.ativo) {
@@ -1128,6 +1173,36 @@ export function urbanizar(s: Simulacao): void {
         mudancas: 0,
         lotes: 0,
       });
+  }
+}
+
+/** Povoado que riscou as ruas em cima das de uma cidade maior desiste delas (ver riscar). */
+function desmancharSobrepostas(s: Simulacao): void {
+  const c = s.construcoes;
+  for (const g of s.grupos) {
+    const t = g.ativo ? g.tracado : null;
+    if (!t || t.quadras.length > 4) continue;
+    const maior = cidadesPerto(s, g.x, g.z, t.raio + 50).some(
+      (o) => o.id !== g.id && (o.tracado!.quadras.length - t.quadras.length || g.id - o.id) > 0,
+    );
+    if (!maior || !t.quadras.some((q) => emOutra(s, g.id, t.malha, ...deCodigo(q), -4))) continue;
+    g.tracado = null;
+    s.versaoRuas++;
+    c.perto(g.x, g.z, t.raio + 40, (k) => {
+      if (c.grupo[k] === g.id && !PASSAGEIRO.has(c.tipo[k]) && cidadeEm(s, c.x[k], c.z[k], 2) >= 0)
+        c.remover(k);
+    });
+  }
+}
+
+/** Prédio que ficou sozinho no campo, longe das ruas do povo dele, é demolido. */
+function limparOrfas(s: Simulacao): void {
+  const c = s.construcoes;
+  for (let k = 0; k < c.usados; k++) {
+    if (!c.ativo[k] || c.tipo[k] === Tc.Obra || ondeFica(c.tipo[k]) !== 'lote') continue;
+    const g = s.grupos[c.grupo[k]];
+    if (!g?.ativo || !g.tracado || cidadeEm(s, c.x[k], c.z[k], 8) >= 0) continue;
+    if (dist(c.x[k], c.z[k], g.x, g.z) > raioDoPovo(s, g.id) + 60) c.remover(k);
   }
 }
 

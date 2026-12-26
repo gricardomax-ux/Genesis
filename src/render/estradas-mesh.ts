@@ -1,6 +1,6 @@
 /**
- * Estradas, pontes e trilhos: uma fita que acompanha o relevo de ponta a ponta. Onde há água embaixo, a
- * fita sobe num arco de pedra. Quem passa por elas (carroças, carros, trens) anda aqui também.
+ * Estradas, pontes e trilhos: uma fita contínua, na altura que a simulação acertou. Onde não há terra
+ * embaixo, ela vira ponte. Quem passa por elas (carroças, carros, trens) anda aqui também.
  */
 import * as THREE from 'three';
 import { pintar } from './cenario-mesh';
@@ -8,17 +8,29 @@ import { juntar } from './formas';
 import { Tx } from './materiais';
 import { materialNatural } from './texturas';
 
-/** Uma estrada já com os lugares da cena. Um ponto que está longe demais vem como NaN. */
-export interface ViaNaCena {
-  piso: number;
-  /** Até onde já tem asfalto por cima (0 a 1). */
-  asfalto?: number;
-  trilho: number;
+/** Uma linha já com os lugares da cena. Um ponto que está longe demais vem como NaN. */
+export interface LinhaNaCena {
+  /** x, z de cada ponto. */
+  pts: Float32Array;
+  /** Altura do piso em cada um; sem ela, a estrada acompanha o chão e sobe só nas pontes. */
+  ys?: Float32Array;
+}
+
+/** Quem passa por um caminho: o movimento dele. */
+export interface Movimento {
   gente: number;
+  /** 0 nada, 1 carroça, 2 carro. */
   anda: number;
   /** É rua de cidade, desenhada à parte (ver RuasMesh). */
   rua?: boolean;
-  pts: Float32Array;
+}
+
+export interface TrechoNaCena extends LinhaNaCena {
+  trem: boolean;
+  liso: boolean;
+}
+export interface RotaNaCena extends LinhaNaCena, Movimento {
+  trem: boolean;
 }
 
 /** Amostra da fita: centro, para que lado vai, altura e se é ponte. */
@@ -32,21 +44,21 @@ export interface Passo {
   ponte: boolean;
 }
 export interface Caminho {
-  via: ViaNaCena;
+  via: Movimento;
   passos: Passo[];
-  /** Linha do trem, quando já dá para ir de uma ponta à outra. */
+  /** A linha, se é de trem. */
   trem?: Passo[];
 }
 
-/** Ver Piso em sim/mundo/estradas.ts. */
-const ASFALTO = 1;
-const LARGO = [3.2, 5.4];
-const COR = ['#8b8374', '#55534f'];
+/** Meia largura da pista: de pedra e de asfalto. */
+const MEIA = [1.8, 2.75];
+/** De um ponto a outro, para quem anda e para o desenho (m). */
 const PASSO = 2;
+const PASSO_DESENHO = 3;
 /** Quadrado do índice de estradas (m). */
 const CASA = 24;
-/** Do meio da estrada ao meio do trilho (m). */
-const LADO_TRILHO = 6.5;
+/** De um pilar ao outro, em passos do desenho. */
+const VAO = 6;
 
 export class EstradasMesh {
   readonly grupo = new THREE.Group();
@@ -68,25 +80,25 @@ export class EstradasMesh {
 
   /** Altura do tabuleiro da ponte em (x, z), ou -Infinity. */
   pisoEm(x: number, z: number): number {
-    for (const p of this.pontes) if ((p.x - x) ** 2 + (p.z - z) ** 2 < 4.5) return p.y;
+    for (const p of this.pontes) if ((p.x - x) ** 2 + (p.z - z) ** 2 < 7) return p.y;
     return -Infinity;
   }
 
   /** Alguma estrada passa a menos de 4 m daqui? */
-  passaEm(x: number, z: number): boolean {
+  passaEm(x: number, z: number, perto = 4): boolean {
     const l = this.trechos.get(Math.floor(x / CASA) * 1e5 + Math.floor(z / CASA));
     if (!l) return false;
     for (let k = 0; k < l.length; k += 4) {
       const [ax, az, bx, bz] = [l[k], l[k + 1], l[k + 2], l[k + 3]];
       const [ux, uz] = [bx - ax, bz - az];
       const t = Math.max(0, Math.min(1, ((x - ax) * ux + (z - az) * uz) / (ux * ux + uz * uz || 1)));
-      if ((ax + ux * t - x) ** 2 + (az + uz * t - z) ** 2 < 16) return true;
+      if ((ax + ux * t - x) ** 2 + (az + uz * t - z) ** 2 < perto * perto) return true;
     }
     return false;
   }
   /** Os trechos de estrada que passam em cada quadrado (ou a menos de 4 m dele). */
   private readonly trechos = new Map<number, number[]>();
-  private porTrechos(vias: ViaNaCena[]): void {
+  private porTrechos(vias: TrechoNaCena[]): void {
     this.trechos.clear();
     for (const { pts } of vias)
       for (let k = 2; k < pts.length; k += 2) {
@@ -102,8 +114,8 @@ export class EstradasMesh {
       }
   }
 
-  receber(vias: ViaNaCena[]): void {
-    this.porTrechos(vias);
+  receber(trechos: TrechoNaCena[], rotas: RotaNaCena[]): void {
+    this.porTrechos(trechos.filter((v) => !v.trem));
     for (const { malha } of this.pedacos) {
       this.grupo.remove(malha);
       malha.geometry.dispose();
@@ -111,31 +123,23 @@ export class EstradasMesh {
     this.pedacos.length = 0;
     this.pontes = [];
     this.caminhos.length = 0;
-    for (const v of vias) {
-      const passos = this.andar(v);
-      for (const trecho of partes(passos)) {
-        if (trecho.length < 3) continue;
-        const caminho: Caminho = { via: v, passos: trecho };
-        this.caminhos.push(caminho);
+    for (const v of trechos)
+      for (const t of partes(this.andar(v, PASSO_DESENHO))) {
+        if (t.length < 2) continue;
+        for (const p of t) if (p.ponte) this.pontes.push(p);
         const l: THREE.BufferGeometry[] = [];
-        const lisos = v.piso === ASFALTO ? trecho.length : Math.floor(trecho.length * (v.asfalto ?? 0));
-        if (lisos > 1) this.fita(l, trecho.slice(0, lisos), ASFALTO);
-        if (lisos < trecho.length - 1) this.fita(l, trecho.slice(Math.max(0, lisos - 1)), v.piso);
-        this.pontesDe(l, trecho, LARGO[lisos ? ASFALTO : v.piso] / 2);
-        if (v.trilho > 0) {
-          const n = Math.floor(trecho.length * v.trilho);
-          const t: THREE.BufferGeometry[] = [];
-          const linha = this.aoLado(trecho.slice(0, n));
-          if (linha.length > 2) {
-            this.trilhos(t, linha);
-            this.pontesDe(t, linha, 1.5);
-          }
-          if (v.trilho >= 1) caminho.trem = linha;
-          this.por(t, true);
-        }
+        if (v.trem) {
+          const dormentes: THREE.BufferGeometry[] = [];
+          this.trilhos(l, dormentes, t);
+          this.por(dormentes, true);
+        } else this.pista(l, t, v.liso);
         this.por(l, false);
       }
-    }
+    for (const v of rotas)
+      for (const passos of partes(this.andar(v, PASSO)))
+        if (passos.length > 2) this.caminhos.push({ via: v, passos, trem: v.trem ? passos : undefined });
+    // Quem já cobria este chão antes não vale mais.
+    this.porTrechos(trechos);
   }
 
   private por(l: THREE.BufferGeometry[], miudo: boolean): void {
@@ -154,40 +158,57 @@ export class EstradasMesh {
     }
   }
 
-  /** Um ponto a cada dois metros, até onde ela foi aberta. */
-  private andar(v: ViaNaCena): (Passo | null)[] {
+  /** Um ponto a cada `passo` metros, até onde ela foi aberta. */
+  private andar({ pts, ys }: LinhaNaCena, passo: number): (Passo | null)[] {
     const out: (Passo | null)[] = [];
-    const n = v.pts.length / 2;
+    const n = pts.length / 2;
     let resto = 0;
-    for (let k = 1; k < n; k++) {
-      const [x0, z0, x1, z1] = [v.pts[k * 2 - 2], v.pts[k * 2 - 1], v.pts[k * 2], v.pts[k * 2 + 1]];
-      const d = Math.hypot(x1 - x0, z1 - z0);
-      if (Number.isNaN(d)) {
-        if (out[out.length - 1]) out.push(null);
-        continue;
-      }
-      const [dx, dz] = [(x1 - x0) / d, (z1 - z0) / d];
-      for (; resto < d; resto += PASSO) {
-        const [x, z] = [x0 + dx * resto, z0 + dz * resto];
-        const chao = this.altura(x, z);
+    const por = (x: number, z: number, dx: number, dz: number, y: number) => {
+      const chao = this.altura(x, z);
+      if (ys) out.push({ x, z, lx: dz, lz: -dx, y, ponte: y > chao + 0.55 });
+      else {
         const ponte = this.molhado(x, z);
         out.push({ x, z, lx: dz, lz: -dx, y: ponte ? this.superficie(x, z) : chao, ponte });
       }
+    };
+    for (let k = 1; k < n; k++) {
+      const [x0, z0, x1, z1] = [pts[k * 2 - 2], pts[k * 2 - 1], pts[k * 2], pts[k * 2 + 1]];
+      const d = Math.hypot(x1 - x0, z1 - z0);
+      if (Number.isNaN(d)) {
+        if (out[out.length - 1]) out.push(null);
+        resto = 0;
+        continue;
+      }
+      if (d < 0.01) continue;
+      const [dx, dz] = [(x1 - x0) / d, (z1 - z0) / d];
+      const y = (m: number) => (ys ? ys[k - 1] + ((ys[k] - ys[k - 1]) * m) / d : 0);
+      for (; resto < d; resto += passo) por(x0 + dx * resto, z0 + dz * resto, dx, dz, y(resto));
       resto -= d;
+      // A ponta exata, para emendar com a rua ou com a estrada seguinte.
+      if (k === n - 1 && passo - resto > 0.4) por(x1, z1, dx, dz, y(d));
     }
-    return this.erguerPontes(out);
+    // De lado, cada ponto olha para a média das retas em volta: a curva não tem quinas.
+    const lados = out.map((p, k) => {
+      const [a, b] = [out[k - 1] ?? p, out[k + 1] ?? p];
+      return p && a && b ? [a.lx + p.lx * 2 + b.lx, a.lz + p.lz * 2 + b.lz] : [0, 0];
+    });
+    out.forEach((p, k) => {
+      const d = Math.hypot(...(lados[k] as [number, number]));
+      if (p && d > 0.01) [p.lx, p.lz] = [lados[k][0] / d, lados[k][1] / d];
+    });
+    return ys ? out : this.erguerPontes(out, passo);
   }
 
   /** O tabuleiro passa acima da água e desce até a terra numa rampa que carroça e trem vencem. */
-  private erguerPontes(l: (Passo | null)[], sempre = false): (Passo | null)[] {
-    const RAMPA = 0.13 * PASSO;
+  private erguerPontes(l: (Passo | null)[], passo: number): (Passo | null)[] {
+    const RAMPA = 0.13 * passo;
     for (let ini = 0; ini < l.length; ini++) {
       if (!l[ini]) continue;
       let fim = ini;
       while (l[fim + 1]) fim++;
       const t = l.slice(ini, fim + 1) as Passo[];
       ini = fim;
-      if (!sempre && !t.some((p) => p.ponte)) continue;
+      if (!t.some((p) => p.ponte)) continue;
       const chao = t.map((p) => p.y);
       for (let k = 0; k < t.length; k++) {
         if (!t[k].ponte) continue;
@@ -205,127 +226,212 @@ export class EstradasMesh {
       t.forEach((p, k) => {
         p.y = Math.max(chao[k], Math.min(p.y, chao[0] + k * 0.5, chao[n] + (n - k) * 0.5));
         p.ponte = p.y > chao[k] + 0.3 || (p.ponte && k > 0 && k < n);
-        if (p.ponte) this.pontes.push(p);
       });
     }
     return l;
   }
 
-  private fita(
+  /**
+   * Uma peça comprida que segue o caminho, emendada de ponta a ponta. `corte`: o desenho dela visto de
+   * frente, em metros para o lado e para cima do piso.
+   */
+  private peca(
     l: THREE.BufferGeometry[],
     t: Passo[],
-    piso: number,
-    meia = LARGO[piso] / 2,
-    cor = COR[piso],
-    tx = piso ? Tx.Asfalto : Tx.Cantaria,
+    corte: [number, number][],
+    cor: string,
+    tx: Tx,
+    quando: (p: Passo, q: Passo, k: number) => boolean = () => true,
   ): void {
     const pos: number[] = [];
-    const COLS = 4;
-    const em = (p: Passo, c: number): [number, number, number] => {
-      const u = ((c / COLS) * 2 - 1) * meia;
-      const [x, z] = [p.x + p.lx * u, p.z + p.lz * u];
-      // Abaulada no meio, com a beirada entrando no chão.
-      const borda = c === 0 || c === COLS ? -0.12 : 0.07;
-      return [x, p.ponte ? p.y : Math.max(this.altura(x, z), p.y - 1.2) + borda, z];
-    };
-    for (let k = 0; k + 1 < t.length; k++)
-      for (let c = 0; c < COLS; c++) {
-        const [a, b, d, e] = [em(t[k], c), em(t[k], c + 1), em(t[k + 1], c), em(t[k + 1], c + 1)];
+    for (let k = 0; k + 1 < t.length; k++) {
+      const [p, q] = [t[k], t[k + 1]];
+      if (!quando(p, q, k)) continue;
+      const em = (r: Passo, [u, y]: [number, number]) => [r.x + r.lx * u, r.y + y, r.z + r.lz * u];
+      for (let c = 0; c + 1 < corte.length; c++) {
+        const [a, b, d, e] = [em(p, corte[c]), em(p, corte[c + 1]), em(q, corte[c]), em(q, corte[c + 1])];
         pos.push(...a, ...b, ...d, ...b, ...e, ...d);
       }
+    }
+    if (!pos.length) return;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.computeVertexNormals();
     l.push(pintar(g, cor, tx));
-    if (piso === 1) {
-      // Faixa tracejada no meio.
-      const f: THREE.BufferGeometry[] = [];
-      for (let k = 0; k + 1 < t.length; k += 3) {
-        const [p, q] = [t[k], t[k + 1]];
-        const g2 = new THREE.BufferGeometry();
-        const v = (r: Passo, u: number) => [r.x + r.lx * u, em(r, 2)[1] + 0.03, r.z + r.lz * u];
-        const [a, b, c, d] = [v(p, -0.08), v(p, 0.08), v(q, -0.08), v(q, 0.08)];
-        g2.setAttribute(
-          'position',
-          new THREE.Float32BufferAttribute([...a, ...b, ...c, ...b, ...d, ...c], 3),
+  }
+
+  private pista(l: THREE.BufferGeometry[], t: Passo[], liso: boolean): void {
+    const m = MEIA[liso ? 1 : 0];
+    const seco = (p: Passo, q: Passo) => !p.ponte || !q.ponte;
+    const ponte = (p: Passo, q: Passo) => p.ponte || q.ponte;
+    const [cor, tx] = liso ? (['#52504d', Tx.Asfalto] as const) : (['#8b8374', Tx.Cantaria] as const);
+    this.peca(
+      l,
+      t,
+      [
+        [-m, 0.04],
+        [0, 0.09],
+        [m, 0.04],
+      ],
+      cor,
+      tx,
+    );
+    // O acostamento de terra batida desce até entrar no chão.
+    for (const s of [-1, 1])
+      this.peca(
+        l,
+        t,
+        [
+          [s * m, 0.035],
+          [s * (m + 0.8), -0.03],
+          [s * (m + 1.6), -0.6],
+        ],
+        liso ? '#8d8069' : '#86775c',
+        Tx.Areia,
+        seco,
+      );
+    if (liso) {
+      for (const s of [-1, 1])
+        this.peca(
+          l,
+          t,
+          [
+            [s * (m - 0.32), 0.065],
+            [s * (m - 0.2), 0.062],
+          ],
+          '#cfccc2',
+          Tx.Liso,
         );
-        g2.computeVertexNormals();
-        f.push(pintar(g2, '#d9c98a'));
-      }
-      if (f.length) l.push(juntar(f));
+      // Nas pontas ela encontra outra pista: ali não há risca no meio.
+      this.peca(
+        l,
+        t,
+        [
+          [-0.07, 0.115],
+          [0.07, 0.115],
+        ],
+        '#d9c98a',
+        Tx.Liso,
+        (_p, _q, k) => k % 3 === 0 && k > 2 && k < t.length - 4,
+      );
     }
+    this.ponte(l, t, m + 0.3, liso ? '#a9a69d' : '#938a7a', liso ? Tx.Concreto : Tx.Cantaria, ponte, true);
   }
 
-  /** Muretas, lajes e pilares embaixo de cada trecho sobre a água. */
-  private pontesDe(l: THREE.BufferGeometry[], t: Passo[], meia: number): void {
-    for (let k = 0; k + 1 < t.length; k++) {
-      const [p, q] = [t[k], t[k + 1]];
-      if (!p.ponte && !q.ponte) continue;
-      const longo = Math.hypot(q.x - p.x, q.z - p.z, q.y - p.y) + 0.06;
-      const giro = Math.atan2(q.x - p.x, q.z - p.z);
-      const sobe = -Math.atan2(q.y - p.y, Math.hypot(q.x - p.x, q.z - p.z));
-      const [x, y, z] = [(p.x + q.x) / 2, (p.y + q.y) / 2, (p.z + q.z) / 2];
-      const por = (larg: number, alto: number, u: number, dy: number, cor: string) => {
-        const g = new THREE.BoxGeometry(larg, alto, longo).translate(u, dy, 0).rotateX(sobe).rotateY(giro);
-        l.push(pintar(g.translate(x, y, z), cor, Tx.Cantaria));
-      };
-      por(meia * 2 + 0.5, 0.5, 0, -0.27, '#8f8779');
-      for (const s of [-1, 1]) por(0.3, 0.75, s * (meia + 0.12), 0.3, '#a0988a');
-      if (k % 4 === 0) {
-        const fundo = Math.min(this.altura(p.x, p.z), p.y - 0.5) - 0.8;
-        const alto = p.y - 0.4 - fundo;
-        const g = new THREE.BoxGeometry(meia * 2 + 0.3, alto, 1).rotateY(giro);
-        l.push(pintar(g.translate(p.x, fundo + alto / 2, p.z), '#8a8274', Tx.Cantaria));
+  /** Tabuleiro, muretas e pilares de uma ponte; em terra seca e alta, de um viaduto. */
+  private ponte(
+    l: THREE.BufferGeometry[],
+    t: Passo[],
+    m: number,
+    cor: string,
+    tx: Tx,
+    quando: (p: Passo, q: Passo) => boolean,
+    mureta: boolean,
+  ): void {
+    if (!t.some((p) => p.ponte)) return;
+    this.peca(
+      l,
+      t,
+      [
+        [-m, 0.03],
+        [-m, -0.35],
+        [-m + 0.7, -0.75],
+        [m - 0.7, -0.75],
+        [m, -0.35],
+        [m, 0.03],
+      ],
+      cor,
+      tx,
+      quando,
+    );
+    if (mureta)
+      for (const s of [-1, 1])
+        this.peca(
+          l,
+          t,
+          [
+            [s * (m - 0.28), 0],
+            [s * (m - 0.24), 0.72],
+            [s * m, 0.72],
+            [s * m, -0.1],
+          ],
+          cor,
+          tx,
+          quando,
+        );
+    let desde = 0;
+    t.forEach((p) => {
+      if (!p.ponte) {
+        desde = 0;
+        return;
       }
-    }
-  }
-
-  /** A linha do trem corre ao lado da estrada, começa e acaba em terra seca e tem as próprias pontes. */
-  private aoLado(t: Passo[]): Passo[] {
-    let l = t.map((p): [number, number] => [p.x + p.lx * LADO_TRILHO, p.z + p.lz * LADO_TRILHO]);
-    // Trem não faz curva de esquina.
-    for (let n = 0; n < 6; n++)
-      l = l.map((p, k) => {
-        const [a, b] = [l[k - 1], l[k + 1]];
-        return a && b ? [(a[0] + p[0] * 2 + b[0]) / 4, (a[1] + p[1] * 2 + b[1]) / 4] : p;
-      });
-    while (l.length && this.molhado(...l[0])) l.shift();
-    while (l.length && this.molhado(...l[l.length - 1])) l.pop();
-    const linha = l.map(([x, z], k): Passo => {
-      const [a, b] = [l[Math.max(0, k - 1)], l[Math.min(l.length - 1, k + 1)]];
-      const d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-      const ponte = this.molhado(x, z);
-      const y = ponte ? this.superficie(x, z) : this.altura(x, z);
-      return { x, z, lx: (b[1] - a[1]) / d, lz: -(b[0] - a[0]) / d, y, ponte };
-    });
-    return this.erguerPontes(linha, true) as Passo[];
-  }
-
-  private trilhos(l: THREE.BufferGeometry[], t: Passo[]): void {
-    this.fita(l, t, 0, 1.5, '#7d776b', Tx.Terra);
-    for (let k = 0; k + 1 < t.length; k++) {
-      const [p, q] = [t[k], t[k + 1]];
-      const [yp, yq] = [p.y + 0.12, q.y + 0.12];
-      const giro = Math.atan2(q.x - p.x, q.z - p.z);
-      const longo = Math.hypot(q.x - p.x, q.z - p.z, yq - yp) + 0.05;
-      const sobe = -Math.atan2(yq - yp, Math.hypot(q.x - p.x, q.z - p.z));
-      const cx = (p.x + q.x) / 2;
-      const cz = (p.z + q.z) / 2;
-      const por = (g: THREE.BufferGeometry, cor: string, tx: Tx) =>
+      if (desde++ % VAO !== VAO >> 1) return;
+      const chao = this.altura(p.x, p.z);
+      const fundo = chao - 1.6;
+      const alto = p.y - 0.7 - fundo;
+      if (p.y - chao < 1.1) return;
+      const giro = Math.atan2(-p.lz, p.lx);
+      const pilar = (larg: number, h: number, grosso: number, u: number, y: number) =>
         l.push(
           pintar(
-            g
-              .rotateX(sobe)
-              .rotateY(giro)
-              .translate(cx, (yp + yq) / 2, cz),
+            new THREE.BoxGeometry(larg, h, grosso).translate(u, y, 0).rotateY(giro).translate(p.x, 0, p.z),
             cor,
             tx,
           ),
         );
-      for (const s of [-1, 1])
-        por(new THREE.BoxGeometry(0.09, 0.13, longo).translate(s * 0.72, 0.1, 0), '#7b7672', Tx.Metal);
-      for (const s of [-0.5, 0.5])
-        por(new THREE.BoxGeometry(2.3, 0.11, 0.26).translate(0, -0.01, s), '#5a4433', Tx.Madeira);
+      for (const s of [-1, 1]) pilar(0.75, alto, 0.75, s * (m - 1.05), fundo + alto / 2);
+      pilar(m * 2 - 0.5, 0.45, 0.95, 0, p.y - 0.95);
+    });
+  }
+
+  private trilhos(l: THREE.BufferGeometry[], dormentes: THREE.BufferGeometry[], t: Passo[]): void {
+    // Onde a estrada cruza, os trilhos ficam embutidos no piso dela.
+    const cruza = new Set(t.filter((p) => !p.ponte && this.passaEm(p.x, p.z, 3.4)));
+    const livre = (p: Passo, q: Passo) => !cruza.has(p) && !cruza.has(q);
+    this.peca(
+      l,
+      t,
+      [
+        [-2.5, -0.5],
+        [-1.45, 0.08],
+        [1.45, 0.08],
+        [2.5, -0.5],
+      ],
+      '#8a8378',
+      Tx.Areia,
+      (p, q) => livre(p, q) && (!p.ponte || !q.ponte),
+    );
+    this.ponte(l, t, 1.7, '#77756f', Tx.Metal, (p, q) => p.ponte || q.ponte, false);
+    for (const s of [-1, 1])
+      this.peca(
+        l,
+        t,
+        [
+          [s * 0.68, 0.1],
+          [s * 0.68, 0.27],
+          [s * 0.77, 0.27],
+          [s * 0.77, 0.1],
+        ],
+        '#8d8884',
+        Tx.Metal,
+      );
+    for (let k = 0; k + 1 < t.length; k++) {
+      const [p, q] = [t[k], t[k + 1]];
+      if (!livre(p, q)) continue;
+      const giro = Math.atan2(-p.lz, p.lx);
+      const n = Math.round(Math.hypot(q.x - p.x, q.z - p.z) / 0.75);
+      for (let c = 0; c < n; c++) {
+        const f = (c + 0.5) / n;
+        dormentes.push(
+          pintar(
+            new THREE.BoxGeometry(2.4, 0.12, 0.24)
+              .rotateY(giro)
+              .translate(p.x + (q.x - p.x) * f, p.y + (q.y - p.y) * f + 0.1, p.z + (q.z - p.z) * f),
+            '#5f4a38',
+            Tx.Madeira,
+          ),
+        );
+      }
     }
   }
 }

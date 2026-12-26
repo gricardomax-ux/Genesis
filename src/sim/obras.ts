@@ -3,7 +3,7 @@
  * nela, e a construção sobe do chão conforme o que já foi trazido e feito. Também cuida do monte de
  * materiais do acampamento.
  */
-import { rumoDaEstrada } from './mundo/estradas';
+import { lugarDaEstacao, rumoDaEstrada } from './mundo/estradas';
 import { M, MATERIAIS, quantos, RECEITAS, type Etapa } from '../shared/materiais';
 import { lugarDe, LUGARES_POR_TIPO, LONGE_DA_CIDADE, alcanceDe } from '../shared/lugares';
 import {
@@ -80,6 +80,12 @@ export function abrirObra(
   let vira = rot;
   let sai: number[] = [];
   const procurar = (raio: number): [number, number] | null => {
+    if (tipo === TipoConstrucao.Estacao) {
+      const l = lugarDaEstacao(s, g);
+      if (!l) return null;
+      vira = l.rot;
+      return [l.x, l.z];
+    }
     if (naRua) {
       const l = acharLote(s, g, tipo, raio, [x, z]);
       if (!l) return null;

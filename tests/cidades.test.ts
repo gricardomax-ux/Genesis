@@ -111,7 +111,6 @@ describe('cidades', () => {
       a: 0,
       b: 1,
       piso: 0,
-      trilho: false,
       pts: [0, 0, 100, 0, 100, 50],
       ate: [0, 100, 150],
       feito: 1,

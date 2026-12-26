@@ -17,7 +17,8 @@ import { temPlano } from '../shared/plano';
 import { CAMA } from './ia/acoes/sobrevivencia';
 import { conferirObra } from './obras';
 import { K } from './cultura/conhecimentos';
-import { abrirFaixa, comprimento } from './mundo/estradas';
+import { abrirFaixa, comprimento, refazerRede } from './mundo/estradas';
+import { acertarEstradas } from './mundo/rede';
 import { planoAntigo } from './planejar';
 import { Fase, N_ACOES } from './pessoas/pessoas';
 import { costumesDeAntes } from './cultura/costumes';
@@ -26,6 +27,12 @@ import { Simulacao } from './simulacao';
 
 /** Partes que vêm da configuração ou são recalculadas: ficam de fora da foto. */
 const FORA = new Set([
+  'faixas',
+  'versaoVias',
+  'versaoRede',
+  'terraMexida',
+  'mexidos',
+  'cortar',
   'muralhas',
   'portoes',
   'murados',
@@ -301,8 +308,17 @@ export function restaurar(config: ConfigMundo, foto: Foto, terra?: Terra): Simul
   s.grupos.forEach((g, k) => (s.grupos[k] = { ...GRUPO_NOVO, ...g }));
   if (longe) s.multidao.restaurar(longe, s.pessoas);
   verGruposCheios(s);
+  // Antes, cada cidade tinha um plano inclinado em vez de quarteirões aplainados.
+  for (const a of s.aterros) {
+    const t = a.tipo < 0 && !a.quadras ? s.grupos[a.g]?.tracado : null;
+    if (t) [a.malha, a.quadras] = [t.malha, t.quadras.slice()];
+  }
   s.globo?.terra.aterros.por(s.aterros);
   if (semRuas) ruasDeAntes(s);
+  // Antes da rede, o trilho corria ao lado da estrada, e nenhuma delas tinha altura própria.
+  const antiga = s.vias.length && (s.vias.some((v) => 'trilho' in v) || s.vias.every((v) => !v.h));
+  if (s.globo && antiga) refazerRede(s);
+  else acertarEstradas(s);
   s.versaoGrupos++;
   if (semRelogio) s.atualizarRelogio();
   if (semPlanos) darPlanos(s);

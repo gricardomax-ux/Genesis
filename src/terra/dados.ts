@@ -220,7 +220,12 @@ const suave = (a: number, b: number, v: number) => {
 export class Terra {
   private readonly ruido = new RuidoSimplex(new Rng('terra'));
   /** O que o povo cortou e aterrou. */
-  readonly aterros = new Aterros(LARGURA, (z) => 1 / Math.max(0.05, Math.cos((z * 2 * Math.PI) / LARGURA)));
+  readonly aterros = new Aterros(
+    LARGURA,
+    (z) => 1 / Math.max(0.05, Math.cos((z * 2 * Math.PI) / LARGURA)),
+    (x, z) => this.natural(x, z),
+    (x, z) => (this.temLago(x, z) && this.costa(x, z) <= 6 ? this.natural(x, z) : -Infinity),
+  );
 
   constructor(readonly d: TerraCompacta) {}
 
@@ -314,7 +319,12 @@ export class Terra {
     return this.medir(x, z, false);
   }
 
-  private medir(x: number, z: number, comAterro: boolean): number {
+  /** O chão das cidades e das obras, sem os cortes das estradas. */
+  semEstradas(x: number, z: number): number {
+    return this.medir(x, z, !this.aterros.vazio, false);
+  }
+
+  private medir(x: number, z: number, comAterro: boolean, comFaixas = true): number {
     x -= Math.round(x / LARGURA) * LARGURA;
     const beira = this.costa(x, z);
     const nivel = subir(this.ponto(this.d.lagos, x, z) * 5);
@@ -326,9 +336,18 @@ export class Terra {
     // Na emenda do mapa os morrinhos somem, para os dois lados se encontrarem.
     const forca = (0.5 + Math.min(5, real * 0.0022)) * suave(0, 200, LARGURA / 2 - Math.abs(x));
     h += (this.morro(x, z, 95) * 0.65 + this.morro(x, z, 34) * 0.35 + 0.25) * forca * (0.15 + 0.85 * seco);
-    h = nivel + (Math.max(nivel > 0 ? nivel : 0.4, h) - nivel) * suave(0, 24, beira);
+    // Só a margem fica acima do lago; mais longe, o chão pode descer.
+    const margem = nivel > 0 ? nivel - Math.max(0, beira - 24) * 0.2 : 0.4;
+    h = nivel + (Math.max(margem, h) - nivel) * suave(0, 24, beira);
     if (!comAterro) return h;
-    return this.aterros.aplicar(x, z, h, () => Math.min(beira, -this.rio(x, z)), nivel + 0.6);
+    return this.aterros.aplicar(
+      x,
+      z,
+      h,
+      () => Math.min(beira, -this.rio(x, z)),
+      nivel > 0 && beira > 30 ? 0.6 : nivel + 0.6,
+      comFaixas,
+    );
   }
 }
 

@@ -42,6 +42,8 @@ export interface RuasNaCena {
   /** A que está sendo aberta agora, e até onde (0 a 1). */
   abrindo: number;
   feito: number;
+  /** Onde as estradas entram: esquina (u, v) e para que lado elas saem (du, dv). */
+  saidas: number[][];
   /** 0 = pedra, 1 = com carros e luz elétrica. */
   moderna: boolean;
 }

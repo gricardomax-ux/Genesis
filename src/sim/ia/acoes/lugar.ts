@@ -41,11 +41,11 @@ const trabalhoEm = (s: Simulacao, k: number): Trabalho | undefined =>
     ? DO_CHAO[chaoPorFazer(s, k - NO_CHAO) ?? ('nada' as 'rua')]
     : k >= NA_VIA
       ? s.vias[k - NA_VIA]?.feito < 1
-        ? ABRIR_ESTRADA
+        ? s.vias[k - NA_VIA].trem
+          ? POR_TRILHO
+          : ABRIR_ESTRADA
         : s.vias[k - NA_VIA]?.melhora
-          ? s.vias[k - NA_VIA].melhora === 'trilho'
-            ? POR_TRILHO
-            : ASFALTAR
+          ? ASFALTAR
           : undefined
       : k >= 0 && s.construcoes.ativo[k]
         ? lugarDe(s.construcoes.tipo[k])?.trabalho
