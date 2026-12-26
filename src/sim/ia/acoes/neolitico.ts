@@ -1,3 +1,4 @@
+import { lugarDaRoca } from '../../mundo/campos';
 import { foraDasRuas } from '../../mundo/urbe';
 import { dist, dx, leste } from '../../mundo/geo';
 import type { Simulacao } from '../../simulacao';
@@ -81,7 +82,16 @@ export const plantar: DefAcao = {
     const precisaNova = roca < 0 || (s.tempo - c.aux[roca] < 300 && contarRocas(s, g) < maxRocas(s, g));
     if (precisaNova) {
       // Abre uma roça nova num ponto passável perto do acampamento.
-      for (let t = 0; t < 8; t++) {
+      const l = lugarDaRoca(s, g);
+      if (l) {
+        roca = c.criar(TipoConstrucao.Roca, l.x, l.z, g, 0, l.rot, p.uid[i]);
+        if (roca >= 0) {
+          c.aux[roca] = s.tempo;
+          s.rocasDoGrupo(g).push(roca);
+          s.versaoAparencia++;
+        }
+      }
+      for (let t = 0; t < 8 && !l; t++) {
         const ang = s.rng.entre(0, Math.PI * 2);
         const alem = foraDasRuas(s, g);
         const d = alem + s.rng.entre(alem ? 4 : 24, 50);

@@ -28,6 +28,7 @@ import { terminouObra } from './ia/acoes/trabalho';
 import { irAJangada, jangadaLivre } from './ia/jangada';
 import { chegarNaFonte, colher, materialNoLugar, olharParaObra, Tarefa } from './ia/oficio';
 import { alvoValido, envolver, fazerAqui, irAoAnimal, irAPessoa, terminar } from './ia/util';
+import { CAIS, vagaNoCais } from './mundo/sitios';
 import { ehBarco, RAIO_CONSTRUCAO, TipoConstrucao } from './mundo/construcoes';
 import { dist, leste, rumoAte } from './mundo/geo';
 import {
@@ -330,7 +331,8 @@ function naFrente(s: Simulacao, i: number, tipo: TipoConstrucao): [number, numbe
   const g = s.grupos[p.bando[i]];
   const noAcampamento = g && dist(g.x, g.z, x, z) < 40;
   // Barco longe da água não serve para nada.
-  if (ehBarco(tipo) && !(s.campoAgua.distanciaEm(x, z) < 14)) return null;
+  if (CAIS[tipo] && !vagaNoCais(s, p.bando[i], tipo)) return null;
+  if (ehBarco(tipo) && !CAIS[tipo] && !(s.campoAgua.distanciaEm(x, z) < 14)) return null;
   return s.cabe(tipo, x, z, noAcampamento ? g : undefined) ? [x, z] : null;
 }
 
@@ -399,7 +401,10 @@ export function comecarOficio(s: Simulacao, i: number, e: Encarnado, id: string)
       if (naFrente(s, i, tipo)) {
         tarefa(Acao.Construir, 6);
         p.tarefa[i] = Tarefa.Marcar;
-      } else if (ehBarco(tipo)) e.aviso = 'Isso se faz em chão seco, na beira da água.';
+      } else if (ehBarco(tipo))
+        e.aviso = CAIS[tipo]
+          ? 'Barco deste tamanho precisa de cais, com lugar livre para encostar.'
+          : 'Isso se faz em chão seco, na beira da água.';
       else e.aviso = 'Aqui não dá: o chão é torto, molhado ou já tem algo.';
       return true;
     }

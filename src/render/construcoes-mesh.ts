@@ -28,6 +28,7 @@ import { Forma, PADRAO, type Plano } from '../shared/plano';
 import { type Casa, PecasMesh } from './pecas-mesh';
 import { acompanharChao, AMBIENTE, materialNatural, RUIDO } from './texturas';
 import { pintar } from './cenario-mesh';
+import { CALADO_CARGUEIRO } from './porto-geo';
 import { TipoConstrucao as Tc } from '../shared/construcoes-tipos';
 import { LUGARES } from '../shared/lugares';
 import { aparencia, DESENHOS, Urbano } from './lugares-geo';
@@ -64,12 +65,13 @@ const CANOA = 25;
 const N_TIPOS = 26;
 const MURALHA = Tc.Muralha;
 const VELEIRO = Tc.Veleiro;
-const BARCOS = new Set<number>([JANGADA, CANOA, VELEIRO, Tc.Caravela]);
+const BARCOS = new Set<number>([JANGADA, CANOA, VELEIRO, Tc.Caravela, Tc.Cargueiro]);
 const CALADO: Record<number, number> = {
   [JANGADA]: CALADO_JANGADA,
   [CANOA]: CALADO_CANOA,
   [VELEIRO]: CALADO_VELEIRO,
   [Tc.Caravela]: CALADO_CARAVELA,
+  [Tc.Cargueiro]: CALADO_CARGUEIRO,
 };
 /** Quem está usando leva junto (ver PessoasMesh). */
 const DE_LEVAR = new Set([CARRINHO, ARADO]);
@@ -77,7 +79,7 @@ const DE_LEVAR = new Set([CARRINHO, ARADO]);
 const ERGUIDAS = new Set<number>([
   ...[JANGADA, FORNO, TEAR, MOENDA, POCO, CARRINHO, ARADO, CANOA],
   ...LUGARES.map((l) => l.tipo),
-  ...Array.from({ length: 14 }, (_, k) => Urbano.Coreto + k),
+  ...Array.from({ length: 15 }, (_, k) => Urbano.Coreto + k),
 ]);
 /** Quanto cada uma ocupa em volta, para apoiar no ponto mais baixo (1 = 2,2 m). */
 const PE: Record<number, number> = {
@@ -90,7 +92,7 @@ const PE: Record<number, number> = {
   [CARRINHO]: 0,
   [ARADO]: 0,
   ...Object.fromEntries(LUGARES.map((l) => [l.tipo, l.pe])),
-  ...Object.fromEntries(Array.from({ length: 14 }, (_, k) => [Urbano.Coreto + k, 1])),
+  ...Object.fromEntries(Array.from({ length: 15 }, (_, k) => [Urbano.Coreto + k, 1])),
 };
 /** Tipos desenhados peça por peça, conforme o plano de quem fez (ver PecasMesh). */
 const DE_PECAS = new Set([1, 2, 4, 11, 12]);
@@ -948,7 +950,8 @@ export class ConstrucoesMesh {
       const urbana = dados[k + 7] >= 128;
       const acabamento = dados[k + 7] & 127;
       const comum = emObra ? dados[k + 6] : dados[k];
-      const tipo = aparencia(comum, urbana, sorte(Math.round(dados[k + 1] * 3 + dados[k + 2] * 7)));
+      const visto = aparencia(comum, urbana, sorte(Math.round(dados[k + 1] * 3 + dados[k + 2] * 7)));
+      const tipo = visto === Tc.Porto && acabamento & 1 ? Urbano.Porto : visto;
       const plano = this.planos.get(dados[k + 8]) ?? PADRAO[tipo];
       if (DE_PECAS.has(tipo)) {
         const [x, z, rot] = [dados[k + 1], dados[k + 2], dados[k + 4]];
@@ -986,6 +989,9 @@ export class ConstrucoesMesh {
       let y = this.altura(x, z);
       const larga = PE[tipo] ?? 1;
       for (const [dx, dz] of BASE) y = Math.min(y, this.altura(x + dx * larga, z + dz * larga));
+      // O cais e o trapiche se medem pela água, uns metros à frente.
+      if (comum === Tc.Porto || comum === Tc.Trapiche)
+        y = this.superficie(x + Math.sin(dados[k + 4]) * 9, z + Math.cos(dados[k + 4]) * 9);
       let e = 1;
       if (tipo === PILHA) {
         if (valor < 2) continue;

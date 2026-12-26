@@ -220,7 +220,7 @@ class Cidade {
     for (const q of d.quadras) {
       const p = doPedaco(...deCodigo(q));
       p.quadras.push(q);
-      p.chave += `|q${q}`;
+      p.chave += `|q${q}${d.industria.includes(q) ? 'i' : ''}`;
     }
     for (const [k, p] of this.pedacos)
       if (l.get(k)?.chave !== p.chave) {
@@ -397,9 +397,10 @@ class Cidade {
     return this.dados.moderna ? ['#aba69b', Tx.Concreto] : ['#a79f8e', Tx.Cantaria];
   }
 
-  private jeito(i: number, j: number): 'praca' | 'parque' | 'centro' | 'jardim' {
+  private jeito(i: number, j: number): 'praca' | 'parque' | 'centro' | 'jardim' | 'industria' {
     const { praca, moderna } = this.dados;
     if (i === praca[0] && j === praca[1]) return 'praca';
+    if (this.dados.industria.includes(codigo(i, j))) return 'industria';
     if (ehParque(i, j)) return 'parque';
     const d = Math.abs(i - praca[0]) + Math.abs(j - praca[1]);
     return d <= (moderna ? 2 : 1) || sorte(i * 7.3 + j * 3.1) < 0.25 ? 'centro' : 'jardim';
@@ -429,9 +430,15 @@ class Cidade {
         } else if (jeito === 'parque') {
           const caminho = a === 7 || a === 8 || b === 4 || b === 5;
           if (!borda) [cor, material] = caminho ? ['#b7a27c', Tx.Areia] : ['#69883f', Tx.Capim];
+        } else if (jeito === 'industria') {
+          // Pátio de carga: piso gasto, com o caminho dos caminhões mais escuro.
+          const u = Math.abs(Math.abs((us[a] + us[a + 1]) / 2) - MU / 2);
+          if (!borda)
+            [cor, material] = u < 4 && vs[b] > 0 ? ['#6f6b64', Tx.Asfalto] : ['#8a857a', Tx.Concreto];
         } else if (jeito === 'jardim' && !borda) [cor, material] = ['#738a48', Tx.Capim];
         l.quadro(p(a, b), p(a + 1, b), p(a, b + 1), p(a + 1, b + 1), cor, material);
       }
+    if (jeito === 'industria') this.cercar(l, cu, cv, i * 31 + j * 17);
     // A borda desce até a terra: enquanto a rua do lado não existe, não fica um vão embaixo.
     const beira = (pts: [number, number][]) => {
       for (let k = 0; k + 1 < pts.length; k++)
@@ -442,6 +449,117 @@ class Cidade {
     beira(us.map((_, a) => [a, nv]));
     beira(vs.map((_, b) => [0, b]));
     beira(vs.map((_, b) => [nu, b]));
+  }
+
+  /** O muro da fábrica, com um portão largo para cada uma, e o que ela guarda no pátio. */
+  private cercar(l: Tintas, cu: number, cv: number, n: number): void {
+    const p = (u: number, v: number, y: number) => this.ponto(cu + u, cv + v, TERRENO + y);
+    /** Um bloco com a base no chão: meio, metade dos lados e de que altura a que altura. */
+    const bloco = (
+      u: number,
+      v: number,
+      a: number,
+      b: number,
+      y0: number,
+      y1: number,
+      cor: string,
+      tx: Tx,
+    ) => {
+      const c = [
+        [-a, -b],
+        [a, -b],
+        [a, b],
+        [-a, b],
+      ];
+      for (let k = 0; k < 4; k++) {
+        const [c0, c1] = [c[k], c[(k + 1) % 4]];
+        l.quadro(
+          p(u + c0[0], v + c0[1], y0),
+          p(u + c1[0], v + c1[1], y0),
+          p(u + c0[0], v + c0[1], y1),
+          p(u + c1[0], v + c1[1], y1),
+          cor,
+          tx,
+        );
+      }
+      l.quadro(p(u - a, v - b, y1), p(u + a, v - b, y1), p(u - a, v + b, y1), p(u + a, v + b, y1), cor, tx);
+    };
+    /** Tanque ou monte redondo; `topo`: quanto ele estreita em cima. */
+    const redondo = (u: number, v: number, r: number, alto: number, topo: number, cor: string, tx: Tx) => {
+      const N = 12;
+      const em = (k: number, raio: number, y: number) =>
+        p(u + Math.sin((k / N) * Math.PI * 2) * raio, v + Math.cos((k / N) * Math.PI * 2) * raio, y);
+      for (let k = 0; k < N; k++) {
+        l.quadro(
+          em(k, r, -0.1),
+          em(k + 1, r, -0.1),
+          em(k, r * topo, alto),
+          em(k + 1, r * topo, alto),
+          cor,
+          tx,
+        );
+        if (topo > 0.3)
+          l.quadro(
+            em(k, r * topo, alto),
+            em(k + 1, r * topo, alto),
+            p(u, v, alto + 0.3),
+            p(u, v, alto + 0.3),
+            cor,
+            tx,
+          );
+      }
+    };
+    const { moderna } = this.dados;
+    const [U, V] = [MU - 0.7, MV - 0.7];
+    const [cor, tx] = moderna ? (['#a39d90', Tx.Concreto] as const) : (['#9a6248', Tx.Tijolo] as const);
+    const muro = (u0: number, v0: number, u1: number, v1: number) => {
+      const passos = Math.max(1, Math.round(Math.hypot(u1 - u0, v1 - v0) / 4.2));
+      for (let k = 0; k < passos; k++) {
+        const f = (k + 0.5) / passos;
+        const [du, dv] = [Math.abs(u1 - u0) / passos / 2, Math.abs(v1 - v0) / passos / 2];
+        bloco(u0 + (u1 - u0) * f, v0 + (v1 - v0) * f, du || 0.11, dv || 0.11, -0.2, 1.5, cor, tx);
+      }
+      for (let k = 0; k <= passos; k++) {
+        const f = k / passos;
+        bloco(u0 + (u1 - u0) * f, v0 + (v1 - v0) * f, 0.19, 0.19, -0.2, 1.85, '#b9b1a1', Tx.Concreto);
+      }
+    };
+    muro(-U, -V, U, -V);
+    muro(-U, -V, -U, V);
+    muro(U, -V, U, V);
+    const g = MU / 2;
+    for (const [a, b] of [
+      [-U, -g - 3.2],
+      [-g + 3.2, g - 3.2],
+      [g + 3.2, U],
+    ])
+      muro(a, V, b, V);
+    muro(0, -V, 0, V - 6);
+    // Matéria-prima de um lado, produto do outro.
+    for (const s of [-1, 1]) {
+      const q = sorte(n + s * 3);
+      const canto = (d: number) => s * (U - d);
+      if (q < 0.4) {
+        redondo(canto(1.9), 9.3, 1.35, 1.5, 0.05, '#26252a', Tx.Silex);
+        redondo(canto(2.3), 6.6, 1.2, 1.2, 0.05, '#6e4a35', Tx.Terra);
+      } else if (q < 0.75) {
+        redondo(canto(1.8), 9.2, 1.2, 3.2, 1, '#aeb3b3', Tx.Chapa);
+        redondo(canto(1.8), 6.4, 1.2, 2.6, 1, '#9fa7a8', Tx.Chapa);
+      } else
+        for (let k = 0; k < 3; k++)
+          bloco(canto(1.6), 10.3 - k * 1.5, 0.95, 0.55, 0, 0.9, '#8c8f8c', Tx.Metal);
+      for (let k = 0; k < 5; k++)
+        bloco(
+          s * (1.4 + (k % 2) * 1.25),
+          7.2 - (k >> 1) * 1.25,
+          0.52,
+          0.52,
+          0,
+          0.85 + (k % 3 ? 0 : 0.8),
+          k % 2 ? '#94713f' : '#7d5d38',
+          Tx.Madeira,
+        );
+    }
   }
 
   /** Ruas em linha reta, para quem anda de carro ou carroça. */

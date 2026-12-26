@@ -277,6 +277,8 @@ export interface ViaVista {
   h: number[];
   /** Gente nas duas pontas, para o tanto de movimento que ela tem. */
   gente: number;
+  /** Postes de luz acompanham a estrada até a obra que fica no fim dela. */
+  fios: boolean;
 }
 
 /** Um pedaço de pista ou de trilho para desenhar. O que várias estradas dividem vem uma vez só. */

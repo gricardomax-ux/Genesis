@@ -35,6 +35,8 @@ export interface RuasNaCena {
   /** Quarteirão da praça. */
   praca: [number, number];
   quadras: number[];
+  /** Quais deles são do distrito industrial. */
+  industria: number[];
   gente: number;
   /** Ruas abertas, na ordem em que foram feitas, e quantas delas já têm asfalto. */
   ruas: number[];
@@ -151,6 +153,12 @@ export function lotesDe(i: number, j: number, raio: number): Lote[] {
     l.push({ u, v: cv - v, vira: Math.PI });
   }
   return l;
+}
+
+/** No distrito industrial cabem duas obras grandes por quarteirão, com um pátio na frente de cada uma. */
+export const PATIO = 3;
+export function lotesDaIndustria(i: number, j: number): Lote[] {
+  return [-1, 1].map((k) => ({ u: i * QU + k * (MU / 2), v: j * QV - PATIO, vira: 0 }));
 }
 
 /** O fundo dos lotes, no meio do quarteirão: poço, tear, carrinho, e outras coisas pequenas. */

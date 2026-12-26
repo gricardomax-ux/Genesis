@@ -17,6 +17,7 @@ import {
   geoVeleiro,
 } from './cidade-geo';
 
+import { CHAMINE_CARGUEIRO, geoCargueiro, geoPorto, geoPortoModerno, geoTrapiche } from './porto-geo';
 import {
   CUPULA,
   geoCanhao,
@@ -194,6 +195,9 @@ export const DESENHOS: Partial<Record<Tc, Desenho>> = {
   [Tc.Hospital]: { geo: geoHospital },
   [Tc.Canhao]: { geo: geoCanhao },
   [Tc.Caravela]: { geo: geoCaravela },
+  [Tc.Trapiche]: { geo: geoTrapiche },
+  [Tc.Porto]: { geo: geoPorto },
+  [Tc.Cargueiro]: { geo: geoCargueiro, fumaca: [{ em: CHAMINE_CARGUEIRO, sempre: true }] },
   [Tc.Usina]: {
     geo: geoUsina,
     fumaca: [
@@ -262,6 +266,8 @@ export const Urbano = {
   Escola: 81,
   CasaDeCura: 82,
   Ferraria: 83,
+  /** O porto de quem já tem luz elétrica. */
+  Porto: 84,
 } as const;
 /** Quantas aparências diferentes há de cada um. */
 const VARIEDADE: Partial<Record<number, [primeira: number, n: number]>> = {
@@ -299,6 +305,7 @@ Object.assign(DESENHOS, {
   [Urbano.Escola]: { geo: () => geoEscola(true) },
   [Urbano.CasaDeCura]: { geo: () => geoCasaDeCura(true) },
   [Urbano.Ferraria]: { ...DESENHOS[Tc.Ferraria], geo: () => geoFerraria(true) },
+  [Urbano.Porto]: { geo: geoPortoModerno },
   [Urbano.Caixotes]: { geo: geoCaixotes },
   [Urbano.Banca]: { geo: geoBanca },
   [Urbano.Sobrado]: {

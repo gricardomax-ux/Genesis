@@ -58,6 +58,10 @@ export interface Lugar {
   calor?: number;
   /** Barulhento ou grande demais: fica fora da cidade, entre estas distâncias do meio dela (m). */
   fora?: [number, number];
+  /** Só para quem já tem ruas: precisa delas para o que entra e o que sai. */
+  pedeRuas?: boolean;
+  /** Fica no distrito industrial, longe das casas. */
+  industria?: boolean;
   /** Só na beira da água. */
   naAgua?: boolean;
   /** Quem já sabe isto não ergue mais deste: há coisa melhor. */
@@ -235,6 +239,21 @@ export const LUGARES: Lugar[] = [
     sobre: 'Quem quiser entrar à força vai ter de passar por ela.',
   },
   {
+    tipo: Tc.Trapiche,
+    nome: 'trapiche',
+    o: 'o trapiche',
+    k: K.Vela,
+    raio: 3,
+    pe: 0.9,
+    naAgua: true,
+    quantos: um(14, 240, 2),
+    receita: [
+      fase('fincando as estacas na água', Gesto.Fincar, 110, [M.Tronco, 6]),
+      fase('pregando o estrado', Gesto.Entalhar, 80, [M.Tronco, 3], [M.Galho, 12]),
+    ],
+    sobre: 'É daqui que os veleiros saem, e é aqui que o peixe chega.',
+  },
+  {
     tipo: Tc.Veleiro,
     nome: 'veleiro',
     o: 'o veleiro',
@@ -404,6 +423,7 @@ export const LUGARES: Lugar[] = [
     o: 'a universidade',
     k: K.Ciencia,
     raio: 6.4,
+    pedeRuas: true,
     pe: 2.2,
     quantos: um(150, 3000, 2),
     receita: [
@@ -476,7 +496,7 @@ export const LUGARES: Lugar[] = [
     raio: 4.6,
     fora: [72, 170],
     pe: 1.2,
-    quantos: um(60, 500, 4),
+    quantos: um(60, 900, 3),
     receita: [
       fase('abrindo a boca do túnel', Gesto.Cavar, 160, [M.Pedra, 6]),
       fase('escorando com troncos', Gesto.Fincar, 100, [M.Tronco, 8]),
@@ -501,7 +521,8 @@ export const LUGARES: Lugar[] = [
     o: 'a siderúrgica',
     k: K.Aco,
     raio: 7,
-    fora: [72, 170],
+    pedeRuas: true,
+    industria: true,
     pe: 2.4,
     quantos: um(220, 1800, 3),
     receita: [
@@ -532,6 +553,8 @@ export const LUGARES: Lugar[] = [
     o: 'a fábrica',
     k: K.Vapor,
     raio: 7.4,
+    pedeRuas: true,
+    industria: true,
     pe: 2.6,
     quantos: um(180, 700, 8),
     receita: [
@@ -563,6 +586,7 @@ export const LUGARES: Lugar[] = [
     o: 'a estação de trem',
     k: K.Trem,
     raio: 7,
+    pedeRuas: true,
     pe: 2.4,
     quantos: um(250),
     receita: [
@@ -590,6 +614,7 @@ export const LUGARES: Lugar[] = [
     o: 'o hospital',
     k: K.Vacina,
     raio: 6.2,
+    pedeRuas: true,
     pe: 2.1,
     quantos: um(150, 1200, 4),
     receita: [
@@ -626,6 +651,34 @@ export const LUGARES: Lugar[] = [
     sobre: 'Apontado para fora. Ninguém gosta de ouvir quando ele fala.',
   },
   {
+    tipo: Tc.Porto,
+    nome: 'porto',
+    o: 'o porto',
+    k: K.Caravela,
+    raio: 11,
+    fora: [30, 340],
+    pe: 0.1,
+    quantos: um(70, 3000, 2),
+    receita: [
+      fase('fincando as estacas do cais', Gesto.Fincar, 180, [M.Tronco, 10]),
+      fase('levantando o muro do cais', Gesto.Assentar, 260, [M.Pedra, 50]),
+      fase('subindo o armazém', Gesto.Assentar, 150, [M.Tijolo, 36], [M.Pedra, 24]),
+      fase('armando os guindastes', Gesto.Fincar, 100, [M.Tronco, 6]),
+    ],
+    trabalho: {
+      nome: ['Indo para o porto', 'Descarregando no cais'],
+      anim: Anim.Levar,
+      segundos: 38,
+      gasta: [],
+      sai: { que: 'comida', n: 22 },
+      postos: 5,
+      idade: 15,
+      nota: 0.36,
+      pensa: ['Hoje chega navio.', 'Devagar com essa carga. Mais um pouco... pode baixar.'],
+    },
+    sobre: 'Água funda, cais de pedra e estrada até a porta: sem isso, navio nenhum encosta.',
+  },
+  {
     tipo: Tc.Caravela,
     nome: 'navio',
     o: 'o navio',
@@ -633,7 +686,8 @@ export const LUGARES: Lugar[] = [
     raio: 5,
     pe: 1.6,
     naAgua: true,
-    quantos: um(70, 500, 3),
+    ate: K.Aco,
+    quantos: um(70, 700, 4),
     receita: [
       fase('armando a quilha e as costelas', Gesto.Fincar, 180, [M.Tronco, 10]),
       fase('pregando as tábuas do casco', Gesto.Entalhar, 160, [M.Tronco, 8]),
@@ -644,12 +698,30 @@ export const LUGARES: Lugar[] = [
     sobre: 'Vai a lugares que daqui não se vê.',
   },
   {
+    tipo: Tc.Cargueiro,
+    nome: 'cargueiro',
+    o: 'o cargueiro',
+    k: K.Aco,
+    raio: 6,
+    pe: 1.6,
+    naAgua: true,
+    pedeRuas: true,
+    quantos: um(220, 3000, 2),
+    receita: [
+      fase('soldando o casco', Gesto.Fincar, 240, [M.Aco, 10]),
+      fase('montando as máquinas', Gesto.Entalhar, 160, [M.Peca, 5], [M.Ferro, 8]),
+      fase('subindo a ponte de comando', Gesto.Assentar, 110, [M.Aco, 4]),
+    ],
+    sobre: 'Leva num dia o que cem carroças levariam num mês.',
+  },
+  {
     tipo: Tc.Cimenteira,
     nome: 'fábrica de cimento',
     o: 'a fábrica de cimento',
     k: K.Concreto,
     raio: 6.4,
-    fora: [72, 180],
+    pedeRuas: true,
+    industria: true,
     pe: 2.2,
     quantos: um(300, 4000, 5),
     receita: [
@@ -680,7 +752,8 @@ export const LUGARES: Lugar[] = [
     o: 'a refinaria',
     k: K.Plastico,
     raio: 7,
-    fora: [72, 190],
+    pedeRuas: true,
+    industria: true,
     pe: 2.4,
     quantos: um(400, 10000, 3),
     receita: [
@@ -708,7 +781,8 @@ export const LUGARES: Lugar[] = [
     o: 'a usina elétrica',
     k: K.Eletricidade,
     raio: 7.6,
-    fora: [72, 170],
+    pedeRuas: true,
+    industria: true,
     pe: 2.6,
     quantos: um(300, 6000, 4),
     receita: [
@@ -752,6 +826,7 @@ export const LUGARES: Lugar[] = [
     k: K.Petroleo,
     raio: 4.6,
     fora: [72, 210],
+    pedeRuas: true,
     pe: 1.5,
     quantos: um(300, 2500, 5),
     receita: [
@@ -779,6 +854,7 @@ export const LUGARES: Lugar[] = [
     o: 'o posto de gasolina',
     k: K.Carro,
     raio: 5.4,
+    pedeRuas: true,
     pe: 1.8,
     quantos: um(350, 1500, 10),
     receita: [
@@ -806,6 +882,7 @@ export const LUGARES: Lugar[] = [
     o: 'o prédio de apartamentos',
     k: K.Predio,
     raio: 6.4,
+    pedeRuas: true,
     pe: 2.3,
     quantos: (n) => (n < 400 ? 0 : Math.min(60, Math.ceil(n / 220))),
     vagas: 130,
@@ -850,8 +927,9 @@ export const LUGARES: Lugar[] = [
     nome: 'aeroporto',
     o: 'o aeroporto',
     k: K.Aviao,
-    raio: 11,
-    fora: [80, 230],
+    raio: 27,
+    fora: [90, 280],
+    pedeRuas: true,
     pe: 3.8,
     quantos: um(600, 20000, 2),
     receita: [
@@ -881,6 +959,7 @@ export const LUGARES: Lugar[] = [
     k: K.Nuclear,
     raio: 10,
     fora: [90, 230],
+    pedeRuas: true,
     pe: 3.4,
     quantos: um(900, 60000, 2),
     receita: [
@@ -908,6 +987,7 @@ export const LUGARES: Lugar[] = [
     o: 'o centro de computação',
     k: K.Computador,
     raio: 6.6,
+    pedeRuas: true,
     pe: 2.2,
     quantos: um(600, 8000, 4),
     receita: [
@@ -939,6 +1019,7 @@ export const LUGARES: Lugar[] = [
     k: K.Foguete,
     raio: 8.4,
     fora: [90, 230],
+    pedeRuas: true,
     pe: 2.9,
     quantos: um(1000),
     receita: [
@@ -967,6 +1048,7 @@ export const LUGARES: Lugar[] = [
     k: K.Solar,
     raio: 7.4,
     fora: [72, 200],
+    pedeRuas: true,
     pe: 2.5,
     quantos: um(500, 5000, 6),
     receita: [
@@ -1086,9 +1168,9 @@ for (const l of LUGARES) DE_TIPO[l.tipo] = l;
 export const LUGARES_POR_TIPO: readonly Lugar[] = [...LUGARES].sort((a, b) => a.tipo - b.tipo);
 export const lugarDe = (tipo: number): Lugar | undefined => DE_TIPO[tipo];
 /** Até onde procurar o que é de um povo, com o que fica fora da cidade. */
-export const LONGE_DA_CIDADE = 420;
+export const LONGE_DA_CIDADE = 640;
 /** Até onde vai a cidade para este tipo: o que fica fora dela é procurado mais longe. */
 export const alcanceDe = (tipo: number, raio: number): number =>
-  Math.max(raio, DE_TIPO[tipo]?.fora ? Math.max(DE_TIPO[tipo].fora[1] + raio, 0) : 0);
+  DE_TIPO[tipo]?.naAgua ? LONGE_DA_CIDADE : Math.max(raio, (DE_TIPO[tipo]?.fora?.[1] ?? -raio) + raio);
 /** Moradia que não sai do plano de ninguém. */
 export const vagasFixas = (tipo: number): number => DE_TIPO[tipo]?.vagas ?? 0;

@@ -75,4 +75,7 @@ export const enum TipoConstrucao {
   Loja = 60,
   Cimenteira = 61,
   Refinaria = 62,
+  Trapiche = 63,
+  Porto = 64,
+  Cargueiro = 65,
 }

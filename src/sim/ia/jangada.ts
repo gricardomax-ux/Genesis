@@ -3,6 +3,7 @@
  */
 import { ehBarco, TipoConstrucao } from '../mundo/construcoes';
 import { dist, leste, rumoAte } from '../mundo/geo';
+import { CAIS, fundo, lado, vagaNoCais } from '../mundo/sitios';
 import { Bioma } from '../../shared/tipos';
 import { Acao, Fase, Visual } from '../pessoas/pessoas';
 import type { Simulacao } from '../simulacao';
@@ -65,6 +66,17 @@ export function lugarDaJangada(s: Simulacao, g: number): [number, number] | null
 /** Pronta, a jangada é empurrada para a água e amarrada na margem. Falso se não há água ali. */
 export function lancarNaAgua(s: Simulacao, k: number): boolean {
   const c = s.construcoes;
+  // Barco grande só encosta onde há cais.
+  if (CAIS[c.tipo[k]]) {
+    const v = vagaNoCais(s, c.grupo[k], c.tipo[k], k);
+    if (!v) return false;
+    [c.x[k], c.z[k], c.rot[k]] = v;
+    let n = 6;
+    while (n < LARGO[2] && fundo(s, ...lado({ x: v[0], z: v[1], rot: v[2] }, 0, n)) > 3) n++;
+    c.aux[k] = n - 4;
+    c.versao++;
+    return true;
+  }
   // Onde já há um barco amarrado não cabe outro: procura mais adiante na margem.
   const ocupado = ([x, z]: [number, number, number]) => {
     let sim = false;
@@ -80,10 +92,8 @@ export function lancarNaAgua(s: Simulacao, k: number): boolean {
     if (l && !ocupado(l)) beira = l;
   }
   if (!beira || ocupado(beira)) return false;
-  // O navio é largo e fundo: fica mais longe da margem.
-  const navio = c.tipo[k] === TipoConstrucao.Caravela;
-  const [rumo, metros] = aguaAberta(s, ...beira, navio ? LARGO[1] : LARGO[qual(s, k)]);
-  const longe = navio ? Math.max(AMARRADA, Math.min(9, metros * 0.5)) : AMARRADA;
+  const [rumo, metros] = aguaAberta(s, ...beira, LARGO[qual(s, k)]);
+  const longe = AMARRADA;
   c.x[k] = beira[0] + Math.sin(rumo) * longe * leste(beira[1]);
   c.z[k] = beira[1] + Math.cos(rumo) * longe;
   c.rot[k] = rumo;
@@ -111,7 +121,8 @@ export function irAJangada(s: Simulacao, i: number, k: number): void {
   const c = s.construcoes;
   p.tarefa[i] = Tarefa.Embarcar;
   p.fonte[i] = k;
-  const d = AMARRADA + 0.4;
+  // O veleiro fica na ponta do trapiche; quem vai nele espera no começo do estrado.
+  const d = c.tipo[k] === TipoConstrucao.Veleiro ? 7.2 : AMARRADA + 0.4;
   irPara(s, i, c.x[k] - Math.sin(c.rot[k]) * d * leste(c.z[k]), c.z[k] - Math.cos(c.rot[k]) * d, 1);
 }
 

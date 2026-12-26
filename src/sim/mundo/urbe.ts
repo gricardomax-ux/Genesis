@@ -17,6 +17,7 @@ import {
   daMalha,
   ehParque,
   type Lote,
+  lotesDaIndustria,
   lotesDe,
   type Malha,
   naMalha,
@@ -38,12 +39,15 @@ import { limparLugar } from './arvores';
 import { ehBarco, ehVolta, MAIOR_RAIO, RAIO_MURALHA, TipoConstrucao as Tc } from './construcoes';
 import { cortarNaCidade, trilhoEm } from './estradas';
 import { dist, leste } from './geo';
+import { acessos, arrumarBarcos, CAIS, fecharSitio } from './sitios';
 
 export interface Tracado {
   malha: Malha;
   praca: [number, number];
   /** Quarteirões da cidade (ver `codigo`), na ordem em que ela cresceu. */
   quadras: number[];
+  /** Os que são do distrito industrial: ali não há casa, e fora dali não há fábrica. */
+  industria?: number[];
   /** Ruas prontas, e as que faltam abrir. */
   ruas: number[];
   fila: number[];
@@ -285,7 +289,8 @@ export function ondeFica(tipo: number): Onde {
 /** Perto da praça, pela distância em que o povo procura por eles. */
 const JUNTO = new Set<number>([Tc.Celeiro, Tc.Deposito, Tc.Pilha, Tc.Forno, Tc.Poco, Tc.Tear, Tc.Moenda]);
 /** Barulho e fumaça ficam nas quadras de fora. */
-const AFASTADO = new Set<number>([Tc.Fabrica, Tc.Moinho, Tc.Vidraria, Tc.Papelaria, Tc.Posto]);
+const AFASTADO = new Set<number>([Tc.Moinho, Tc.Vidraria, Tc.Papelaria, Tc.Posto]);
+export const ehIndustria = (tipo: number): boolean => !!lugarDe(tipo)?.industria;
 const NA_PRACA: [number, number, number][] = [
   [-13, 0, 0],
   [13, 0, 0],
@@ -306,6 +311,8 @@ export function noLugar(s: Simulacao, t: Tracado, k: number): boolean {
   const [i, j] = quarteiraoDe(u, v);
   if ((onde === 'lote' || onde === 'quintal') && ((i === t.praca[0] && j === t.praca[1]) || ehParque(i, j)))
     return false;
+  if (onde === 'lote' || onde === 'quintal')
+    if (ehIndustria(c.oQueE(k)) !== !!t.industria?.includes(codigo(i, j))) return false;
   const giro = (c.rot[k] - t.malha.rot) / (Math.PI / 2);
   return Math.abs(giro - Math.round(giro)) < 0.01;
 }
@@ -400,7 +407,13 @@ export function acharLote(
     for (const q of t.quadras) {
       const [i, j] = deCodigo(q);
       if ((i === pi && j === pj) || ehParque(i, j)) continue;
-      for (const lote of onde === 'quintal' ? quintaisDe(i, j) : lotesDe(i, j, raio)) {
+      const industria = ehIndustria(tipo);
+      if (industria !== !!t.industria?.includes(q)) continue;
+      for (const lote of industria
+        ? lotesDaIndustria(i, j)
+        : onde === 'quintal'
+          ? quintaisDe(i, j)
+          : lotesDe(i, j, raio)) {
         const frente = lote.vira ? ruaDaFrente(i, j - 1) : ruaDaFrente(i, j);
         if (ruas.has(frente)) por(lote, i, j);
       }
@@ -434,6 +447,7 @@ function lotesVazios(s: Simulacao, g: number, t: Tracado, ate: number): number {
   for (let k = t.quadras.length - 1; k >= 0 && n < ate; k--) {
     const [i, j] = deCodigo(t.quadras[k]);
     if ((i === t.praca[0] && j === t.praca[1]) || ehParque(i, j)) continue;
+    if (t.industria?.includes(t.quadras[k])) continue;
     for (const { u, v } of lotesDe(i, j, 4.2))
       if (noCaminho(s, g, t, ...daMalha(t.malha, u, v), 4.2, false)) n++;
   }
@@ -561,6 +575,12 @@ function fundar(s: Simulacao, g: Grupo, aplaina: boolean): Tracado | null {
 /** Mais um quarteirão: as ruas em volta entram na fila, e o que cresce ou se planta ali sai. */
 function porQuadra(s: Simulacao, g: Grupo, t: Tracado, i: number, j: number): void {
   t.quadras.push(codigo(i, j));
+  // A cidade cresceu até o que ficava fora dela: aquilo sai, e o povo acha outro lugar.
+  for (const v of acessos(s).slice()) {
+    const [u, w] = naMalha(t.malha, v.sitio!.x, v.sitio!.z);
+    if (v.a === g.id && Math.abs(u - i * QU) < QU / 2 + 4 && Math.abs(w - j * QV) < QV / 2 + 4)
+      fecharSitio(s, v);
+  }
   // O que não tinha achado lugar tenta de novo.
   for (const l of LUGARES) s.semFonte.delete(chaveSemVaga(g.id, l.tipo));
   const vizinhas = s
@@ -620,7 +640,8 @@ export function juntarRuas(s: Simulacao, de: Grupo, para: Grupo): void {
     if (v.a === de.id) v.a = para.id;
     if (v.b === de.id) v.b = para.id;
   }
-  for (let k = s.vias.length - 1; k >= 0; k--) if (s.vias[k].a === s.vias[k].b) s.vias.splice(k, 1);
+  for (let k = s.vias.length - 1; k >= 0; k--)
+    if (s.vias[k].a === s.vias[k].b && !s.vias[k].sitio) s.vias.splice(k, 1);
   s.versaoVias++;
   s.versaoRuas++;
   if (!mesmaMalha(a, b)) {
@@ -629,6 +650,7 @@ export function juntarRuas(s: Simulacao, de: Grupo, para: Grupo): void {
   }
   const tem = new Set(b.quadras);
   b.quadras.push(...a.quadras.filter((q) => !tem.has(q)));
+  if (a.industria?.length) b.industria = [...new Set([...(b.industria ?? []), ...a.industria])];
   const ruas = new Set([...b.ruas, ...b.fila]);
   const lisas = a.ruas.slice(0, a.asfalto).filter((r) => !ruas.has(r));
   b.ruas.splice(b.asfalto, 0, ...lisas);
@@ -717,12 +739,16 @@ function proximaQuadra(
   g: Grupo,
   t: Tracado,
   aplaina: boolean,
+  industria = false,
 ): { q: [number, number]; ponte: number[] } | null {
   const n0 = s.tamanho(g.id);
   const { quadras } = indice(t);
   const vistas = new Set<number>();
   let melhor: { q: [number, number]; ponte: number[] } | null = null;
-  let nota = MAIOR_CIDADE - QU / 2;
+  let nota = industria ? Infinity : MAIOR_CIDADE - QU / 2;
+  const daIndustria = new Set(t.industria);
+  // A fumaça vai sempre para o mesmo lado: o distrito fica todo nele.
+  const vento = semente(g.id, 77) * Math.PI * 2;
   const vizinhos = s
     .gruposPerto(g.x, g.z, MAIOR_CIDADE + maiorRaio(s))
     .filter((o) => o.id !== g.id && o.ativo && o.aldeia);
@@ -745,8 +771,14 @@ function proximaQuadra(
         const d = Math.hypot((a - t.praca[0]) * QU, (b - t.praca[1]) * QV) + (n - 1) * 40;
         // Preenche os vãos antes de esticar: quem toca mais quarteirões vale mais.
         const toca = [codigo(a + 1, b), codigo(a - 1, b), codigo(a, b + 1), codigo(a, b - 1)];
-        const v = d - (toca.filter((o) => quadras.has(o)).length - 1) * 45;
-        if (d >= MAIOR_CIDADE - QU / 2 || v >= nota) break;
+        const junto = toca.filter((o) => daIndustria.has(o)).length;
+        const v = industria
+          ? Math.abs(d - Math.max(115, t.raio * 0.8)) * 0.6 -
+            junto * 160 -
+            (Math.cos(Math.atan2((a - t.praca[0]) * QU, (b - t.praca[1]) * QV) - vento) * d) / 2 +
+            (ehParque(a, b) ? 1e4 : 0)
+          : d - (toca.filter((o) => quadras.has(o)).length - 1) * 45 + junto * 60;
+        if (d >= MAIOR_CIDADE - QU / 2 + (industria ? 60 : 0) || v >= nota || v > 5e3) break;
         const [x, z] = daMalha(t.malha, a * QU, b * QV);
         if (vizinhos.some((o) => perdePara(s, o, dist(o.x, o.z, x, z), d, n0))) break;
         if (!serve(s, t.malha, a, b, aplaina)) {
@@ -980,7 +1012,7 @@ function plano(
   return { x, z, h: sh / n - (gx * sx + gz * sz) / n, gx, gz };
 }
 
-/** Uma obra grande fora da cidade: quem sabe mexer na terra aplaina o chão antes. */
+/** Uma obra grande fora da cidade: o chão é aplainado antes, até a beira do pátio. */
 export function aplainarPara(
   s: Simulacao,
   g: number,
@@ -989,9 +1021,9 @@ export function aplainarPara(
   z: number,
   raio: number,
 ): void {
-  if (!s.globo || quantoSabe(s, g)(K.Terraplenagem) < PARTE_QUE_SABE) return;
+  if (!s.globo) return;
   if (s.aterros.some((a) => a.tipo >= 0 && dist(a.x, a.z, x, z) < a.raio)) return;
-  const a: Aterro = { g, tipo, ...plano(s, x, z, raio + 6), raio: raio + 5, feito: 1 };
+  const a: Aterro = { g, tipo, ...plano(s, x, z, raio + 6), raio: raio + 7, feito: 1 };
   s.aterros.push(a);
   mexeuNaTerra(s, a);
 }
@@ -1088,6 +1120,21 @@ export function avancarCidade(s: Simulacao, g: number, f: Folego): void {
     porQuadra(s, grupo, t, ...q.q);
     t.fila.push(...q.ponte.filter((r) => !t.fila.includes(r) && !t.ruas.includes(r)));
   }
+  // As fábricas têm o quarteirão delas, um por vez, conforme o povo precisa.
+  if (!t.fila.length || f.rua === Infinity)
+    for (let v = 0; v < (f.rua === Infinity ? 12 : 1); v++) {
+      const obras = LUGARES.reduce(
+        (m, l) =>
+          m + (l.industria && sabe(l.k) && !(l.ate !== undefined && sabe(l.ate)) ? l.quantos(n, true) : 0),
+        0,
+      );
+      if ((t.industria?.length ?? 0) * 2 >= obras) break;
+      const q = proximaQuadra(s, grupo, t, aplaina, true);
+      if (!q) break;
+      (t.industria ??= []).push(codigo(...q.q));
+      porQuadra(s, grupo, t, ...q.q);
+      t.fila.push(...q.ponte.filter((r) => !t.fila.includes(r) && !t.ruas.includes(r)));
+    }
   if (t.quadras.length > tinha) cortarNaCidade(s, g);
   if (aplaina && t.terra < t.raio + 6 && f.terra) {
     if (!t.terra)
@@ -1144,6 +1191,7 @@ const vagas = (s: Simulacao, k: number): number => {
 export function urbanizar(s: Simulacao): void {
   soltarBarcos(s);
   const dia = Math.floor(s.tempo / 600);
+  if (dia % 5 === 2) arrumarBarcos(s);
   if (dia % 10 === 7) {
     desmancharSobrepostas(s);
     limparOrfas(s);
@@ -1211,7 +1259,7 @@ function soltarBarcos(s: Simulacao): void {
   const c = s.construcoes;
   let feitos = 0;
   for (let k = 0; k < c.usados && feitos < 6; k++) {
-    if (!c.ativo[k] || !ehBarco(c.tipo[k]) || c.valor[k]) continue;
+    if (!c.ativo[k] || !ehBarco(c.tipo[k]) || CAIS[c.tipo[k]] || c.valor[k]) continue;
     let junto = false;
     c.perto(c.x[k], c.z[k], 12, (q, d2) => {
       if (q < k && ehBarco(c.tipo[q]) && Math.sqrt(d2) < (c.raioDe(q) + c.raioDe(k)) * 0.9) junto = true;

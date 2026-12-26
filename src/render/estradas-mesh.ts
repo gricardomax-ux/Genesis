@@ -23,6 +23,8 @@ export interface Movimento {
   anda: number;
   /** É rua de cidade, desenhada à parte (ver RuasMesh). */
   rua?: boolean;
+  /** Postes de luz seguem por ele. */
+  fios?: boolean;
 }
 
 export interface TrechoNaCena extends LinhaNaCena {
@@ -50,6 +52,7 @@ export interface Caminho {
   trem?: Passo[];
 }
 
+type V3 = [number, number, number];
 /** Meia largura da pista: de pedra e de asfalto. */
 const MEIA = [1.8, 2.75];
 /** De um ponto a outro, para quem anda e para o desenho (m). */
@@ -136,8 +139,10 @@ export class EstradasMesh {
         this.por(l, false);
       }
     for (const v of rotas)
-      for (const passos of partes(this.andar(v, PASSO)))
+      for (const passos of partes(this.andar(v, PASSO))) {
+        if (v.fios) this.posteacao(passos);
         if (passos.length > 2) this.caminhos.push({ via: v, passos, trem: v.trem ? passos : undefined });
+      }
     // Quem já cobria este chão antes não vale mais.
     this.porTrechos(trechos);
   }
@@ -148,6 +153,53 @@ export class EstradasMesh {
     malha.geometry.computeBoundingSphere();
     this.pedacos.push({ malha, miudo });
     this.grupo.add(malha);
+  }
+
+  /** A linha de luz que acompanha a estrada até a obra lá longe. */
+  private posteacao(t: Passo[]): void {
+    const l: THREE.BufferGeometry[] = [];
+    const [ENTRE, FORA, ALTO] = [14, 5.6, 7.4];
+    const caixa = (p: V3, larg: number, alto: number, fundo: number, giro: number, cor: string, tx: Tx) =>
+      l.push(
+        pintar(new THREE.BoxGeometry(larg, alto, fundo).rotateY(giro).translate(p[0], p[1], p[2]), cor, tx),
+      );
+    let antes: { topo: V3; p: Passo } | null = null;
+    for (let k = 5; k < t.length - 1; k += ENTRE) {
+      const p = t[Math.min(k, t.length - 2)];
+      const [x, z] = [p.x + p.lx * FORA, p.z + p.lz * FORA];
+      if (p.ponte || this.molhado(x, z)) {
+        antes = null;
+        continue;
+      }
+      const chao = this.altura(x, z);
+      const giro = Math.atan2(-p.lz, p.lx);
+      caixa([x, chao + ALTO / 2 - 0.5, z], 0.2, ALTO + 1, 0.2, giro, '#6b5a47', Tx.Madeira);
+      caixa([x, chao + ALTO - 0.35, z], 1.9, 0.13, 0.13, giro, '#5b4b3b', Tx.Madeira);
+      const topo: V3 = [x, chao + ALTO - 0.2, z];
+      if (antes)
+        for (const u of [-0.8, 0, 0.8]) {
+          // O fio cede um pouco no meio.
+          const de: V3 = [antes.topo[0] + antes.p.lx * u, antes.topo[1], antes.topo[2] + antes.p.lz * u];
+          const ate: V3 = [topo[0] + p.lx * u, topo[1], topo[2] + p.lz * u];
+          const em = (f: number) =>
+            new THREE.Vector3(
+              de[0] + (ate[0] - de[0]) * f,
+              de[1] + (ate[1] - de[1]) * f - Math.sin(f * Math.PI) * 0.9,
+              de[2] + (ate[2] - de[2]) * f,
+            );
+          for (let n = 0; n < 5; n++) {
+            const [a, b] = [em(n / 5), em((n + 1) / 5)];
+            const d = b.clone().sub(a);
+            const g = new THREE.BoxGeometry(0.035, 0.035, d.length());
+            g.lookAt(d.normalize());
+            l.push(
+              pintar(g.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2), '#2d2b2a', Tx.Liso),
+            );
+          }
+        }
+      antes = { topo, p };
+    }
+    this.por(l, true);
   }
 
   /** Dormentes e trilhos somem de quem está longe demais para vê-los. */

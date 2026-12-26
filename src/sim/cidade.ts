@@ -3,7 +3,7 @@
  * contado em `grupo.fora` e vive como essa parte vive: nasce, morre, sabe e trabalha na mesma medida.
  * Assim uma cidade de cem mil pesa o mesmo que uma aldeia, e a conta não muda por ninguém estar olhando.
  */
-import { lugarDe, LUGARES } from '../shared/lugares';
+import { type Lugar, lugarDe, LUGARES } from '../shared/lugares';
 import { K, N_CONHECIMENTOS } from './cultura/conhecimentos';
 import { type Efeitos, efeitosDoSaber, type Invencao } from './cultura/invencoes';
 import { RAIO_CONSTRUCAO, TipoConstrucao } from './mundo/construcoes';
@@ -141,25 +141,30 @@ export const noMomento = (v: Invencao, gente: number, tem: (t: TipoConstrucao) =
   gente >= (v.gente ?? 0) && (v.lugares ?? []).every((t) => tem(t) > 0);
 
 /** Onde fica, em `semFonte`, que este tipo não achou lugar na cidade: ela cuida das outras obras antes. */
-export const chaveSemVaga = (g: number, tipo: number): number => -1e7 - (g * 64 + tipo);
+export const chaveSemVaga = (g: number, tipo: number): number => -1e7 - (g * 128 + tipo);
 
 /** O lugar de trabalho ou a construção da cidade que mais falta, ou -1. */
 export function faltaLugar(
   sabe: (k: K) => boolean,
   gente: number,
   tem: (t: TipoConstrucao) => number,
-  temMargem: () => boolean,
+  /** Quantos deste cabem no que o povo já preparou: estrada até lá, vaga no cais... */
+  cabem: (l: Lugar) => number,
   urbana = false,
   passou: (t: TipoConstrucao) => boolean = () => false,
 ): TipoConstrucao | -1 {
+  let falta: TipoConstrucao | -1 = -1;
   for (const l of LUGARES) {
     if (!sabe(l.k) || (l.ate !== undefined && sabe(l.ate)) || passou(l.tipo)) continue;
+    if ((l.pedeRuas && !urbana) || (falta >= 0 && !l.fora)) continue;
     const quer = l.quantos(gente, urbana);
     if (!quer || tem(l.tipo) >= quer) continue;
-    if (l.naAgua && !temMargem()) continue;
-    return l.tipo;
+    if ((l.fora || l.naAgua) && tem(l.tipo) >= cabem(l)) continue;
+    // Quem já abriu a estrada até lá não a deixa acabar no nada.
+    if (l.fora) return l.tipo;
+    falta = l.tipo;
   }
-  return -1;
+  return falta;
 }
 
 // ---------------------------------------------------------------------------

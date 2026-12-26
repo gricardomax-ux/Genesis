@@ -134,7 +134,8 @@ function viasPerto(s: Simulacao): { rotas: ViaVista[]; trechos: TrechoVisto[] } 
         liso: v.piso === Piso.Asfalto,
         pts: v.pts,
         h: v.h ?? [],
-        gente: s.tamanho(v.a) + s.tamanho(v.b),
+        gente: v.sitio ? Math.min(220, s.tamanho(v.a) * 0.4) : s.tamanho(v.a) + s.tamanho(v.b),
+        fios: !!v.sitio && !!(s.temDeNovo(v.a) & 1),
       })),
   };
 }
@@ -155,6 +156,7 @@ function ruasPerto(s: Simulacao): RuasNaCena[] {
         malha: t.malha,
         praca: t.praca,
         quadras: t.quadras,
+        industria: t.industria ?? [],
         gente: s.tamanho(g.id),
         ruas: t.ruas,
         asfalto: t.asfalto,

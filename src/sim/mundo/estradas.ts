@@ -15,6 +15,7 @@ import { limparLugar } from './arvores';
 import { CALCADA, daMalha, esquina, lugarDaEsquina, naMalha, QU, QV, trechoDe } from '../../shared/tracado';
 import { acertarEstradas, estacaoDe, jaFeito, porCortes, redeMudou } from './rede';
 import { ehGrande, type Ponta, tracar } from './tracar';
+import { abrirSitio, fecharSitio, portaoDe, querSitio, type Sitio, sitioPerdido } from './sitios';
 import { cidadeEm, tracadoDe, type Tracado } from './urbe';
 
 /** De que ela é feita agora. */
@@ -41,6 +42,8 @@ export interface Via {
   melhora?: 'asfalto';
   /** Até onde já foi asfaltada (0 a 1). */
   asfalto?: number;
+  /** É o acesso a algo do próprio povo (`a` e `b` são o mesmo), e isto é o que fica no fim dele. */
+  sitio?: Sitio;
 }
 
 const PERTO = 80;
@@ -138,6 +141,7 @@ export function adiantarVia(s: Simulacao, v: Via, metros: number): void {
       // Só vale medir de novo onde um morro foi cortado.
       if (Math.abs(s.globo.terra.semEstradas(x, z) - alturaDaVia(v, m)) > 1.5) s.globo.esquecer(x, z, 40);
     }
+    if (v.sitio) return;
     const [a, b] = [s.grupos[v.a].nome, s.grupos[v.b].nome];
     s.evento(
       'descoberta',
@@ -151,10 +155,11 @@ function melhorarVia(s: Simulacao, v: Via, metros: number): void {
   const m = jaFeito(s, v, jaFeito(s, v, (v.asfalto ?? 0) * longo, true) + metros, true);
   v.asfalto = Math.min(1, m > longo - 0.5 ? 1 : m / longo);
   if (v.asfalto >= 1) {
-    s.evento(
-      'descoberta',
-      `A estrada entre ${s.grupos[v.a].nome} e ${s.grupos[v.b].nome} está toda asfaltada.`,
-    );
+    if (!v.sitio)
+      s.evento(
+        'descoberta',
+        `A estrada entre ${s.grupos[v.a].nome} e ${s.grupos[v.b].nome} está toda asfaltada.`,
+      );
     v.piso = Piso.Asfalto;
     v.melhora = undefined;
   }
@@ -199,9 +204,20 @@ function riscarVia(s: Simulacao, a: number, b: number, trem: boolean): Via | nul
   return v;
 }
 
+/** Da saída da cidade até o portão da obra que vai ficar lá fora. */
+export function riscarAcesso(s: Simulacao, g: number, sitio: Sitio): Via | null {
+  const [x, z, rumo] = portaoDe(sitio);
+  const pts = tracar(s, saidas(s, g), [{ pts: [x, z], rumo, custo: 0 }], false);
+  if (!pts || pts.length < 6) return null;
+  return { a: g, b: g, piso: Piso.Pedra, pts, ate: medir(pts), feito: 0, sitio };
+}
+
+const riscarDeNovo = (s: Simulacao, v: Via): Via | null =>
+  v.sitio ? riscarAcesso(s, v.a, v.sitio) : riscarVia(s, v.a, v.b, !!v.trem);
+
 /** Com quem este povo ainda não tem ligação, o que vale mais a pena. */
 function vizinhoSemLigacao(s: Simulacao, g: Grupo, trem: boolean): Grupo | null {
-  const minhas = s.vias.filter((v) => !!v.trem === trem && (v.a === g.id || v.b === g.id));
+  const minhas = s.vias.filter((v) => !v.sitio && !!v.trem === trem && (v.a === g.id || v.b === g.id));
   if (minhas.length >= (trem ? LINHAS : POR_POVO) || minhas.some((v) => v.feito < 1)) return null;
   let melhor: Grupo | null = null;
   let nota = Infinity;
@@ -238,12 +254,24 @@ export function estradasDiarias(s: Simulacao): void {
       redeMudou(s);
     } else s.semFonte.set(chaveDe(g.id, o.id, trem), s.tempo + 24000 * 30);
   }
+  for (const g of s.grupos) {
+    if (!g.ativo || !g.aldeia || (g.id * 3 + dia) % 8 !== 5) continue;
+    const tipo = querSitio(s, g);
+    if (tipo >= 0) abrirSitio(s, g.id, tipo);
+  }
   for (let k = s.vias.length - 1; k >= 0; k--) {
     const v = s.vias[k];
+    if (
+      v.sitio &&
+      (!s.grupos[v.a]?.ativo ? s.rng.chance(0.05) : (k + dia) % 20 === 0 && sitioPerdido(s, v))
+    ) {
+      fecharSitio(s, v);
+      continue;
+    }
     const [a, b] = [s.grupos[v.a], s.grupos[v.b]];
     if (!a?.ativo || !b?.ativo || emGuerra(s, v.a, v.b)) {
       // Sem ninguém numa das pontas, o mato engole a estrada em uma ou duas estações.
-      if (!s.rng.chance(a?.ativo && b?.ativo ? 0 : 0.05)) continue;
+      if (v.sitio || !s.rng.chance(a?.ativo && b?.ativo ? 0 : 0.05)) continue;
       s.vias.splice(k, 1);
       redeMudou(s);
       continue;
@@ -290,7 +318,7 @@ export function saidas(s: Simulacao, g: number): Ponta[] {
   for (const v of s.vias) {
     if (v.trem) continue;
     if (v.a === g) usadas.push([v.pts[0], v.pts[1]]);
-    if (v.b === g) usadas.push([v.pts[v.pts.length - 2], v.pts[v.pts.length - 1]]);
+    if (v.b === g && !v.sitio) usadas.push([v.pts[v.pts.length - 2], v.pts[v.pts.length - 1]]);
   }
   const [pu, pv] = [t.praca[0] * QU, t.praca[1] * QV];
   const l: Ponta[] = [];
@@ -503,7 +531,7 @@ export function cortarNaCidade(s: Simulacao, g: number): void {
     if (dist(...daPonta(v, g, 0), gx, gz) > t.raio + 60) {
       // Ela ia para uma vizinha que se mudou para cá. Se já se chega aqui por outra, fica sem uso.
       const outro = v.a === g ? v.b : v.a;
-      if (porEstrada(s, outro, g) === Infinity) refazer(s, v);
+      if (v.sitio || porEstrada(s, outro, g) === Infinity) refazer(s, v);
       continue;
     }
     if (!chegarDeNovo(s, v, g)) refazer(s, v);
@@ -575,7 +603,7 @@ function chegarDeNovo(s: Simulacao, v: Via, g: number): boolean {
   const resto: number[] = [];
   for (let m = k + 1; m < n; m++) resto.push(...daPonta(v, g, m));
   let pts = [...novo, ...resto];
-  if (v.b === g) {
+  if (v.a !== g) {
     const l: number[] = [];
     for (let m = pts.length - 2; m >= 0; m -= 2) l.push(pts[m], pts[m + 1]);
     pts = l;
@@ -588,8 +616,12 @@ function chegarDeNovo(s: Simulacao, v: Via, g: number): boolean {
 
 /** Risca de novo, do começo, uma estrada que já existia: o que estava feito continua feito. */
 function refazer(s: Simulacao, v: Via): boolean {
-  const nova = riscarVia(s, v.a, v.b, !!v.trem);
-  if (!nova) return false;
+  const nova = riscarDeNovo(s, v);
+  if (!nova) {
+    // Sem estrada, ninguém mais trabalha lá.
+    if (v.sitio) fecharSitio(s, v);
+    return false;
+  }
   s.vias.push({ ...v, pts: nova.pts, ate: nova.ate, h: undefined });
   if (v.feito > 0) abrirFaixa(s, nova, 0, v.feito * comprimento(nova));
   return true;
@@ -666,7 +698,7 @@ function juntar(s: Simulacao, v: Via): boolean {
     const trocas = new Map<Via, Via>();
     for (const o of grupo) s.vias.splice(s.vias.indexOf(o), 1);
     for (const o of grupo) {
-      const nova = riscarVia(s, o.a, o.b, false);
+      const nova = riscarDeNovo(s, o);
       if (!nova || comprimento(nova) > comprimento(o) * 1.35) break;
       const troca = { ...o, pts: nova.pts, ate: nova.ate, h: undefined };
       trocas.set(o, troca);
@@ -749,7 +781,7 @@ export function chegadas(s: Simulacao, g: number): number[][] {
   const pontas = pontasDeRua(t);
   const l: number[][] = [];
   for (const v of s.vias) {
-    if (v.trem || (v.a !== g && v.b !== g) || (v.b === g && v.feito < 1) || !v.feito) continue;
+    if (v.trem || (v.a !== g && v.b !== g) || (v.a !== g && v.feito < 1) || !v.feito) continue;
     const [u, w] = naMalha(t.malha, ...daPonta(v, g, 0));
     const p = pontas.find((q) => Math.hypot(q.u - u, q.v - w) < 0.5 && saiReta(t, v, g, 0, q.du, q.dv));
     if (p && !l.some((o) => o[0] === p.u && o[1] === p.v && o[2] === p.du)) l.push([p.u, p.v, p.du, p.dv]);

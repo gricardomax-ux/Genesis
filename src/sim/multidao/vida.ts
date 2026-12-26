@@ -631,6 +631,8 @@ function herdarCidade(s: Simulacao, grupo: Grupo, r: Resumo, o: Grupo, para: Res
         if (c.tipo[k] === TipoConstrucao.Fogueira || c.tipo[k] === TipoConstrucao.Deposito) c.remover(k);
         else c.grupo[k] = o.id;
       }
+  for (const v of s.vias) if (v.sitio && v.a === grupo.id) v.a = v.b = o.id;
+  s.versaoVias++;
   juntarRuas(s, grupo, o);
 }
 

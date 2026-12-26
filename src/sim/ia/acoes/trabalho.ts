@@ -58,6 +58,7 @@ import {
   type Achado,
 } from '../oficio';
 import { lugarDaJangada } from '../jangada';
+import { CAIS, estaleiro, lado, lugarDoTrapiche, portaoAtras, sitioLivre } from '../../mundo/sitios';
 import { fazerAqui, irPara, terminar } from '../util';
 import { type DefAcao, falta, frase, IMPOSSIVEL } from './tipos';
 
@@ -217,6 +218,17 @@ function irMarcar(s: Simulacao, i: number, tipo: TipoConstrucao): boolean {
     else s.semFonte.set(chaveSemVaga(g.id, tipo), s.tempo + 1800);
     return !!l;
   }
+  if (tipo === TipoConstrucao.Trapiche || lugarDe(tipo)?.fora || CAIS[tipo]) {
+    const o = lugarDe(tipo)!.fora
+      ? sitioLivre(s, g.id, tipo)
+      : tipo === TipoConstrucao.Trapiche
+        ? lugarDoTrapiche(s, g.id)
+        : null;
+    const l = CAIS[tipo] ? estaleiro(s, g.id, tipo) : o && lado(o, 0, portaoAtras(tipo) ? -6 : 3);
+    if (l) irPara(s, i, l[0], l[1], 4);
+    else s.semFonte.set(chaveSemVaga(g.id, tipo), s.tempo + 1800);
+    return !!l;
+  }
   if (ehBarco(tipo)) {
     const l = lugarDaJangada(s, g.id);
     if (l) irPara(s, i, l[0], l[1], 1);
@@ -238,13 +250,10 @@ function irMarcar(s: Simulacao, i: number, tipo: TipoConstrucao): boolean {
     else s.semFonte.set(chaveSemVaga(g.id, tipo), s.tempo + 1800);
     return !!l;
   }
-  const fora = lugarDe(tipo)?.fora;
   const alem = foraDasRuas(s, g.id);
   const longe = Math.max(38, raioDaCidade(s.tamanho(g.id)) - 16);
   for (let t = 0; t < 24; t++) {
-    const raio = fora
-      ? alem + s.rng.entre(fora[0], fora[0] + ((fora[1] - fora[0]) * (t + 4)) / 28)
-      : alem + s.rng.entre(9, 16 + (t / 24) * longe) + (tipo === TipoConstrucao.Curral ? 12 : 0);
+    const raio = alem + s.rng.entre(9, 16 + (t / 24) * longe) + (tipo === TipoConstrucao.Curral ? 12 : 0);
     const a = s.rng.entre(0, Math.PI * 2);
     const x = g.x + Math.sin(a) * raio * leste(g.z);
     const z = g.z + Math.cos(a) * raio;

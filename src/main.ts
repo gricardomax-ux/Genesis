@@ -31,6 +31,7 @@ import { PessoasMesh } from './render/pessoas-mesh';
 import { AnimaisMesh } from './render/animais-mesh';
 import { ConstrucoesMesh } from './render/construcoes-mesh';
 import { HORA } from './render/lugares-geo';
+import { PatiosMesh } from './render/patios-mesh';
 import { TrafegoMesh } from './render/trafego-mesh';
 import { EstradasMesh } from './render/estradas-mesh';
 import { type ChaoDaCidade, RuasMesh } from './render/ruas-mesh';
@@ -175,7 +176,10 @@ pessoas.pisoEm = (x, z) => {
   return Math.max(construcoes.pisoEm(x, z), estradas.pisoEm(x, z), sobe ? altura(x, z) + sobe : -Infinity);
 };
 const trafego = new TrafegoMesh([estradas.caminhos, ruas.caminhos]);
-gente.add(construcoes.grupo, estradas.grupo, ruas.grupo, trafego.grupo);
+const patios = new PatiosMesh(altura);
+/** Muda quando alguém corta ou aterra o chão. */
+let versaoDoChao = 0;
+gente.add(construcoes.grupo, patios.grupo, estradas.grupo, ruas.grupo, trafego.grupo);
 
 // Anel dourado sob a pessoa selecionada (a "luz divina" do Modo Deus).
 const anel = new THREE.Mesh(
@@ -774,6 +778,7 @@ function porEstradas(): void {
       ...ultimasVias.rotas.map((v) => ({
         trem: v.trem,
         gente: v.gente,
+        fios: v.fios,
         anda: v.trem ? 0 : v.liso ? 2 : 1,
         ...naCena(v.pts, v.h),
       })),
@@ -806,6 +811,12 @@ function porConstrucoes(): void {
   } else if (gente.visible) {
     construcoes.receber(planeta!.paraCenaPerto(ultimasConstrucoes, CAMPOS_CONSTRUCAO, 1));
     construcoes.receberMontes(planeta!.paraCenaPerto(ultimosMontes, CAMPOS_MONTE, 0));
+    patios.receber(
+      planeta!.paraCenaPerto(ultimasConstrucoes, CAMPOS_CONSTRUCAO, 1),
+      CAMPOS_CONSTRUCAO,
+      TipoConstrucao.Obra,
+      versaoDoChao,
+    );
   }
 }
 const gentePerto = (d: Float32Array) =>
@@ -1137,6 +1148,7 @@ worker.onmessage = (ev: MessageEvent<MsgDaSim>) => {
       }
       if (msg.cidades) ultimasCidades = msg.cidades;
       if (msg.aterros && naTerra && planeta!.mexerNaTerra(msg.aterros, msg.faixas ?? [])) {
+        versaoDoChao++;
         porRuas(true);
         aoMudarAncora(new THREE.Matrix4());
       } else if (msg.cidades) porRuas(false);

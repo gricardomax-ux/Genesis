@@ -29,6 +29,7 @@ import {
   TipoConstrucao,
 } from './mundo/construcoes';
 import { dist, leste } from './mundo/geo';
+import { lugarDoTrapiche, sitioLivre } from './mundo/sitios';
 import { acharLote, aplainarPara, derrubar, ondeFica, raioDoPovo, tracadoDe } from './mundo/urbe';
 import { CARRINHO_LEVA, puxando } from './ia/puxar';
 import { caber, type Desejo, planejar, reforcar } from './planejar';
@@ -86,6 +87,19 @@ export function abrirObra(
       vira = l.rot;
       return [l.x, l.z];
     }
+    if (tipo === TipoConstrucao.Trapiche) {
+      const l = lugarDoTrapiche(s, g);
+      if (!l) return null;
+      vira = l.rot;
+      return [l.x, l.z];
+    }
+    if (lugarDe(tipo)?.fora) {
+      const l = sitioLivre(s, g, tipo);
+      if (l) {
+        vira = l.rot;
+        return [l.x, l.z];
+      }
+    }
     if (naRua) {
       const l = acharLote(s, g, tipo, raio, [x, z]);
       if (!l) return null;
@@ -108,7 +122,8 @@ export function abrirObra(
   if (!lugar) return -1;
   const c = s.construcoes;
   if (sai.length) sai.forEach((k) => derrubar(s, k));
-  if (lugarDe(tipo)?.fora) aplainarPara(s, g, tipo, ...lugar, raio);
+  if (lugarDe(tipo)?.fora && tipo !== TipoConstrucao.Mina && tipo !== TipoConstrucao.Porto)
+    aplainarPara(s, g, tipo, ...lugar, raio);
   const virado = !naRua && tipo === TipoConstrucao.Poste ? (rumoDaEstrada(s, ...lugar) ?? rot) : vira;
   const k = c.criar(tipo, ...lugar, g, 0, virado, uid);
   if (k < 0) return -1;

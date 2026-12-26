@@ -118,6 +118,7 @@ import {
 } from './ia/jangada';
 import { guardarNoMonte, montes, obrasDoTipo, umaObra } from './obras';
 import { efeitosDe, ehMoradia } from '../shared/plano';
+import { cabemNoPovo, CAIS, ficaLonge, LONGE_NO_MAR, quantosLonge, reservado } from './mundo/sitios';
 import { lugarDe, LUGARES, vagasFixas, alcanceDe } from '../shared/lugares';
 import {
   avancoDe,
@@ -969,6 +970,9 @@ export class Simulacao {
     return t;
   };
 
+  /** Neste mundo, o que fica fora das ruas já tem estrada de acesso (ver mundo/sitios.ts). */
+  comAcessos = 1;
+
   /** Quantas pessoas do povo sabem cada coisa. */
   saberDoGrupo(g: number): Uint16Array {
     const n = new Uint16Array(N_CONHECIMENTOS);
@@ -1714,8 +1718,10 @@ export class Simulacao {
         (t) =>
           (this.semFonte.get(chaveSemVaga(g, t)) ?? 0) > this.tempo
             ? Infinity
-            : ha(t, ehBarco(t) ? RAIO_JANGADA : alcanceDe(t, raio)),
-        () => !!lugarDaJangada(this, g),
+            : ficaLonge(t)
+              ? quantosLonge(this, g, t)
+              : ha(t, alcanceDe(t, raio)),
+        (l) => cabemNoPovo(this, g, l, (t) => quantosLonge(this, g, t)),
         urbana,
         passou,
       );
@@ -1770,6 +1776,7 @@ export class Simulacao {
       if (Math.abs(d - RAIO_CERCA) < raio + 0.5 || Math.abs(d - RAIO_MURALHA) < raio + 1.4) return false;
     }
     if (this.vias.length && naEstrada(this, x, z, raio)) return false;
+    if (this.vias.length && reservado(this, x, z, raio, tipo)) return false;
     // Nas ruas e quarteirões, cada coisa tem o seu lote (ver acharLote).
     if (this.comRuas && cidadeEm(this, x, z, raio) >= 0) return false;
     if (FIRMES.has(tipo) && (temObstaculo(this, x, z, raio) || this.naCaverna(x, z, raio))) return false;
@@ -2678,11 +2685,13 @@ export class Simulacao {
       )
         continue;
       const g = this.grupos[c.grupo[k]];
-      const longe = ehBarco(t)
-        ? RAIO_JANGADA + 20
-        : g
-          ? alcanceDe(t, Math.max(70, raioDoPovo(this, g.id) + 30))
-          : 70;
+      const longe = CAIS[t]
+        ? LONGE_NO_MAR + 60
+        : ehBarco(t)
+          ? RAIO_JANGADA + 20
+          : g
+            ? alcanceDe(t, Math.max(70, raioDoPovo(this, g.id) + 30))
+            : 70;
       const emUso =
         g?.ativo && Math.abs(dx(g.x, g.z, c.x[k], c.z[k])) < longe && Math.abs(c.z[k] - g.z) < longe;
       if (!emUso && this.rng.chance(1 / 45)) c.remover(k);

@@ -326,12 +326,16 @@ export function geoAntena(): Geo {
 export function geoAeroporto(): Geo {
   const l: Geo[] = [];
   // Pista com a faixa no meio.
-  l.push(caixa([0, -0.7, 5.6], [21, 0.86, 6.4], '#55565a', Tx.Asfalto, [0, 1]));
-  for (let k = 0; k < 9; k++)
-    l.push(caixa([-9 + k * 2.25, 0.16, 5.6], [1.2, 0.02, 0.2], '#e4e1d4', Tx.Liso, [0.95, 1]));
-  for (let k = 0; k < 11; k++)
+  l.push(caixa([0, -0.7, 5.6], [54, 0.86, 6.4], '#55565a', Tx.Asfalto, [0, 1]));
+  for (let k = 0; k < 19; k++)
+    l.push(caixa([-22.5 + k * 2.5, 0.16, 5.6], [1.2, 0.02, 0.2], '#e4e1d4', Tx.Liso, [0.95, 1]));
+  // As zebras das cabeceiras.
+  for (const s of [-1, 1])
+    for (let k = 0; k < 6; k++)
+      l.push(caixa([s * 25.2, 0.16, 3.4 + k * 0.88], [2, 0.02, 0.42], '#e4e1d4', Tx.Liso, [0.95, 1]));
+  for (let k = 0; k < 14; k++)
     for (const z of [2.6, 8.6])
-      l.push(caixa([-10 + k * 2, 0.16, z], [0.12, 0.14, 0.12], LUZ, Tx.Vidraca, [4.2, 4.3]));
+      l.push(caixa([-26 + k * 4, 0.16, z], [0.12, 0.14, 0.12], LUZ, Tx.Vidraca, [4.2, 4.3]));
   l.push(base(20, 8, 0.2, '#8b8578', [0, 1], Tx.Concreto).translate(0, 0, -3.4));
   // Hangar em arco.
   const arco = new THREE.CylinderGeometry(3.6, 3.6, 6.4, 18, 1, true, -Math.PI / 2, Math.PI)

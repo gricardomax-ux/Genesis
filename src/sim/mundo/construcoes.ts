@@ -6,14 +6,15 @@ import { LARGURA } from '../../terra/dados';
 import { dist2, estreito, leste } from './geo';
 
 export { TipoConstrucao };
-/** No máximo 64 (ver #porTipo). */
-export const N_TIPOS_CONSTRUCAO = 63;
+/** No máximo 128 (ver #porTipo). */
+export const N_TIPOS_CONSTRUCAO = 66;
 /** Fica na água e leva um pescador. */
 export const ehBarco = (tipo: number): boolean =>
   tipo === TipoConstrucao.Jangada ||
   tipo === TipoConstrucao.Canoa ||
   tipo === TipoConstrucao.Veleiro ||
-  tipo === TipoConstrucao.Caravela;
+  tipo === TipoConstrucao.Caravela ||
+  tipo === TipoConstrucao.Cargueiro;
 
 export const NOMES_CONSTRUCAO = [
   'fogueira',
@@ -185,7 +186,7 @@ export class Construcoes {
       const k = this.quadradoDe(i);
       this.#feitoEm = this.versao;
       porEmOrdem(this.#quadrados, k, i);
-      porEmOrdem(this.#porTipo, k * 64 + tipo, i);
+      porEmOrdem(this.#porTipo, k * 128 + tipo, i);
     }
     return i;
   }
@@ -205,7 +206,7 @@ export class Construcoes {
     const emDia = this.#feitoEm === this.versao;
     this.versao++;
     const k = this.quadradoDe(i);
-    if (emDia && tirar(this.#quadrados, k, i) && tirar(this.#porTipo, k * 64 + this.tipo[i], i))
+    if (emDia && tirar(this.#quadrados, k, i) && tirar(this.#porTipo, k * 128 + this.tipo[i], i))
       this.#feitoEm = this.versao;
   }
 
@@ -279,7 +280,7 @@ export class Construcoes {
       if (!this.ativo[i]) continue;
       const k = this.quadradoDe(i);
       por(this.#quadrados, k, i);
-      por(this.#porTipo, k * 64 + this.tipo[i], i);
+      por(this.#porTipo, k * 128 + this.tipo[i], i);
     }
     for (const m of [this.#quadrados, this.#porTipo])
       if (m.size > CAP) for (const [k, l] of m) if (!l.length) m.delete(k);
@@ -344,7 +345,7 @@ export class Construcoes {
     const z1 = Math.floor((z + raio) / CELULA);
     for (let cz = Math.floor((z - raio) / CELULA); cz <= z1; cz++)
       for (let cx = Math.floor((x - rx) / CELULA); cx <= x1; cx++) {
-        const l = this.#porTipo.get(this.quadrado(cx, cz) * 64 + tipo);
+        const l = this.#porTipo.get(this.quadrado(cx, cz) * 128 + tipo);
         if (!l) continue;
         for (let n = 0; n < l.length; n++) {
           const i = l[n];

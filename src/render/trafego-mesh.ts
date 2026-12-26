@@ -262,8 +262,8 @@ export class TrafegoMesh {
     // u: segundos desde o chão, para quem sai; até o chão, para quem chega.
     const u = sai ? ciclo : ENTRE_VOOS / 2 + VOO - ciclo;
     const anda = 1.3 * u * u * (u < 20 ? 1 : 0) + (u >= 20 ? 520 + 52 * (u - 20) : 0);
-    const x = sai ? -8 + anda : 7 - anda;
-    const alto = Math.max(0, anda - 13);
+    const x = sai ? -23 + anda : 22 - anda;
+    const alto = Math.max(0, anda - 32);
     const y = 0.92 + alto * 0.2 * THREE.MathUtils.smoothstep(alto, 0, 90);
     const some = 0.55 * (1 - THREE.MathUtils.smoothstep(u, VOO - 5, VOO));
     const bico = THREE.MathUtils.smoothstep(alto, 0, 40) * (sai ? 0.2 : -0.06);

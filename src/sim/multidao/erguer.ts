@@ -1,6 +1,6 @@
 /** As construções de quem vive em resumo: o que o povo tem, do que precisa e onde põe. */
 import { efeitosDe, type Plano, temPlano } from '../../shared/plano';
-import { LONGE_DA_CIDADE, LUGARES, lugarDe, vagasFixas } from '../../shared/lugares';
+import { LUGARES, lugarDe, vagasFixas } from '../../shared/lugares';
 import { casasDoPovo, faltaLugar, raioDaCidade } from '../cidade';
 import { acharLote, ficouParaTras, foraDasRuas, ondeFica, raioDoPovo, vale } from '../mundo/urbe';
 import { K } from '../cultura/conhecimentos';
@@ -16,6 +16,16 @@ import {
 } from '../mundo/construcoes';
 import { beiraDaEstrada, lugarDaEstacao } from '../mundo/estradas';
 import { leste } from '../mundo/geo';
+import { lugarDaRoca } from '../mundo/campos';
+import {
+  cabemNoPovo,
+  CAIS,
+  estaleiro,
+  ficaLonge,
+  lugarDoTrapiche,
+  quantosLonge,
+  sitioLivre,
+} from '../mundo/sitios';
 import { abrirObra, concluir, deposito } from '../obras';
 import { planoAntigo } from '../planejar';
 import type { Simulacao } from '../simulacao';
@@ -83,7 +93,7 @@ export function inventario(s: Simulacao, g: number, r: Resumo): { tem: Uint8Arra
   else {
     const c = s.construcoes;
     const { x, z } = s.grupos[g];
-    c.perto(x, z, Math.max(60, raioDoPovo(s, g) + 8, s.tamanho(g) > 250 ? LONGE_DA_CIDADE : 0), (k) => {
+    c.perto(x, z, Math.max(60, raioDoPovo(s, g) + 60), (k) => {
       if (c.grupo[k] !== g) return;
       if (vale(s, g, k)) contar(c.oQueE(k), c.planoDe(k));
       // Continua de pé e cuidado, mesmo sem ninguém à vista cuidando.
@@ -95,6 +105,8 @@ export function inventario(s: Simulacao, g: number, r: Resumo): { tem: Uint8Arra
       }
     });
   }
+  // O que fica longe se conta pela estrada que leva até lá, ou pelo cais.
+  if (!r.obras) for (const l of LUGARES) if (ficaLonge(l.tipo)) tem[l.tipo] = quantosLonge(s, g, l.tipo);
   for (const t of r.fazer) contar(t, undefined);
   return { tem, vagas };
 }
@@ -147,7 +159,7 @@ export function precisaErguer(
       k,
       n,
       (t) => tem[t],
-      () => !!r.obras || !!lugarDaJangada(s, g),
+      (l) => cabemNoPovo(s, g, l, (t) => tem[t]),
       urbana,
       passou,
     );
@@ -211,6 +223,26 @@ export function erguerDoPovo(s: Simulacao, g: number, tipo: number, i: number): 
     const l = acharLote(s, g, tipo, RAIO_CONSTRUCAO[tipo]);
     return l ? pronta(s, tipo, l.x, l.z, g, i) : -1;
   }
+  if (tipo === TipoConstrucao.Trapiche) {
+    const l = lugarDoTrapiche(s, g);
+    return l ? pronta(s, tipo, l.x, l.z, g, i) : -1;
+  }
+  if (lugarDe(tipo)?.fora) {
+    const l = sitioLivre(s, g, tipo);
+    return l ? pronta(s, tipo, l.x, l.z, g, i) : -1;
+  }
+  if (CAIS[tipo]) {
+    const l = estaleiro(s, g, tipo);
+    return l ? pronta(s, tipo, l[0], l[1], g, i) : -1;
+  }
+  if (tipo === TipoConstrucao.Roca) {
+    const l = lugarDaRoca(s, g);
+    if (l) {
+      const k = c.criar(tipo, l.x, l.z, g, rng.entre(0.2, 0.7) * ROCA_CHEIA, l.rot, 0);
+      if (k >= 0) c.aux[k] = s.tempo;
+      return k;
+    }
+  }
   if (ehBarco(tipo)) {
     const l = lugarDaJangada(s, g);
     return l ? pronta(s, tipo, l[0], l[1], g, i) : -1;
@@ -226,15 +258,12 @@ export function erguerDoPovo(s: Simulacao, g: number, tipo: number, i: number): 
   }
   const longe = tipo === TipoConstrucao.Roca || tipo === TipoConstrucao.Tumulo;
   const ate = raioDaCidade(s.tamanho(g));
-  const fora = lugarDe(tipo)?.fora;
   const alem = foraDasRuas(s, g);
   // Começa perto do fogo e vai abrindo até achar lugar.
   for (let t = 0; t < 90; t++) {
-    const raio = fora
-      ? alem + rng.entre(fora[0], fora[0] + ((fora[1] - fora[0]) * (t + 10)) / 100)
-      : longe
-        ? alem + rng.entre(alem ? 4 : 24, 46 + t * 0.4)
-        : alem + rng.entre(9, Math.min(ate, 16 + t * 1.5)) + (tipo === TipoConstrucao.Curral ? 12 : 0);
+    const raio = longe
+      ? alem + rng.entre(alem ? 4 : 24, 46 + t * 0.4)
+      : alem + rng.entre(9, Math.min(ate, 16 + t * 1.5)) + (tipo === TipoConstrucao.Curral ? 12 : 0);
     const a = rng.entre(0, Math.PI * 2);
     const x = grupo.x + Math.sin(a) * raio * leste(grupo.z);
     const z = grupo.z + Math.cos(a) * raio;

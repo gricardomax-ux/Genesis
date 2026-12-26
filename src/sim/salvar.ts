@@ -17,6 +17,7 @@ import { temPlano } from '../shared/plano';
 import { CAMA } from './ia/acoes/sobrevivencia';
 import { conferirObra } from './obras';
 import { K } from './cultura/conhecimentos';
+import { sitiosDeAntes } from './mundo/sitios';
 import { abrirFaixa, comprimento, refazerRede } from './mundo/estradas';
 import { acertarEstradas } from './mundo/rede';
 import { planoAntigo } from './planejar';
@@ -318,7 +319,8 @@ export function restaurar(config: ConfigMundo, foto: Foto, terra?: Terra): Simul
   // Antes da rede, o trilho corria ao lado da estrada, e nenhuma delas tinha altura própria.
   const antiga = s.vias.length && (s.vias.some((v) => 'trilho' in v) || s.vias.every((v) => !v.h));
   if (s.globo && antiga) refazerRede(s);
-  else acertarEstradas(s);
+  if (s.globo && !foto.comAcessos) sitiosDeAntes(s);
+  if (!(s.globo && antiga)) acertarEstradas(s);
   s.versaoGrupos++;
   if (semRelogio) s.atualizarRelogio();
   if (semPlanos) darPlanos(s);
