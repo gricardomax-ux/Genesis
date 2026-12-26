@@ -1,6 +1,7 @@
 import { dist, leste } from '../mundo/geo';
 import type { Modelo } from '../planejar';
 import type { Simulacao } from '../simulacao';
+import type { Tracado } from '../mundo/urbe';
 import type { Campo } from '../mundo/campo-fluxo';
 import { C } from '../cultura/crencas';
 import type { Efeitos } from '../cultura/invencoes';
@@ -58,6 +59,8 @@ export interface Grupo {
   festaAte: number;
   /** Gente da cidade que é só contada, além das pessoas acompanhadas uma a uma (ver cidade.ts). */
   fora: number;
+  /** As ruas da cidade, se o povo já fez alguma. */
+  tracado: Tracado | null;
   /** O que o saber do povo muda na vida dele. */
   avanco: Required<Efeitos> | null;
 }
@@ -84,6 +87,7 @@ export const GRUPO_NOVO = {
   festa: -1,
   festaAte: 0,
   fora: 0,
+  tracado: null as Tracado | null,
   avanco: null as Required<Efeitos> | null,
 };
 
@@ -157,6 +161,7 @@ export function acabarGrupo(s: Simulacao, g: number): void {
     if (outro.aliados.includes(g)) outro.aliados = outro.aliados.filter((a) => a !== g);
   // O que só servia a ele não precisa ir para o mundo salvo.
   grupo.fora = 0;
+  grupo.tracado = null;
   grupo.avanco = null;
   grupo.provas = [];
   grupo.inventos = [];
@@ -182,6 +187,8 @@ export function juntarHerancas(de: Grupo, para: Grupo): void {
 /** Muda o acampamento do grupo (recalcula o caminho até ele). */
 export function mudarAcampamento(s: Simulacao, g: number, x: number, z: number): void {
   const grupo = s.grupos[g];
+  // As ruas ficam para trás com o lugar.
+  grupo.tracado = null;
   grupo.x = x;
   grupo.z = z;
   grupo.campo = null;

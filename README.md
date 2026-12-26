@@ -151,6 +151,11 @@ No Android, abra o link no Chrome e use **⋮ → Adicionar à tela inicial** (o
   - Nada é liberado por data: num mundo de teste, sem ajuda, o primeiro trem apareceu perto do ano 280.
   - Pular anos ficou bem mais rápido: enquanto ninguém vê, só vivem passo a passo os marcados e quem o jogador vive.
   - Correção: onde as muralhas de duas cidades se cruzavam, quem ficava no meio ia e voltava até morrer de sede.
+- **Atualização: cidades com ruas.** Quem inventa a rua risca uma malha em volta da praça e deixa para trás o que era do acampamento.
+  - Ruas, calçadas, quarteirões, lotes e parques seguem a mesma conta na simulação e na tela (`shared/tracado.ts`); o povo abre, calça e asfalta trecho a trecho (`sim/mundo/urbe.ts`), e a cidade cresce um quarteirão por vez, com ponte sobre rio estreito.
+  - Terraplenagem: o povo corta morro e aterra baixada (`shared/aterros.ts`); a altura do chão muda para todos.
+  - Totem, cerca, cabana, poço, tear e outros somem quando algo melhor já é de todo dia. Na cidade, a fogueira vira coreto, o celeiro vira armazém e a esteira vira banca de feira (`render/urbano-geo.ts`, `render/ruas-mesh.ts`).
+  - Cada construção tem o próprio lote; `tests/urbe.test.ts` confere que nada fica em cima de nada.
 - **Desempenho.** Só vai para a placa de vídeo o que a câmera vê (`render/peneira.ts`), com uma forma simples para o que está longe, e cada ponto das malhas é calculado uma vez só (`render/malha-leve.ts`). Se o fps cai de 50, o jogo corta sozinho um pouco de detalhe e de nitidez, e devolve quando há folga.
 
 ## Como rodar

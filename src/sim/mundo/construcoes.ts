@@ -87,7 +87,7 @@ export const ehVolta = (tipo: number): boolean =>
 /** Comida que cabe numa roça madura. */
 export const ROCA_CHEIA = 300;
 
-const CAP = 24000;
+const CAP = 40000;
 /** Quadrados da busca por perto (metros do mapa). */
 const CELULA = 64;
 /**
@@ -400,7 +400,7 @@ export class Construcoes {
     }
   }
 
-  /** `tem`: o que cada povo tem (1 = luz elétrica, 2 = trator); vai junto do acabamento. */
+  /** `tem`: o que cada povo tem (1 = luz elétrica, 2 = trator, 8 = ruas); vai junto do acabamento. */
   quadro(tem: (g: number) => number = () => 0): Float32Array {
     let n = 0;
     for (let i = 0; i < this.usados; i++) n += this.ativo[i];
@@ -417,11 +417,12 @@ export class Construcoes {
       out[k++] = this.aux[i];
       const t = this.tipo[i];
       out[k++] =
-        t === TipoConstrucao.Roca
+        (tem(this.grupo[i]) & 8 ? 128 : 0) +
+        (t === TipoConstrucao.Roca
           ? this.acabamento[i] + (tem(this.grupo[i]) & 2 ? 64 : 0)
           : t >= TipoConstrucao.Ferraria
             ? tem(this.grupo[i]) & 1
-            : this.acabamento[i];
+            : this.acabamento[i]);
       out[k++] = i;
       out[k++] = temPlano(this.oQueE(i)) ? this.dano[i] : 0;
     }

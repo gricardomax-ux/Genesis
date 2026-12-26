@@ -200,12 +200,26 @@ export class MatoTerra {
               this.faltam = true;
               continue;
             }
-            this.quadrados.set(k, (q = sortearPlantas(this.terra, ci + i, cj + j)));
+            this.quadrados.set(k, (q = this.noChao(sortearPlantas(this.terra, ci + i, cj + j))));
           }
           perto.push([q, ci + i, cj + j]);
         }
     this.montar(perto);
     if (this.quadrados.size > 900) this.quadrados.clear();
+  }
+
+  /** Onde o povo mexeu na terra, a planta fica no chão novo. */
+  private noChao(l: Float32Array): Float32Array {
+    if (!this.terra.aterros.vazio)
+      for (let k = 0; k < l.length; k += CAMPOS_PLANTA) l[k + 1] = this.terra.altura(l[k], l[k + 2]);
+    return l;
+  }
+
+  /** O chão mudou de altura: as plantas descem ou sobem com ele. */
+  refazer(): void {
+    for (const l of this.quadrados.values())
+      for (let k = 0; k < l.length; k += CAMPOS_PLANTA) l[k + 1] = this.terra.altura(l[k], l[k + 2]);
+    this.faltam = true;
   }
 
   private montar(perto: [Float32Array, number, number][]): void {
@@ -229,6 +243,7 @@ export class MatoTerra {
         const some = Math.min(1, (ALCANCE - d) / 130);
         if (some <= 0 || this.ocupado(lista[k], lista[k + 2])) continue;
         const pe = this.tocos.size ? this.tocos.get(chaveDaPlanta(qi, qj, k / CAMPOS_PLANTA)) : undefined;
+        if (pe !== undefined && pe < 0) continue;
         if (pe !== undefined && pe < 0.45 && lista[k + 5] <= Planta.Acacia && n[TOCO] < MAXIMO[TOCO]) {
           const g = lista[k + 3];
           noGlobo(lista[k], lista[k + 2], lista[k + 1], p).applyMatrix4(paraDentro);

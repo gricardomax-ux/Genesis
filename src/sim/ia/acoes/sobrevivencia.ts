@@ -10,7 +10,7 @@ import { Bem, Co, N_FEITOS } from '../../../shared/costumes';
 import { segue } from '../../cultura/costumes';
 import { lugarDe } from '../../../shared/lugares';
 import { efeitosDe, ehMoradia, portaDo, vagaDo } from '../../../shared/plano';
-import { raioDaCidade } from '../../cidade';
+import { raioDoPovo } from '../../mundo/urbe';
 import { guardarCarga } from '../../obras';
 import { TipoConstrucao } from '../../mundo/construcoes';
 import { ANIMAIS, TipoAnimal } from '../../mundo/animais';
@@ -382,7 +382,11 @@ export const beber: DefAcao = {
     // Quem já está com muita sede não arrisca: vai pelo caminho certo, até o rio.
     const poco =
       p.agua[i] > 25 || rio === Infinity
-        ? c.maisProxima(TipoConstrucao.Poco, p.x[i], p.z[i], Math.min(110, rio))
+        ? ([TipoConstrucao.Poco, TipoConstrucao.Fonte]
+            .map((t) => c.maisProxima(t, p.x[i], p.z[i], Math.min(110, rio)))
+            .filter((k) => k >= 0)
+            .sort((a, b) => dist(c.x[a], c.z[a], p.x[i], p.z[i]) - dist(c.x[b], c.z[b], p.x[i], p.z[i]))[0] ??
+          -1)
         : -1;
     p.alvoRecurso[i] = -1;
     if (poco >= 0 && caminhoAberto(s, p.x[i], p.z[i], c.x[poco], c.z[poco])) {
@@ -503,7 +507,7 @@ function escolherCama(s: Simulacao, i: number): number {
     if (v >= 0) return fam * CAMA + v;
   }
   let melhor = -1;
-  const raio = raioDaCidade(s.tamanho(g.id));
+  const raio = raioDoPovo(s, g.id);
   let melhorD = Math.max(45, raio) ** 2;
   // Até 83 m: a casa firme vale como se estivesse a pouco mais da metade disso.
   c.perto(g.x, g.z, Math.max(83, raio + 10), (k, d2) => {

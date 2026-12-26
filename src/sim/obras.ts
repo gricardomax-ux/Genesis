@@ -20,9 +20,16 @@ import {
   Enfeite,
 } from '../shared/plano';
 import { limparLugar } from './mundo/arvores';
-import { ehBarco, ehVolta, NOMES_CONSTRUCAO, RAIO_CONSTRUCAO, TipoConstrucao } from './mundo/construcoes';
+import {
+  ehBarco,
+  ehVolta,
+  NOMES_CONSTRUCAO,
+  RAIO_CONSTRUCAO,
+  RAIO_MURALHA,
+  TipoConstrucao,
+} from './mundo/construcoes';
 import { dist, leste } from './mundo/geo';
-import { raioDaCidade } from './cidade';
+import { acharLote, aplainarPara, derrubar, ondeFica, raioDoPovo, tracadoDe } from './mundo/urbe';
 import { CARRINHO_LEVA, puxando } from './ia/puxar';
 import { caber, type Desejo, planejar, reforcar } from './planejar';
 import type { Simulacao } from './simulacao';
@@ -69,11 +76,22 @@ export function abrirObra(
   let plano = temPlano(tipo) && i >= 0 ? planejar(s, i, tipo, desejo) : undefined;
   // Entre escolher o lugar e chegar nele, outra pessoa pode ter marcado a mesma vaga.
   const cerca = ehVolta(tipo);
-  const procurar = (raio: number) => {
+  const naRua = !!tracadoDe(s, g) && ondeFica(tipo) !== 'solto';
+  let vira = rot;
+  let sai: number[] = [];
+  const procurar = (raio: number): [number, number] | null => {
+    if (naRua) {
+      const l = acharLote(s, g, tipo, raio, [x, z]);
+      if (!l) return null;
+      [vira, sai] = [l.rot, l.tirar];
+      return [l.x, l.z];
+    }
     const l = s.lugarSeco(x, z, raio, cerca ? 0 : alcance);
     return l && (cerca || s.cabe(tipo, ...l, undefined, raio)) ? l : null;
   };
   let raio = plano ? raioDoPlano(plano) : RAIO_CONSTRUCAO[tipo];
+  // Na cidade, uma casa comum se ajeita num lote.
+  if (naRua && plano && raio > 4.7) raio = raioDoPlano((plano = caber(plano, tipo)));
   let lugar = procurar(raio);
   if (!lugar && plano) {
     // Não coube como a pessoa queria: ela aperta o plano.
@@ -83,10 +101,13 @@ export function abrirObra(
   }
   if (!lugar) return -1;
   const c = s.construcoes;
-  const virado = tipo === TipoConstrucao.Poste ? (rumoDaEstrada(s, ...lugar) ?? rot) : rot;
+  if (sai.length) sai.forEach((k) => derrubar(s, k));
+  if (lugarDe(tipo)?.fora) aplainarPara(s, g, tipo, ...lugar, raio);
+  const virado = !naRua && tipo === TipoConstrucao.Poste ? (rumoDaEstrada(s, ...lugar) ?? rot) : vira;
   const k = c.criar(tipo, ...lugar, g, 0, virado, uid);
   if (k < 0) return -1;
   if (!cerca) limparLugar(s, ...lugar, raio);
+  else limparVolta(s, ...lugar, raio || RAIO_MURALHA);
   c.tipo[k] = TipoConstrucao.Obra;
   c.aux[k] = tipo;
   c.definirPlano(k, plano);
@@ -96,13 +117,23 @@ export function abrirObra(
   return k;
 }
 
+/** Nada cresce na linha da cerca ou da muralha. */
+function limparVolta(s: Simulacao, x: number, z: number, raio: number): void {
+  const r = Math.min(raio, RAIO_MURALHA);
+  const n = Math.ceil((r * 2 * Math.PI) / 4);
+  for (let k = 0; k < n; k++) {
+    const a = (k / n) * Math.PI * 2;
+    limparLugar(s, x + Math.sin(a) * r * leste(z), z + Math.cos(a) * r, 3.4, true);
+  }
+}
+
 /** Obras em andamento do povo, da mais adiantada à mais nova. */
 export function obrasDoGrupo(s: Simulacao, g: number): number[] {
   const grupo = s.grupos[g];
   if (!grupo) return [];
   const c = s.construcoes;
   const l: number[] = [];
-  const raio = Math.max(RAIO_OBRA, raioDaCidade(s.tamanho(g)));
+  const raio = Math.max(RAIO_OBRA, raioDoPovo(s, g));
   c.doTipo(TipoConstrucao.Obra, grupo.x, grupo.z, LONGE_DA_CIDADE, (k, d2) => {
     if (c.grupo[k] === g && (d2 < alcanceDe(c.aux[k], raio) ** 2 || ehBarco(c.aux[k]))) l.push(k);
   });
@@ -506,8 +537,21 @@ export function deposito(s: Simulacao, g: number, criar = false): number {
   const grupo = s.grupos[g];
   if (!grupo) return -1;
   const c = s.construcoes;
-  const k = c.maisProxima(TipoConstrucao.Deposito, grupo.x, grupo.z, 45, (q) => c.grupo[q] === g);
+  const k = c.maisProxima(
+    TipoConstrucao.Deposito,
+    grupo.x,
+    grupo.z,
+    grupo.tracado ? raioDoPovo(s, g) : 45,
+    (q) => c.grupo[q] === g,
+  );
   if (k >= 0 || !criar) return k;
+  if (grupo.tracado) {
+    const l = acharLote(s, g, TipoConstrucao.Deposito, RAIO_CONSTRUCAO[TipoConstrucao.Deposito]);
+    if (l) {
+      l.tirar.forEach((q) => c.remover(q));
+      return c.criar(TipoConstrucao.Deposito, l.x, l.z, g, 0, l.rot);
+    }
+  }
   for (let t = 0; t < 14; t++) {
     const a = s.rng.entre(0, Math.PI * 2);
     const d = 6 + t * 0.6;
@@ -552,6 +596,8 @@ export function montes(s: Simulacao): Float32Array {
   for (const [k, it] of c.itens) {
     if (!c.ativo[k]) continue;
     if (c.tipo[k] === TipoConstrucao.Deposito) {
+      // Na cidade fica tudo dentro do armazém.
+      if (tracadoDe(s, c.grupo[k])) continue;
       const l = it.map((n, m): [number, number] => [m, Math.floor(n)]).filter(([, n]) => n > 0);
       arrumar(k, l, l.length > 1 ? 1.5 : 0);
     } else if (c.tipo[k] === TipoConstrucao.Obra) arrumar(k, trazidos(s, k), c.raioDe(k) + 0.4);

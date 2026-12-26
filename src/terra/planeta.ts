@@ -7,6 +7,7 @@ import { astros, horaSolar } from '../shared/astros';
 import { calorDoClima, estacaoNoLugar } from '../sim/mundo/terra-lugar';
 import type { TipoClima } from '../shared/poderes';
 import { dataDoTempo, type DataMundo } from '../shared/calendario';
+import { type Aterro, RAMPA } from '../shared/aterros';
 import { Ancora } from './ancora';
 import { baixarTerra, IMAGEM_LUA } from './baixar';
 import { ChaoTerra } from './chao';
@@ -259,6 +260,38 @@ export class Planeta {
   /** Árvores em volta de um ponto do mapa: x, z, tamanho, planta. */
   arvoresPerto(x: number, z: number, raio: number): number[] {
     return this.mato.arvoresPerto(x, z, raio);
+  }
+
+  /** O povo cortou morros e aterrou baixadas: refaz o chão só onde ele mudou. */
+  mexerNaTerra(lista: Aterro[]): boolean {
+    const antes = this.aterros;
+    const chave = (a: Aterro) => `${a.g}:${a.tipo}:${Math.round(a.x)}:${Math.round(a.z)}`;
+    this.aterros = new Map(lista.map((a) => [chave(a), a]));
+    const areas: [number, number, number][] = [];
+    for (const [k, a] of new Map([...antes, ...this.aterros])) {
+      const [v, n] = [antes.get(k), this.aterros.get(k)];
+      if (v && n && v.raio === n.raio && v.h === n.h && v.feito === n.feito) continue;
+      areas.push([a.x, a.z, Math.max(v?.raio ?? 0, n?.raio ?? 0) + RAMPA]);
+    }
+    if (!areas.length) return false;
+    this.terra.aterros.por(lista);
+    this.ancora.esquecer();
+    this.chao.refazer(areas);
+    this.mato.refazer();
+    if (this.noChao) this.detalhes.remontar();
+    return true;
+  }
+  private aterros = new Map<string, Aterro>();
+  /** Falso até o primeiro piso do mundo aberto chegar. */
+  aberto = false;
+
+  /** O povo calçou estes círculos do mapa: a terra embaixo do piso se esconde. */
+  calcar(areas: [number, number, number][], coberto: (x: number, z: number) => boolean): void {
+    this.chao.coberto = coberto;
+    if (areas.length) this.chao.refazer(areas);
+    // Um mundo que acabou de abrir traz tudo de uma vez: melhor esperar um pouco do que ver morro na praça.
+    this.chao.renovar(this.aberto ? 12 : 1500);
+    this.aberto = true;
   }
 
   /** Está perto o bastante para a gente aparecer? */

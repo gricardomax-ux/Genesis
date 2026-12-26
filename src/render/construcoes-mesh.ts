@@ -30,7 +30,8 @@ import { acompanharChao, AMBIENTE, materialNatural, RUIDO } from './texturas';
 import { pintar } from './cenario-mesh';
 import { TipoConstrucao as Tc } from '../shared/construcoes-tipos';
 import { LUGARES } from '../shared/lugares';
-import { DESENHOS } from './lugares-geo';
+import { aparencia, DESENHOS, Urbano } from './lugares-geo';
+import { MESA } from './urbano-geo';
 import { CALADO_CARAVELA } from './industria-geo';
 import { CALADO_VELEIRO, geoLance, geoTorreao, LANCE } from './cidade-geo';
 
@@ -76,6 +77,7 @@ const DE_LEVAR = new Set([CARRINHO, ARADO]);
 const ERGUIDAS = new Set<number>([
   ...[JANGADA, FORNO, TEAR, MOENDA, POCO, CARRINHO, ARADO, CANOA],
   ...LUGARES.map((l) => l.tipo),
+  ...Array.from({ length: 14 }, (_, k) => Urbano.Coreto + k),
 ]);
 /** Quanto cada uma ocupa em volta, para apoiar no ponto mais baixo (1 = 2,2 m). */
 const PE: Record<number, number> = {
@@ -88,6 +90,7 @@ const PE: Record<number, number> = {
   [CARRINHO]: 0,
   [ARADO]: 0,
   ...Object.fromEntries(LUGARES.map((l) => [l.tipo, l.pe])),
+  ...Object.fromEntries(Array.from({ length: 14 }, (_, k) => [Urbano.Coreto + k, 1])),
 };
 /** Tipos desenhados peça por peça, conforme o plano de quem fez (ver PecasMesh). */
 const DE_PECAS = new Set([1, 2, 4, 11, 12]);
@@ -829,14 +832,25 @@ export class ConstrucoesMesh {
   }
 
   /** Esteira de quem vive de um ofício, com tantas coisas quantas ele tem prontas. */
-  private porEsteira(dados: Float32Array, k: number): void {
+  private porEsteira(dados: Float32Array, k: number, alto: number): void {
     const [, x, z, prontos, rot, , bem] = dados.subarray(k, k + CAMPOS);
     const m = this.esteiras[bem];
     if (!m || m.count >= CAP) return;
     this.q.setFromAxisAngle(this.eixo, rot).premultiply(this.inclinacao(x, z));
-    this.p.set(x, this.altura(x, z) + 0.015, z);
-    m.setMatrixAt(m.count, this.m.compose(this.p, this.q, this.s.set(1, 1, 1)));
+    this.p.set(x, this.altura(x, z) + alto, z);
+    m.setMatrixAt(m.count, this.m.compose(this.p, this.q, this.s.setScalar(alto > 0.1 ? 0.8 : 1)));
     andamento(m, m.count++, prontos - 0.5, 0);
+  }
+
+  private porBanca(dados: Float32Array, k: number, contagem: number[]): void {
+    const inst = this.malhaDe(Urbano.Banca);
+    const n = contagem[Urbano.Banca];
+    if (!inst || n >= CAP) return;
+    this.q.setFromAxisAngle(this.eixo, dados[k + 4]);
+    this.p.set(dados[k + 1], this.altura(dados[k + 1], dados[k + 2]), dados[k + 2]);
+    andamento(inst, n, 99, 0);
+    inst.setMatrixAt(n, this.m.compose(this.p, this.q, this.s.set(1, 1, 1)));
+    contagem[Urbano.Banca]++;
   }
 
   /** Árvore no chão: o tronco inteiro, ou o que sobrou dele, deitado conforme o terreno. */
@@ -918,7 +932,7 @@ export class ConstrucoesMesh {
 
   /** Recebe a lista de construções (ver CAMPOS). */
   receber(dados: Float32Array): void {
-    const contagem = new Array<number>(64).fill(0);
+    const contagem = new Array<number>(96).fill(0);
     let nPlantas = 0;
     let nBichos = 0;
     this.mouroes.count = this.varas.count = this.troncos.count = this.caidas.length = 0;
@@ -931,7 +945,10 @@ export class ConstrucoesMesh {
     const casas: Casa[] = [];
     for (let k = 0; k < dados.length; k += CAMPOS) {
       const emObra = dados[k] === OBRA;
-      const tipo = emObra ? dados[k + 6] : dados[k];
+      const urbana = dados[k + 7] >= 128;
+      const acabamento = dados[k + 7] & 127;
+      const comum = emObra ? dados[k + 6] : dados[k];
+      const tipo = aparencia(comum, urbana, sorte(Math.round(dados[k + 1] * 3 + dados[k + 2] * 7)));
       const plano = this.planos.get(dados[k + 8]) ?? PADRAO[tipo];
       if (DE_PECAS.has(tipo)) {
         const [x, z, rot] = [dados[k + 1], dados[k + 2], dados[k + 4]];
@@ -949,11 +966,15 @@ export class ConstrucoesMesh {
         });
         continue;
       }
-      if (tipo === ESTEIRA) this.porEsteira(dados, k);
+      if (tipo === ESTEIRA) this.porEsteira(dados, k, urbana ? MESA : 0.015);
       else if (tipo === ARVORE_CAIDA) this.deitar(dados, k);
       else if (tipo === CARCACA) this.porCarcaca(dados, k);
       if (tipo === MURALHA) {
         this.murar(dados[k + 1], dados[k + 2], dados[k + 4], dados, emObra ? dados[k + 3] : 99);
+        continue;
+      }
+      if (tipo === ESTEIRA) {
+        if (urbana) this.porBanca(dados, k, contagem);
         continue;
       }
       const inst = this.malhaDe(tipo);
@@ -1012,24 +1033,24 @@ export class ConstrucoesMesh {
       this.s.set(e, e, e);
       if (tipo === ROCA) {
         // Terra virada pelo arado é mais escura; molhada, mais ainda.
-        const [arada, molhada] = [dados[k + 7] & 15, (dados[k + 7] & 63) >> 4];
+        const [arada, molhada] = [acabamento & 15, (acabamento & 63) >> 4];
         const c = (arada ? 0.82 : 1) * (molhada ? 0.56 : 1);
         inst.setColorAt(
           contagem[tipo],
           this.tom.setRGB(c, c * (molhada ? 0.96 : 1), c * (molhada ? 0.92 : 1)),
         );
       }
-      if (ERGUIDAS.has(tipo)) andamento(inst, contagem[tipo], emObra ? valor : 99, dados[k + 7]);
+      if (ERGUIDAS.has(tipo)) andamento(inst, contagem[tipo], emObra ? valor : 99, acabamento & 1);
       inst.setMatrixAt(contagem[tipo]++, this.m.compose(this.p, this.q, this.s));
       if (tipo >= N_TIPOS) {
-        this.darVida(tipo, emObra ? valor : 99, valor, dados[k + 7]);
+        this.darVida(tipo, emObra ? valor : 99, valor, acabamento & 1);
         if (tipo === Tc.Aeroporto && !emObra) this.aeroportos.push(this.m.clone());
         const fogo = DESENHOS[tipo as Tc]?.fogo;
         if (fogo && !emObra && (valor > 0 || !fogo[3]) && this.posChamas.length < CAP)
           this.acender(new THREE.Vector3(fogo[0], fogo[1], fogo[2]).applyMatrix4(this.m), fogo[3], y);
       }
       // Com a terra ainda nua, o trator passa em algumas.
-      if (tipo === ROCA && !emObra && valor <= 3 && dados[k + 7] >= 64 && sorte(Math.round(x + z * 3)) < 0.4)
+      if (tipo === ROCA && !emObra && valor <= 3 && acabamento >= 64 && sorte(Math.round(x + z * 3)) < 0.4)
         this.tratores.push(this.m.clone());
       if (tipo === ROCA && valor > 3 && nPlantas < CAP) {
         this.s.set(1, 0.1 + Math.min(1, valor / 120) * 0.9, 1);

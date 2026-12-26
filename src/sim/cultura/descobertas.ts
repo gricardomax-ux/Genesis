@@ -6,7 +6,8 @@ import { T } from '../pessoas/tracos';
 import { CONHECIMENTOS, K, N_CONHECIMENTOS } from './conhecimentos';
 import { ehObra } from '../obras';
 import { TipoConstrucao } from '../mundo/construcoes';
-import { noMomento, peso, raioDaCidade } from '../cidade';
+import { noMomento, peso } from '../cidade';
+import { raioDoPovo } from '../mundo/urbe';
 import { DIAS_POR_ANO, SEGUNDOS_POR_ANO } from '../../shared/calendario';
 import { M } from '../../shared/materiais';
 import { lugarDe, alcanceDe } from '../../shared/lugares';
@@ -246,7 +247,7 @@ export function estalosDiarios(s: Simulacao): void {
     const membros = s.membros[g.id];
     const sabem = s.saberDoGrupo(g.id);
     const gente = s.tamanho(g.id);
-    const raio = raioDaCidade(gente) + 10;
+    const raio = raioDoPovo(s, g.id) + 10;
     const tem = (t: TipoConstrucao) => {
       const k = s.construcoes.maisProxima(
         t,

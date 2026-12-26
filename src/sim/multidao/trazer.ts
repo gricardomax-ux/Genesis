@@ -3,6 +3,7 @@
  * O povo muda junto: pessoas, casas, comida e tudo o que ergueu enquanto ninguém olhava.
  */
 import { SEGUNDOS_POR_ANO, SEGUNDOS_POR_DIA } from '../../shared/calendario';
+import { porCidadeEmDia } from '../mundo/urbe';
 import { A_VISTA_NA_CIDADE, acertarCidade } from '../cidade';
 import { K, N_CONHECIMENTOS } from '../cultura/conhecimentos';
 import { C, CRENCAS_BASICAS } from '../cultura/crencas';
@@ -266,7 +267,10 @@ export function trazerPovo(s: Simulacao, g: number): boolean {
   // Vivendo este último pedaço, o povo pode ter acabado ou se juntado a outro.
   if (m.resumos.get(g) !== r) return true;
   acertarCidade(s, g, r, A_VISTA_NA_CIDADE);
-  porObras(s, g, r);
+  if (r.obras) {
+    porObras(s, g, r);
+    porCidadeEmDia(s, g, r.fazer.length);
+  }
   const { x, z } = s.grupos[g];
   s.situar(x, z);
   const noite = s.ehNoite;
@@ -436,6 +440,7 @@ export function arrumarMultidao(s: Simulacao): void {
         break;
       }
       porObras(s, g, r);
+      porCidadeEmDia(s, g, r.fazer.length);
       erguerOFeito(s, g, r, []);
     }
   }

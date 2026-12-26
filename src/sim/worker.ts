@@ -1,3 +1,5 @@
+import type { Aterro } from '../shared/aterros';
+import type { RuasNaCena } from '../shared/tracado';
 import type { Plano } from '../shared/plano';
 import { verConstrucao } from './ver-construcao';
 /// <reference lib="webworker" />
@@ -123,6 +125,32 @@ function viasPerto(s: Simulacao): ViaVista[] {
     }));
 }
 
+let versaoRuasEnviada = -1;
+let ruasDaqui = 0;
+let ultimasRuas = 0;
+let versaoAterrosEnviada = -1;
+let ultimosAterros = 0;
+/** As cidades com ruas que dá para ver do lugar da câmera. */
+function ruasPerto(s: Simulacao): RuasNaCena[] {
+  return s.grupos
+    .filter((g) => g.ativo && g.tracado && dist(g.x, g.z, olhar.x, olhar.z) < g.tracado.raio + 1900)
+    .map((g) => {
+      const t = g.tracado!;
+      return {
+        g: g.id,
+        malha: t.malha,
+        praca: t.praca,
+        quadras: t.quadras,
+        gente: s.tamanho(g.id),
+        ruas: t.ruas,
+        asfalto: t.asfalto,
+        abrindo: t.fila[0] ?? -1,
+        feito: Math.floor(t.feito * 10) / 10,
+        moderna: !!(s.temDeNovo(g.id) & 1),
+      };
+    });
+}
+
 function povosDeLonge(s: Simulacao): Float32Array {
   const l: number[] = [];
   for (const g of s.multidao.resumos.keys()) l.push(s.grupos[g].x, s.grupos[g].z, s.tamanho(g));
@@ -238,6 +266,21 @@ function enviarQuadro(agora: number): void {
     [versaoViasEnviada, viasDaqui] = [sim.versaoVias, aqui];
     vias = olhar.dist < 2600 ? viasPerto(sim) : [];
   }
+  let cidades: RuasNaCena[] | undefined;
+  if (aqui !== ruasDaqui || (sim.versaoRuas !== versaoRuasEnviada && agora - ultimasRuas > 2000)) {
+    ultimasRuas = agora;
+    [versaoRuasEnviada, ruasDaqui] = [sim.versaoRuas, aqui];
+    cidades = olhar.dist < 2600 ? ruasPerto(sim) : [];
+  }
+  let aterros: Aterro[] | undefined;
+  if (
+    versaoAterrosEnviada < 0 ||
+    (sim.versaoAterros !== versaoAterrosEnviada && agora - ultimosAterros > 3000)
+  ) {
+    ultimosAterros = agora;
+    versaoAterrosEnviada = sim.versaoAterros;
+    aterros = sim.aterros;
+  }
   const eventos = sim.eventosNovos();
   const baloes = sim.baloesNovos();
   const { efeitos, leituras } = sim;
@@ -269,6 +312,8 @@ function enviarQuadro(agora: number): void {
       trilhas,
       trilhasTerra,
       vias,
+      cidades,
+      aterros,
       aldeias,
       longe,
       luzes,
@@ -444,8 +489,8 @@ function comecar(nova: Simulacao, id: string, config: ConfigMundo, criadoEm: num
   ticksPulo = 0;
   ultimoFrutos = 0;
   ultimoTrilhas = ultimoAldeias = -1e9;
-  versaoConstrucoesEnviada = versaoViasEnviada = -1;
-  viasDaqui = 0;
+  versaoConstrucoesEnviada = versaoViasEnviada = versaoRuasEnviada = versaoAterrosEnviada = -1;
+  viasDaqui = ruasDaqui = 0;
   sim.eventosNovos();
   sim.baloesNovos();
   enviarQuadro(performance.now());

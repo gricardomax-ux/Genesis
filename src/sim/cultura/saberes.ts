@@ -86,4 +86,6 @@ export const enum K {
   Internet,
   Celular,
   Solar,
+  Rua,
+  Terraplenagem,
 }

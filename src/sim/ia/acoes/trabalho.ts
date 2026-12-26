@@ -7,13 +7,14 @@ import { lugarDe } from '../../../shared/lugares';
 import { Gesto, M, MATERIAIS, quantos } from '../../../shared/materiais';
 import { ehMoradia, temPlano } from '../../../shared/plano';
 import { chaveSemVaga, raioDaCidade } from '../../cidade';
+import { acharLote, foraDasRuas, ondeFica, raioDoPovo } from '../../mundo/urbe';
 import { C } from '../../cultura/crencas';
 import { PRECISA_CONSERTO, reformaDoPovo } from '../../desgaste';
 import { type Desejo, nomeDaNovidade, planoAmpliado } from '../../planejar';
 import { casaDaCama, lugarDaPorta } from './sobrevivencia';
 import { K } from '../../cultura/conhecimentos';
 import { experiencia } from '../../cultura/descobertas';
-import { ehBarco, ehVolta, TipoConstrucao } from '../../mundo/construcoes';
+import { ehBarco, ehVolta, RAIO_CONSTRUCAO, TipoConstrucao } from '../../mundo/construcoes';
 import { dist, leste, rumoAte } from '../../mundo/geo';
 import {
   abrirObra,
@@ -210,13 +211,19 @@ function irMarcar(s: Simulacao, i: number, tipo: TipoConstrucao): boolean {
   const g = s.grupos[p.bando[i]];
   p.alvoRecurso[i] = -100 - tipo;
   p.tarefa[i] = Tarefa.Marcar;
+  if (g.tracado && ondeFica(tipo) !== 'solto') {
+    const l = acharLote(s, g.id, tipo, RAIO_CONSTRUCAO[tipo]);
+    if (l) irPara(s, i, l.x, l.z, 1.5);
+    else s.semFonte.set(chaveSemVaga(g.id, tipo), s.tempo + 1800);
+    return !!l;
+  }
   if (ehBarco(tipo)) {
     const l = lugarDaJangada(s, g.id);
     if (l) irPara(s, i, l[0], l[1], 1);
     return !!l;
   }
   if (tipo === TipoConstrucao.Poste) {
-    const l = beiraDaEstrada(s, g.id, raioDaCidade(s.tamanho(g.id)));
+    const l = beiraDaEstrada(s, g.id, raioDoPovo(s, g.id));
     if (l) irPara(s, i, l[0], l[1], 1);
     else s.semFonte.set(chaveSemVaga(g.id, tipo), s.tempo + 1800);
     return !!l;
@@ -226,11 +233,12 @@ function irMarcar(s: Simulacao, i: number, tipo: TipoConstrucao): boolean {
     return true;
   }
   const fora = lugarDe(tipo)?.fora;
+  const alem = foraDasRuas(s, g.id);
   const longe = Math.max(38, raioDaCidade(s.tamanho(g.id)) - 16);
   for (let t = 0; t < 24; t++) {
     const raio = fora
-      ? s.rng.entre(fora[0], fora[0] + ((fora[1] - fora[0]) * (t + 4)) / 28)
-      : s.rng.entre(9, 16 + (t / 24) * longe) + (tipo === TipoConstrucao.Curral ? 12 : 0);
+      ? alem + s.rng.entre(fora[0], fora[0] + ((fora[1] - fora[0]) * (t + 4)) / 28)
+      : alem + s.rng.entre(9, 16 + (t / 24) * longe) + (tipo === TipoConstrucao.Curral ? 12 : 0);
     const a = s.rng.entre(0, Math.PI * 2);
     const x = g.x + Math.sin(a) * raio * leste(g.z);
     const z = g.z + Math.cos(a) * raio;

@@ -1,3 +1,16 @@
+import type { Aterro } from '../shared/aterros';
+import {
+  acharLote,
+  cidadeEm,
+  ficouParaTras,
+  foraDasRuas,
+  quantoSabe,
+  pelaRua,
+  raioDoPovo,
+  sairAVelha,
+  urbanizar,
+  vale,
+} from './mundo/urbe';
 import { BASE_COSTUME, Co, COSTUMES, N_COSTUMES } from '../shared/costumes';
 import { costumesDe, costumesDiarios, passarCostume, repartir, segue } from './cultura/costumes';
 import { recolherEsteiras } from './ia/acoes/costumes';
@@ -113,7 +126,6 @@ import {
   faltaLugar,
   noResto,
   chaveSemVaga,
-  raioDaCidade,
   riscoDeVelhice,
   trabalhoDaCidade,
 } from './cidade';
@@ -341,6 +353,13 @@ export class Simulacao {
   /** Estradas entre povos, e quantas vezes elas mudaram (para a tela). */
   readonly vias: Via[] = [];
   versaoVias = 0;
+  /** Povos que já têm ruas. */
+  comRuas = 0;
+  /** Muda quando uma cidade abre, calça ou asfalta uma rua. */
+  versaoRuas = 0;
+  /** A terra que os povos mexeram, e quantas vezes mudou (para a tela). */
+  aterros: Aterro[] = [];
+  versaoAterros = 0;
   /** Muralhas prontas e por onde se passa em cada uma: refeito a cada segundo. */
   readonly muralhas: number[] = [];
   readonly portoes = new Map<number, number[]>();
@@ -468,6 +487,7 @@ export class Simulacao {
     const rngAnimais = new Rng(config.semente + ':animais');
     if (config.tipoTerreno === 'terra') {
       if (!terra) throw new Error('Faltou o mapa da Terra.');
+      terra.aterros.por([]);
       const globo = (this.globo = new ChaoTerra(terra));
       const natureza = (this.natureza = new NaturezaTerra(terra, config.abundancia));
       natureza.cortada = (chave) => dePe(this, chave) < 0.3;
@@ -931,7 +951,8 @@ export class Simulacao {
           ? 0
           : (povoSabe(this, g, K.Lampada) ? 1 : 0) +
             (povoSabe(this, g, K.Trator) ? 2 : 0) +
-            (povoSabe(this, g, K.Satelite) ? 4 : 0);
+            (povoSabe(this, g, K.Satelite) ? 4 : 0) +
+            (this.grupos[g].tracado ? 8 : 0);
       this.modernos.set(g, t);
     }
     return t;
@@ -1274,6 +1295,16 @@ export class Simulacao {
     }
   }
 
+  /** Um passo até um ponto do caminho, sem perder o alvo de verdade. */
+  private passoPara(i: number, [x, z]: [number, number], dt: number): ResultadoPasso {
+    const p = this.pessoas;
+    const [ax, az] = [p.alvoX[i], p.alvoZ[i]];
+    [p.alvoX[i], p.alvoZ[i]] = [x, z];
+    const r = passo(p, this.nav, i, dt, 0.6);
+    [p.alvoX[i], p.alvoZ[i]] = [ax, az];
+    return r === ResultadoPasso.Chegou ? ResultadoPasso.Andando : r;
+  }
+
   /** Anda em direção ao alvo da ação atual. */
   mover(i: number, dt: number): void {
     const p = this.pessoas;
@@ -1306,6 +1337,11 @@ export class Simulacao {
         r = passoFluxo(p, this.nav, porta(this.campoAgua, -1), i, dt, p.raio[i]);
         break;
       case Modo.CampoGrupo: {
+        const rua = pelaRua(this, i, this.grupos[p.bando[i]].x, this.grupos[p.bando[i]].z);
+        if (rua) {
+          r = this.passoPara(i, rua, dt);
+          if (r === ResultadoPasso.Andando) break;
+        }
         const campo = campoDoGrupo(this, p.bando[i]);
         peloCampo = true;
         r = campo
@@ -1345,8 +1381,11 @@ export class Simulacao {
         r = passo(p, this.nav, i, dt, p.raio[i]);
         break;
       }
-      default:
+      default: {
+        const rua = correndo ? null : pelaRua(this, i, p.alvoX[i], p.alvoZ[i]);
+        if (rua && (r = this.passoPara(i, rua, dt)) === ResultadoPasso.Andando) break;
         r = passo(p, this.nav, i, dt, p.raio[i], correndo ? null : this.trilhas);
+      }
     }
     if (!peloCampo && this.muralhas.length && pelaMuralha(this, i, x, z, p.velocidade[i] * dt))
       r = ResultadoPasso.Andando;
@@ -1480,17 +1519,28 @@ export class Simulacao {
     const grupo = this.grupos[g];
     if (!grupo) return -1;
     const doGrupo = (c: number) => this.construcoes.grupo[c] === g;
-    const cel = this.construcoes.maisProxima(TipoConstrucao.Celeiro, grupo.x, grupo.z, 48, doGrupo);
+    const longe = grupo.tracado ? raioDoPovo(this, g) : 0;
+    const cel = this.construcoes.maisProxima(
+      TipoConstrucao.Celeiro,
+      grupo.x,
+      grupo.z,
+      Math.max(48, longe),
+      doGrupo,
+    );
     if (cel >= 0) return cel;
     const k = this.construcoes.maisProxima(
       TipoConstrucao.Pilha,
       grupo.x,
       grupo.z,
-      40,
+      Math.max(40, longe),
       (c) => this.construcoes.grupo[c] === g,
     );
     if (k >= 0 || !criar) return k;
     // Num canto livre em volta do fogo, sem ficar em cima dos materiais.
+    if (grupo.tracado) {
+      const l = acharLote(this, g, TipoConstrucao.Pilha, RAIO_CONSTRUCAO[TipoConstrucao.Pilha]);
+      if (l) return this.construcoes.criar(TipoConstrucao.Pilha, l.x, l.z, g, 0, l.rot);
+    }
     let [x, z] = [grupo.x + 3, grupo.z - 3];
     for (let n = 0; n < 16 && !this.cabe(TipoConstrucao.Pilha, x, z); n++) {
       const a = 2.4 * n;
@@ -1565,19 +1615,23 @@ export class Simulacao {
     const grupo = this.grupos[g];
     const p = this.pessoas;
     const c = this.construcoes;
+    const urbana = !!grupo.tracado;
     // O que já está sendo erguido conta como feito: ninguém começa outra igual.
     const ha = (t: TipoConstrucao, raio: number) =>
-      c.contar(t, grupo.x, grupo.z, raio) + obrasDoTipo(this, g, t);
+      (urbana ? this.contarNoLugar(g, t, raio) : c.contar(t, grupo.x, grupo.z, raio)) +
+      obrasDoTipo(this, g, t);
     const abrigos = ha(TipoConstrucao.Abrigo, 40);
     const cabanas = ha(TipoConstrucao.Cabana, 40);
     const total = this.tamanho(g);
-    const raio = raioDaCidade(total);
+    const raio = raioDoPovo(this, g);
+    const sabem = quantoSabe(this, g);
+    const passou = (t: TipoConstrucao) => ficouParaTras(t, total, urbana, (k) => sabem(k) > 0.15);
     const casas = ha(TipoConstrucao.Casa, raio);
     let vagas = 0;
     let emCasas = 0;
     c.perto(grupo.x, grupo.z, raio, (k) => {
       const t = c.oQueE(k);
-      if (c.grupo[k] !== g) return;
+      if (c.grupo[k] !== g || !vale(this, g, k)) return;
       vagas += vagasFixas(t);
       emCasas += vagasFixas(t);
       if (!ehMoradia(t)) return;
@@ -1590,23 +1644,44 @@ export class Simulacao {
     const fixo =
       this.tempo - grupo.fundado > SEGUNDOS_POR_ANO / 2 &&
       (this.rocasDoGrupo(g).length > 0 || this.curralDoGrupo(g, false) >= 0);
-    if (fixo && p.sabe(i, K.Casa) && emCasas * 0.88 < gente && casas < casasDoPovo(p.sabe(i, K.Sobrado)))
+    if (
+      fixo &&
+      p.sabe(i, K.Casa) &&
+      emCasas * 0.88 < gente &&
+      casas < casasDoPovo(p.sabe(i, K.Sobrado)) &&
+      !passou(TipoConstrucao.Casa)
+    )
       return TipoConstrucao.Casa;
-    if (vagas < gente && abrigos + cabanas < 14) {
+    if (
+      vagas < gente &&
+      abrigos + cabanas < 14 &&
+      !passou(p.sabe(i, K.Cabana) ? TipoConstrucao.Cabana : TipoConstrucao.Abrigo)
+    ) {
       return p.sabe(i, K.Cabana) ? TipoConstrucao.Cabana : TipoConstrucao.Abrigo;
     }
-    if (fixo && p.sabe(i, K.Celeiro) && ha(TipoConstrucao.Celeiro, 48) < (gente > 45 ? 2 : 1))
+    if (
+      fixo &&
+      p.sabe(i, K.Celeiro) &&
+      ha(TipoConstrucao.Celeiro, Math.max(48, urbana ? raio : 0)) < (gente > 45 ? 2 : 1)
+    )
       return TipoConstrucao.Celeiro;
-    if (gente >= 5 && p.sabe(i, K.Jangada) && ha(TipoConstrucao.Jangada, RAIO_JANGADA) < (gente > 40 ? 2 : 1))
+    if (
+      gente >= 5 &&
+      p.sabe(i, K.Jangada) &&
+      !passou(TipoConstrucao.Jangada) &&
+      ha(TipoConstrucao.Jangada, RAIO_JANGADA) < (gente > 40 ? 2 : 1)
+    )
       if (lugarDaJangada(this, g)) return TipoConstrucao.Jangada;
     if (
       gente >= 5 &&
       p.sabe(i, K.Canoa) &&
+      !passou(TipoConstrucao.Canoa) &&
       !ha(TipoConstrucao.Canoa, RAIO_JANGADA) &&
       lugarDaJangada(this, g)
     )
       return TipoConstrucao.Canoa;
-    const falta = (k: K, t: TipoConstrucao, quantos = 1) => p.sabe(i, k) && ha(t, 60) < quantos;
+    const falta = (k: K, t: TipoConstrucao, quantos = 1) =>
+      p.sabe(i, k) && !passou(t) && ha(t, urbana ? raio : 60) < quantos;
     if (fixo && falta(K.Moer, TipoConstrucao.Moenda, gente > 30 ? 2 : 1)) return TipoConstrucao.Moenda;
     if (falta(K.Poco, TipoConstrucao.Poco) && fixo && this.campoAgua.distanciaEm(grupo.x, grupo.z) > 30)
       return TipoConstrucao.Poco;
@@ -1614,7 +1689,13 @@ export class Simulacao {
     if (gente >= 5 && falta(K.Roda, TipoConstrucao.Carrinho, gente > 30 ? 2 : 1))
       return TipoConstrucao.Carrinho;
     if (fixo && falta(K.Arado, TipoConstrucao.Arado, gente > 40 ? 2 : 1)) return TipoConstrucao.Arado;
-    if (gente >= 5 && p.sabe(i, K.Forno) && !ha(TipoConstrucao.Forno, 48)) return TipoConstrucao.Forno;
+    if (
+      gente >= 5 &&
+      p.sabe(i, K.Forno) &&
+      !passou(TipoConstrucao.Forno) &&
+      !ha(TipoConstrucao.Forno, urbana ? raio : 48)
+    )
+      return TipoConstrucao.Forno;
     if (fixo) {
       const t = faltaLugar(
         (k) => p.sabe(i, k),
@@ -1624,18 +1705,31 @@ export class Simulacao {
             ? Infinity
             : ha(t, ehBarco(t) ? RAIO_JANGADA : alcanceDe(t, raio)),
         () => !!lugarDaJangada(this, g),
+        urbana,
+        passou,
       );
       if (t >= 0) return t;
     }
     // Cerca: porque a terra tem dono, ou porque já vieram atacar.
     const atacado = this.tempo - grupo.ataqueSofrido < 2 * SEGUNDOS_POR_ANO;
     if (
+      !passou(TipoConstrucao.Cerca) &&
       (atacado || p.crenca(i, C.NaturezaTemDono) > 0.4) &&
       ha(TipoConstrucao.Cerca, 20) === 0 &&
       this.chaoSeco(grupo.x, grupo.z, RAIO_CONSTRUCAO[TipoConstrucao.Cerca])
     )
       return TipoConstrucao.Cerca;
     return -1;
+  }
+
+  /** Quantos deste tipo o povo já tem na rua, no lugar certo. */
+  private contarNoLugar(g: number, tipo: TipoConstrucao, raio: number): number {
+    let n = 0;
+    const { x, z } = this.grupos[g];
+    this.construcoes.doTipo(tipo, x, z, raio, (k) => {
+      if (this.construcoes.grupo[k] === g && vale(this, g, k)) n++;
+    });
+    return n;
   }
 
   /** O morro de uma caverna (que fica atrás da boca) ou a passagem na frente dela. */
@@ -1665,6 +1759,8 @@ export class Simulacao {
       if (Math.abs(d - RAIO_CERCA) < raio + 0.5 || Math.abs(d - RAIO_MURALHA) < raio + 1.4) return false;
     }
     if (this.vias.length && naEstrada(this, x, z, raio)) return false;
+    // Nas ruas e quarteirões, cada coisa tem o seu lote (ver acharLote).
+    if (this.comRuas && cidadeEm(this, x, z, raio) >= 0) return false;
     if (FIRMES.has(tipo) && (temObstaculo(this, x, z, raio) || this.naCaverna(x, z, raio))) return false;
     let livre = true;
     c.perto(x, z, raio + MAIOR_RAIO, (k, d2) => {
@@ -1686,11 +1782,18 @@ export class Simulacao {
     guardarModelo(this, k);
     this.contarNovidade(k);
     obraDaOrdem(this, c.uid[k], c.tipo[k]);
+    if (grupo?.tracado) sairAVelha(this, k);
     if (c.tipo[k] === TipoConstrucao.Totem)
       this.evento('outro', `${nomeCom(grupo, 'O')} ergueu um totem para os espíritos.`, [c.uid[k]]);
     if (ehBarco(c.tipo[k]) && !lancarNaAgua(this, k)) return c.remover(k);
     if (c.tipo[k] === TipoConstrucao.Celeiro) {
-      const pilha = c.maisProxima(TipoConstrucao.Pilha, grupo.x, grupo.z, 48, doGrupo);
+      const pilha = c.maisProxima(
+        TipoConstrucao.Pilha,
+        grupo.x,
+        grupo.z,
+        grupo.tracado ? raioDoPovo(this, g) : 48,
+        doGrupo,
+      );
       if (pilha >= 0) {
         c.valor[k] = c.valor[pilha];
         c.remover(pilha);
@@ -1874,14 +1977,15 @@ export class Simulacao {
       TipoConstrucao.Curral,
       grupo.x,
       grupo.z,
-      50,
+      50 + foraDasRuas(this, g),
       (c) => this.construcoes.grupo[c] === g,
     );
     if (k >= 0 || !criar) return k;
     for (let t = 0; t < 12; t++) {
       const ang = this.rng.entre(0, Math.PI * 2);
-      const x = grupo.x + Math.cos(ang) * (25 + t) * leste(grupo.z);
-      const z = grupo.z + Math.sin(ang) * (25 + t);
+      const r = 25 + t + foraDasRuas(this, g);
+      const x = grupo.x + Math.cos(ang) * r * leste(grupo.z);
+      const z = grupo.z + Math.sin(ang) * r;
       if (this.nav.passavel(x, z) && this.chaoSeco(x, z, 5) && this.cabe(TipoConstrucao.Curral, x, z, grupo))
         return this.construcoes.criar(TipoConstrucao.Curral, x, z, g, 0, ang);
     }
@@ -2530,6 +2634,7 @@ export class Simulacao {
     }
     avancosDiarios(this);
     trabalhoDaCidade(this);
+    urbanizar(this);
     estradasDiarias(this);
     elegerLideres(this);
     rotinaAldeias(this);
@@ -2565,7 +2670,7 @@ export class Simulacao {
       const longe = ehBarco(t)
         ? RAIO_JANGADA + 20
         : g
-          ? alcanceDe(t, Math.max(70, raioDaCidade(this.tamanho(g.id)) + 30))
+          ? alcanceDe(t, Math.max(70, raioDoPovo(this, g.id) + 30))
           : 70;
       const emUso =
         g?.ativo && Math.abs(dx(g.x, g.z, c.x[k], c.z[k])) < longe && Math.abs(c.z[k] - g.z) < longe;

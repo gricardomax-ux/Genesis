@@ -149,10 +149,12 @@ export function faltaLugar(
   gente: number,
   tem: (t: TipoConstrucao) => number,
   temMargem: () => boolean,
+  urbana = false,
+  passou: (t: TipoConstrucao) => boolean = () => false,
 ): TipoConstrucao | -1 {
   for (const l of LUGARES) {
-    if (!sabe(l.k) || (l.ate !== undefined && sabe(l.ate))) continue;
-    const quer = l.quantos(gente);
+    if (!sabe(l.k) || (l.ate !== undefined && sabe(l.ate)) || passou(l.tipo)) continue;
+    const quer = l.quantos(gente, urbana);
     if (!quer || tem(l.tipo) >= quer) continue;
     if (l.naAgua && !temMargem()) continue;
     return l.tipo;

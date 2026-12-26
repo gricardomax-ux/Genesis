@@ -66,6 +66,17 @@ export class ChaoTerra implements Chao {
     for (const [k] of velhos.slice(0, GUARDADOS / 2)) this.pedacos.delete(k);
   }
 
+  /** O chão mudou em volta deste ponto: mede de novo quando alguém passar por ali. */
+  esquecer(x: number, z: number, raio: number): void {
+    const [rx, metros] = [raio * leste(z), N * PASSO];
+    const lado = (v: number, n: number) => Math.floor((v / PASSO + n / 2) / N);
+    const colunas = COLUNAS / N;
+    // Uma volta a mais: o caminho até a água de um pedaço passa pelos vizinhos.
+    for (let j = lado(z - raio - metros, LINHAS); j <= lado(z + raio + metros, LINHAS); j++)
+      for (let i = lado(x - rx - metros, COLUNAS); i <= lado(x + rx + metros, COLUNAS); i++)
+        this.pedacos.delete(j * 1024 + (((i % colunas) + colunas) % colunas));
+  }
+
   private calcular(ci: number, cj: number): Pedaco {
     const t = this.terra;
     // Uma volta a mais em toda a borda, para saber a inclinação e a água dos vizinhos.

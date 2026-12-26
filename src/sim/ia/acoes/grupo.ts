@@ -295,7 +295,7 @@ export const migrar: DefAcao = {
     const p = s.pessoas;
     if (!souLider(s, i) || s.ehNoite || !s.deVezEmQuando(i, 13)) return IMPOSSIVEL;
     const g = s.grupos[p.bando[i]];
-    if (s.tempo - g.fundado < 5 * DIA || s.marchas.has(g.id)) return IMPOSSIVEL;
+    if (s.tempo - g.fundado < 5 * DIA || s.marchas.has(g.id) || g.tracado) return IMPOSSIVEL;
     const esc = escassezNoAcampamento(s, g.id);
     // Ninguém larga casas e roças sem estar passando fome de verdade.
     if (esc < (g.aldeia ? 0.95 : 0.55)) return IMPOSSIVEL;

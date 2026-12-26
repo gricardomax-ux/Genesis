@@ -60,6 +60,8 @@ export class NaturezaTerra {
   /** Desenho da planta de cada fonte: tamanho e giro. */
   private desenho = new Float32Array(2048);
   private planta = new Uint8Array(1024);
+  /** Qual planta é cada fonte: cortada, não dá mais fruta. */
+  private chave = new Float64Array(1024);
   private nPedras = 0;
   private readonly quadros = new Map<number, Quadro>();
   private readonly buscadas = new Set<number>();
@@ -150,7 +152,7 @@ export class NaturezaTerra {
           (this.nPedras + 1) * 4,
         );
         this.cenario.pedras.set([s[k], s[k + 2], s[k + 3], s[k + 4]], this.nPedras++ * 4);
-      } else if (daFruta(planta, s[k + 6])) this.novaFonte(s, k);
+      } else if (daFruta(planta, s[k + 6])) this.novaFonte(s, k, chaveDaPlanta(i, j, k / CAMPOS_PLANTA));
     }
     q.b = this.quantidade;
     q.pb = this.nPedras;
@@ -158,17 +160,21 @@ export class NaturezaTerra {
     return q;
   }
 
-  private novaFonte(s: Float32Array, k: number): void {
+  private novaFonte(s: Float32Array, k: number, chave: number): void {
     const n = this.quantidade++;
     if (n >= this.tipo.length) {
       for (const c of ['x', 'z', 'frutos', 'maximo', 'taxa'] as const) this[c] = crescer(this[c], n + 1);
       this.desenho = crescer(this.desenho, 2 * n + 2);
+      const chaves = new Float64Array(this.x.length);
+      chaves.set(this.chave);
+      this.chave = chaves;
       for (const c of ['tipo', 'planta'] as const) {
         const maior = new Uint8Array(this.x.length);
         maior.set(this[c]);
         this[c] = maior;
       }
     }
+    this.chave[n] = chave;
     const arvore = s[k + 5] !== Planta.Arbusto;
     this.tipo[n] = arvore ? TipoFonte.ArvoreFrutifera : TipoFonte.Arbusto;
     this.x[n] = s[k];
@@ -210,14 +216,14 @@ export class NaturezaTerra {
   };
 
   maisProximaComFruta(x: number, z: number, raio: number): number {
-    return this.grade.maisProximo(x, z, raio, (i) => this.frutos[i] >= 1);
+    return this.grade.maisProximo(x, z, raio, (i) => this.frutos[i] >= 1 && !this.cortada(this.chave[i]));
   }
 
   emVolta(x: number, z: number, raio: number, comTaxa: boolean): number {
     let s = 0;
     this.cada(x, z, raio, (q) => {
       for (let i = q.a; i < q.b; i++)
-        if (dist2(this.x[i], this.z[i], x, z) < raio * raio)
+        if (dist2(this.x[i], this.z[i], x, z) < raio * raio && !this.cortada(this.chave[i]))
           s += this.frutos[i] + (comTaxa ? this.taxa[i] : 0);
     });
     return s;
@@ -261,7 +267,8 @@ export class NaturezaTerra {
   frutasPerto(x: number, z: number, raio: number): Float32Array {
     const s: number[] = [];
     this.cada(x, z, raio, (q) => {
-      for (let i = q.a; i < q.b; i++)
+      for (let i = q.a; i < q.b; i++) {
+        if (this.cortada(this.chave[i])) continue;
         s.push(
           this.x[i],
           this.z[i],
@@ -270,6 +277,7 @@ export class NaturezaTerra {
           this.planta[i],
           this.frutos[i] / this.maximo[i],
         );
+      }
     });
     return Float32Array.from(s);
   }

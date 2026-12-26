@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three';
 import { pintar } from './cenario-mesh';
-import { type Caminho, LADO_TRILHO } from './estradas-mesh';
+import type { Caminho } from './estradas-mesh';
 import { bola, tubo } from './formas';
 import { CHAMINE_TREM, geoLocomotiva, geoVagao, montar } from './industria-geo';
 import { geoAviao, geoCaminhao, geoCarro, geoTrator } from './moderna-geo';
@@ -132,7 +132,8 @@ export class TrafegoMesh {
   private readonly um = new THREE.Vector3(1, 1, 1);
   private tipos: Record<string, Tipo> = {};
 
-  constructor(private readonly caminhos: readonly Caminho[]) {}
+  /** Estradas e, à parte, as ruas das cidades. */
+  constructor(private readonly caminhos: readonly (readonly Caminho[])[]) {}
 
   private tipo(qual: string, geo: () => Geo, veloz: number, lado: number): Tipo {
     const t = this.tipos[qual];
@@ -150,14 +151,15 @@ export class TrafegoMesh {
 
   /** Põe um veículo a `d` metros do começo do caminho, virado para onde vai. */
   private por(c: Caminho, t: Tipo, d: number, vai: boolean, trilho: boolean): THREE.Vector3 | null {
+    const passos = trilho ? c.trem! : c.passos;
     if (t.malha.count >= CAP) return null;
     const k = d / 2;
-    const i = Math.max(0, Math.min(c.passos.length - 2, Math.floor(k)));
-    const [a, b, f] = [c.passos[i], c.passos[i + 1], Math.max(0, Math.min(1, k - i))];
-    const lado = trilho ? LADO_TRILHO : vai ? t.lado : -t.lado;
+    const i = Math.max(0, Math.min(passos.length - 2, Math.floor(k)));
+    const [a, b, f] = [passos[i], passos[i + 1], Math.max(0, Math.min(1, k - i))];
+    const lado = trilho ? 0 : vai ? t.lado : -t.lado;
     const [ax, az] = [a.x + a.lx * lado, a.z + a.lz * lado];
     const [bx, bz] = [b.x + b.lx * lado, b.z + b.lz * lado];
-    const [ya, yb] = trilho ? [a.yTrilho + 0.28, b.yTrilho + 0.28] : [a.y + 0.06, b.y + 0.06];
+    const [ya, yb] = [a.y, b.y].map((y) => y + (trilho ? 0.28 : 0.06));
     const sobe = Math.atan2(yb - ya, Math.hypot(bx - ax, bz - az));
     const rumo = Math.atan2(bx - ax, bz - az) + (vai ? 0 : Math.PI);
     this.q.setFromEuler(this.e.set(vai ? -sobe : sobe, rumo, 0, 'YXZ'));
@@ -179,7 +181,7 @@ export class TrafegoMesh {
     for (const a of aeroportos) this.voar(a, tempo);
     if (dia) for (const r of rocas) this.lavrar(r, tempo);
     this.fumacas.length = 0;
-    this.caminhos.forEach((c, n) => {
+    this.caminhos.flat().forEach((c, n) => {
       const longo = (c.passos.length - 1) * 2;
       if (longo < 30) return;
       const meio = c.passos[c.passos.length >> 1];
@@ -191,7 +193,10 @@ export class TrafegoMesh {
       if (longe > 1500 + longo) return;
       const semente = sorte(Math.round(c.passos[0].x * 3 + c.passos[0].z * 7) + n);
       if (c.via.anda === 2) {
-        const quantos = Math.min(12, Math.ceil((longo / 60) * Math.min(2, c.via.gente / 200)));
+        const quantos = Math.min(
+          12,
+          Math.ceil((longo / (c.via.rua ? 110 : 60)) * Math.min(2, c.via.gente / 200)),
+        );
         CORES_DE_CARRO.forEach((cor, k) =>
           this.fila(
             c,
@@ -210,7 +215,8 @@ export class TrafegoMesh {
           semente,
           Math.min(5, Math.floor((longo / 90) * Math.min(2, c.via.gente / 250) + 0.4)),
         );
-      if (c.via.trilho >= 1 && longo > 60) this.trem(c, tempo, semente, longo);
+      const linha = c.trem ? (c.trem.length - 1) * 2 : 0;
+      if (linha > 60) this.trem(c, tempo, semente, linha);
     });
     for (const t of Object.values(this.tipos)) t.malha.instanceMatrix.needsUpdate = true;
   }

@@ -1,5 +1,6 @@
 /** Como cada lugar da cidade aparece: o desenho, o que gira nele, por onde sai a fumaça e onde há fogo. */
 import type * as THREE from 'three';
+import { geoArmazem, geoBanca, geoCaixotes, geoCasinha, geoCoreto, LANTERNA } from './urbano-geo';
 import { TipoConstrucao as Tc } from '../shared/construcoes-tipos';
 import {
   EIXO_MOINHO,
@@ -111,11 +112,11 @@ export interface Desenho {
 
 export const DESENHOS: Partial<Record<Tc, Desenho>> = {
   [Tc.Ferraria]: {
-    geo: geoFerraria,
+    geo: () => geoFerraria(),
     fumaca: [{ em: [-0.7, 4, -1.3] }],
     fogo: [-0.7, 0.8, -0.9, 0.42],
   },
-  [Tc.Escola]: { geo: geoEscola },
+  [Tc.Escola]: { geo: () => geoEscola() },
   [Tc.Templo]: { geo: geoTemplo },
   [Tc.Moinho]: {
     geo: geoMoinho,
@@ -131,9 +132,13 @@ export const DESENHOS: Partial<Record<Tc, Desenho>> = {
   },
   [Tc.Mercado]: { geo: geoMercado },
   [Tc.Veleiro]: { geo: geoVeleiro },
-  [Tc.Sobrado]: { geo: geoSobrado, longe: geoSobradoLonge, fumaca: [{ em: [1.9, 8.1, -1], sempre: true }] },
+  [Tc.Sobrado]: {
+    geo: () => geoSobrado(),
+    longe: () => geoSobradoLonge(),
+    fumaca: [{ em: [1.9, 8.1, -1], sempre: true }],
+  },
   [Tc.Fonte]: { geo: geoFonte },
-  [Tc.CasaDeCura]: { geo: geoCasaDeCura },
+  [Tc.CasaDeCura]: { geo: () => geoCasaDeCura() },
   [Tc.Vidraria]: { geo: geoVidraria, fumaca: [{ em: [-1.2, 5.3, -0.5] }], fogo: [-1.1, 1, 0.75, 0.3] },
   [Tc.Papelaria]: { geo: geoPapelaria },
   [Tc.Tipografia]: { geo: geoTipografia },
@@ -202,7 +207,7 @@ export const DESENHOS: Partial<Record<Tc, Desenho>> = {
     mexe: [{ geo: geoBalancim, em: BALANCIM, eixo: 'z', giro: (t, n) => Math.sin(t * 1.1 + n) * 0.24 }],
   },
   [Tc.Posto]: { geo: geoPosto },
-  [Tc.Predio]: { geo: geoPredio, longe: geoPredioLonge },
+  [Tc.Predio]: { geo: () => geoPredio(), longe: () => geoPredioLonge() },
   [Tc.Antena]: { geo: geoAntena },
   [Tc.Aeroporto]: { geo: geoAeroporto },
   [Tc.UsinaNuclear]: {
@@ -244,3 +249,68 @@ export const DESENHOS: Partial<Record<Tc, Desenho>> = {
   },
   [Tc.Refinaria]: { geo: geoRefinaria, fogo: [...TOCHA, 0.6] },
 };
+
+/** Desenhos que só existem na cidade: o número vai depois do último TipoConstrucao. */
+export const Urbano = {
+  Coreto: 70,
+  Casinha: 71,
+  Armazem: 74,
+  Caixotes: 75,
+  Banca: 76,
+  Sobrado: 77,
+  Predio: 79,
+  Escola: 81,
+  CasaDeCura: 82,
+  Ferraria: 83,
+} as const;
+/** Quantas aparências diferentes há de cada um. */
+const VARIEDADE: Partial<Record<number, [primeira: number, n: number]>> = {
+  [Tc.Sobrado]: [Urbano.Sobrado, 2],
+  [Tc.Predio]: [Urbano.Predio, 2],
+};
+const NA_CIDADE: Partial<Record<number, number>> = {
+  [Tc.Fogueira]: Urbano.Coreto,
+  [Tc.Celeiro]: Urbano.Armazem,
+  [Tc.Deposito]: Urbano.Armazem,
+  [Tc.Pilha]: Urbano.Caixotes,
+  [Tc.Escola]: Urbano.Escola,
+  [Tc.CasaDeCura]: Urbano.CasaDeCura,
+  [Tc.Ferraria]: Urbano.Ferraria,
+};
+
+/** Que desenho mostra esta construção; `n`: número fixo dela, de 0 a 1. */
+export function aparencia(tipo: number, urbana: boolean, n: number): number {
+  if (urbana && tipo === Tc.Casa) return Urbano.Casinha + Math.floor(n * 3);
+  const v = VARIEDADE[tipo];
+  if (v) {
+    const k = Math.floor(n * (v[1] + 1));
+    return k ? v[0] + k - 1 : tipo;
+  }
+  return (urbana && NA_CIDADE[tipo]) || tipo;
+}
+
+const chamine = { em: [1.7, 5.2, -1] as P3, sempre: true };
+Object.assign(DESENHOS, {
+  [Urbano.Coreto]: { geo: geoCoreto, fogo: [...LANTERNA, 0] },
+  [Urbano.Casinha]: { geo: geoCasinha(0), fumaca: [chamine] },
+  [Urbano.Casinha + 1]: { geo: geoCasinha(1), fumaca: [chamine] },
+  [Urbano.Casinha + 2]: { geo: geoCasinha(2), fumaca: [chamine] },
+  [Urbano.Armazem]: { geo: geoArmazem },
+  [Urbano.Escola]: { geo: () => geoEscola(true) },
+  [Urbano.CasaDeCura]: { geo: () => geoCasaDeCura(true) },
+  [Urbano.Ferraria]: { ...DESENHOS[Tc.Ferraria], geo: () => geoFerraria(true) },
+  [Urbano.Caixotes]: { geo: geoCaixotes },
+  [Urbano.Banca]: { geo: geoBanca },
+  [Urbano.Sobrado]: {
+    geo: () => geoSobrado(1),
+    longe: () => geoSobradoLonge(1),
+    fumaca: [{ em: [1.9, 8.1, -1], sempre: true }],
+  },
+  [Urbano.Sobrado + 1]: {
+    geo: () => geoSobrado(2),
+    longe: () => geoSobradoLonge(2),
+    fumaca: [{ em: [1.9, 8.1, -1], sempre: true }],
+  },
+  [Urbano.Predio]: { geo: () => geoPredio(1), longe: () => geoPredioLonge(1) },
+  [Urbano.Predio + 1]: { geo: () => geoPredio(2), longe: () => geoPredioLonge(2) },
+} satisfies Record<number, Desenho>);

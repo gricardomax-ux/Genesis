@@ -20,7 +20,9 @@ export type Sai =
   /** Quem passa por ali fica mais contente. */
   | { que: 'alegria' }
   /** Um pedaço de estrada fica pronto. */
-  | { que: 'estrada' };
+  | { que: 'estrada' }
+  /** Um pedaço de rua, ou de terra aplainada. */
+  | { que: 'chao' };
 
 export interface Trabalho {
   /** O que a pessoa está fazendo: indo e lá. */
@@ -47,7 +49,7 @@ export interface Lugar {
   /** Raio do chão que ocupa (m). */
   raio: number;
   /** Quantos um povo com tanta gente quer ter. */
-  quantos: (gente: number) => number;
+  quantos: (gente: number, urbana?: boolean) => number;
   receita: Etapa[];
   trabalho?: Trabalho;
   /** Quantos dormem ali. */
@@ -256,7 +258,8 @@ export const LUGARES: Lugar[] = [
     k: K.Sobrado,
     raio: 4.2,
     pe: 1.3,
-    quantos: (n) => (n < 45 ? 0 : Math.min(36, Math.ceil((n - 30) / 13))),
+    // Com ruas e quarteirões, cabe muito mais gente perto da praça.
+    quantos: (n, urbana) => (n < 45 ? 0 : Math.min(urbana ? 110 : 36, Math.ceil((n - 30) / 13))),
     vagas: 14,
     calor: 26,
     receita: [
@@ -471,6 +474,7 @@ export const LUGARES: Lugar[] = [
     o: 'a mina',
     k: K.Mina,
     raio: 4.6,
+    fora: [72, 170],
     pe: 1.2,
     quantos: um(60, 500, 4),
     receita: [
@@ -497,8 +501,9 @@ export const LUGARES: Lugar[] = [
     o: 'a siderúrgica',
     k: K.Aco,
     raio: 7,
+    fora: [72, 170],
     pe: 2.4,
-    quantos: um(150, 1500, 3),
+    quantos: um(220, 1800, 3),
     receita: [
       fase('assentando a base', Gesto.Assentar, 120, [M.Pedra, 24]),
       fase('subindo o alto-forno', Gesto.Assentar, 200, [M.Tijolo, 60]),
@@ -703,6 +708,7 @@ export const LUGARES: Lugar[] = [
     o: 'a usina elétrica',
     k: K.Eletricidade,
     raio: 7.6,
+    fora: [72, 170],
     pe: 2.6,
     quantos: um(300, 6000, 4),
     receita: [
@@ -732,7 +738,7 @@ export const LUGARES: Lugar[] = [
     k: K.Lampada,
     raio: 0.5,
     pe: 0.4,
-    quantos: um(120, 40, 40),
+    quantos: (n, urbana) => um(120, 40, urbana ? 130 : 40)(n),
     receita: [
       fase('fincando o poste', Gesto.Cavar, 30, [M.Tronco, 1]),
       fase('ligando a lâmpada', Gesto.Trancar, 20, [M.Vidro, 1]),
@@ -1041,15 +1047,48 @@ export const ASFALTAR: Trabalho = {
   pensa: ['De noite é melhor: não passa tanto carro.', 'Tem que alisar antes que esfrie.'],
 };
 
+/** Abrir uma rua: cavar, assentar as pedras e erguer a calçada dos dois lados. */
+export const CALCAR: Trabalho = {
+  nome: ['Indo abrir a rua', 'Assentando a calçada'],
+  anim: Anim.Cavar,
+  segundos: 34,
+  gasta: [],
+  sai: { que: 'chao' },
+  postos: 7,
+  idade: 13,
+  nota: 0.42,
+  pensa: ['A rua nova já chega na esquina.', 'Pedra com pedra, bem justas, e a calçada um degrau acima.'],
+};
+
+/** Cortar o morro e aterrar a baixada, até a cidade ficar no plano. */
+export const NIVELAR: Trabalho = {
+  nome: ['Indo nivelar o terreno', 'Nivelando o terreno'],
+  anim: Anim.Cavar,
+  segundos: 34,
+  gasta: [],
+  sai: { que: 'chao' },
+  postos: 12,
+  idade: 14,
+  nota: 0.42,
+  pensa: ['Hoje a gente tira mais um pedaço do morro.', 'O que sobra aqui em cima falta lá embaixo.'],
+};
+
+/** Asfaltar as ruas de dentro da cidade. */
+export const ASFALTAR_RUA: Trabalho = {
+  ...ASFALTAR,
+  nome: ['Indo asfaltar a rua', 'Alisando o asfalto quente'],
+  sai: { que: 'chao' },
+};
+
 const DE_TIPO: (Lugar | undefined)[] = [];
 for (const l of LUGARES) DE_TIPO[l.tipo] = l;
 /** Na ordem dos números dos tipos, para as listas que se leem pelo tipo. */
 export const LUGARES_POR_TIPO: readonly Lugar[] = [...LUGARES].sort((a, b) => a.tipo - b.tipo);
 export const lugarDe = (tipo: number): Lugar | undefined => DE_TIPO[tipo];
 /** Até onde procurar o que é de um povo, com o que fica fora da cidade. */
-export const LONGE_DA_CIDADE = Math.max(...LUGARES.map((l) => l.fora?.[1] ?? 0));
+export const LONGE_DA_CIDADE = 420;
 /** Até onde vai a cidade para este tipo: o que fica fora dela é procurado mais longe. */
 export const alcanceDe = (tipo: number, raio: number): number =>
-  Math.max(raio, DE_TIPO[tipo]?.fora?.[1] ?? 0);
+  Math.max(raio, DE_TIPO[tipo]?.fora ? Math.max(DE_TIPO[tipo].fora[1] + raio, 0) : 0);
 /** Moradia que não sai do plano de ninguém. */
 export const vagasFixas = (tipo: number): number => DE_TIPO[tipo]?.vagas ?? 0;

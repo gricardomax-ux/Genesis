@@ -1,5 +1,6 @@
 import { Rng } from '../shared/rng';
 import { RuidoSimplex } from '../shared/ruido';
+import { Aterros } from '../shared/aterros';
 
 /**
  * A Terra de verdade, em miniatura: 1 m no jogo vale cerca de 500 m (80 km de largura por 40 km de
@@ -218,6 +219,8 @@ const suave = (a: number, b: number, v: number) => {
 /** Consultas ao planeta em qualquer ponto do mapa. */
 export class Terra {
   private readonly ruido = new RuidoSimplex(new Rng('terra'));
+  /** O que o povo cortou e aterrou. */
+  readonly aterros = new Aterros(LARGURA, (z) => 1 / Math.max(0.05, Math.cos((z * 2 * Math.PI) / LARGURA)));
 
   constructor(readonly d: TerraCompacta) {}
 
@@ -303,6 +306,15 @@ export class Terra {
 
   /** Altura do chão no jogo, em metros. Na água, a altura da superfície (0 no mar). */
   altura(x: number, z: number): number {
+    return this.medir(x, z, !this.aterros.vazio);
+  }
+
+  /** O chão como era antes de alguém mexer nele. */
+  natural(x: number, z: number): number {
+    return this.medir(x, z, false);
+  }
+
+  private medir(x: number, z: number, comAterro: boolean): number {
     x -= Math.round(x / LARGURA) * LARGURA;
     const beira = this.costa(x, z);
     const nivel = subir(this.ponto(this.d.lagos, x, z) * 5);
@@ -314,7 +326,9 @@ export class Terra {
     // Na emenda do mapa os morrinhos somem, para os dois lados se encontrarem.
     const forca = (0.5 + Math.min(5, real * 0.0022)) * suave(0, 200, LARGURA / 2 - Math.abs(x));
     h += (this.morro(x, z, 95) * 0.65 + this.morro(x, z, 34) * 0.35 + 0.25) * forca * (0.15 + 0.85 * seco);
-    return nivel + (Math.max(nivel > 0 ? nivel : 0.4, h) - nivel) * suave(0, 24, beira);
+    h = nivel + (Math.max(nivel > 0 ? nivel : 0.4, h) - nivel) * suave(0, 24, beira);
+    if (!comAterro) return h;
+    return this.aterros.aplicar(x, z, h, () => Math.min(beira, -this.rio(x, z)), nivel + 0.6);
   }
 }
 

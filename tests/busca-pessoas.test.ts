@@ -16,9 +16,11 @@ describe('procurar pessoas', () => {
     const p = s.pessoas;
     p.nomes[0] = 'Zubarê';
     p.nomes[1] = 'Zubarela';
+    // Só ela fica no máximo.
+    for (let i = 0; i < p.usados; i++) p.tracos[i * N_TRACOS + T.Coragem] *= 0.98;
     p.idade[0] = 33.7;
     p.sexo[0] = 0;
-    p.tracos[0 * N_TRACOS + T.Coragem] = 0.99;
+    p.tracos[0 * N_TRACOS + T.Coragem] = 1;
     p.aprender(0, K.Pesca);
     s.crencas.criar('Devemos temer a lagoa funda');
     p.definirCrenca(5, s.crencas.lista.length - 1, 0.8);
@@ -36,7 +38,7 @@ describe('procurar pessoas', () => {
     const r = achar('mulheres corajosas');
     expect(r.filtros).toEqual(['mulher', 'coragem alta']);
     expect(r.is[0]).toBe(0);
-    expect(r.lista[0].detalhes).toEqual(['Coragem 99%']);
+    expect(r.lista[0].detalhes).toEqual(['Coragem 100%']);
     for (const i of r.is) expect(s.pessoas.sexo[i]).toBe(0);
     expect(achar('mulher corajosa que sabe pescar, zubarê').is).toEqual([0]);
     expect(achar('homem que sabe pescar').is).not.toContain(0);

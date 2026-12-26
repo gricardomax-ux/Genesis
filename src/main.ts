@@ -21,7 +21,7 @@ import { LEVANDO } from './shared/anim';
 import { acimaDaAgua, alturaEm, indiceMaisProximo } from './shared/terreno-util';
 import { dataDoTempo } from './shared/calendario';
 import { CAMPOS_QUADRO, MAX_PESSOAS } from './sim/constantes';
-import { CAMPOS_CONSTRUCAO, CAMPOS_MONTE } from './sim/mundo/construcoes';
+import { CAMPOS_CONSTRUCAO, CAMPOS_MONTE, RAIO_CONSTRUCAO, TipoConstrucao } from './sim/mundo/construcoes';
 import { Cena } from './render/cena';
 import { criarMeshTerreno } from './render/terreno-mesh';
 import { CenarioMesh } from './render/cenario-mesh';
@@ -32,6 +32,9 @@ import { ConstrucoesMesh } from './render/construcoes-mesh';
 import { HORA } from './render/lugares-geo';
 import { TrafegoMesh } from './render/trafego-mesh';
 import { EstradasMesh } from './render/estradas-mesh';
+import { type ChaoDaCidade, RuasMesh } from './render/ruas-mesh';
+import type { RuasNaCena } from './shared/tracado';
+import { noGlobo, referencia } from './terra/esfera';
 import { Ceu } from './render/ceu';
 import { AMBIENTE, definirTrilhas } from './render/texturas';
 import { Hud } from './ui/hud';
@@ -139,12 +142,39 @@ cena.cena.add(gente);
 gente.add(pessoas.grupo);
 const animais = new AnimaisMesh(pisada);
 gente.add(animais.grupo);
-const construcoes = new ConstrucoesMesh(altura, superficie, molhado);
+/** O chão das cidades é montado no lugar delas no globo (ou no mapa antigo) e levado para a cena. */
+const chaoDaCidade: ChaoDaCidade = {
+  eixos(x, z) {
+    if (!naTerra)
+      return {
+        ponto: (px, pz, sobe) => new THREE.Vector3(px, altura(px, pz) + sobe, pz),
+        cena: () => new THREE.Matrix4(),
+      };
+    const lugar = referencia(x, z, 0, new THREE.Matrix4());
+    const volta = lugar.clone().invert();
+    const { terra, ancora } = planeta!;
+    return {
+      ponto: (px, pz, sobe) =>
+        noGlobo(px, pz, terra.altura(px, pz) + sobe, new THREE.Vector3()).applyMatrix4(volta),
+      cena: () => new THREE.Matrix4().multiplyMatrices(ancora.daqui, lugar),
+    };
+  },
+  noMapa: (x, z) => (naTerra ? planeta!.ancora.noMapa(x, altura(x, z), z) : [x, z]),
+  agua: (x, z) =>
+    naTerra
+      ? planeta!.terra.costa(x, z) <= 0 || planeta!.terra.rio(x, z) > 0
+      : !!terreno && acimaDaAgua(terreno, x, z) < 0,
+};
+const ruas = new RuasMesh(chaoDaCidade);
+const construcoes = new ConstrucoesMesh((x, z) => altura(x, z) + ruas.sobeEm(x, z), superficie, molhado);
 const estradas = new EstradasMesh(altura, superficie, molhado);
 construcoes.naEstrada = (x, z) => estradas.passaEm(x, z);
-pessoas.pisoEm = (x, z) => Math.max(construcoes.pisoEm(x, z), estradas.pisoEm(x, z));
-const trafego = new TrafegoMesh(estradas.caminhos);
-gente.add(construcoes.grupo, estradas.grupo, trafego.grupo);
+pessoas.pisoEm = (x, z) => {
+  const sobe = ruas.sobeEm(x, z);
+  return Math.max(construcoes.pisoEm(x, z), estradas.pisoEm(x, z), sobe ? altura(x, z) + sobe : -Infinity);
+};
+const trafego = new TrafegoMesh([estradas.caminhos, ruas.caminhos]);
+gente.add(construcoes.grupo, estradas.grupo, ruas.grupo, trafego.grupo);
 
 // Anel dourado sob a pessoa selecionada (a "luz divina" do Modo Deus).
 const anel = new THREE.Mesh(
@@ -721,6 +751,7 @@ function aoMudarAncora(movimento: THREE.Matrix4): void {
   if (!planeta.noChao) return;
   pessoas.remedir(gentePerto(penultimasPosicoes), gentePerto(ultimasPosicoes));
   animais.receber(planeta.paraCenaPerto(ultimosAnimais, 5, 0));
+  ruas.porNaCena();
   porConstrucoes();
   porEstradas();
 }
@@ -731,12 +762,32 @@ function porLuzes(): void {
 let ultimasVias: ViaVista[] = [];
 function porEstradas(): void {
   if (naTerra && !gente.visible) return;
-  estradas.receber(
-    ultimasVias.map((v) => ({
-      ...v,
-      pts: naTerra ? planeta!.caminhoNaCena(v.pts) : new Float32Array(v.pts),
+  const naCena = (pts: number[]) => (naTerra ? planeta!.caminhoNaCena(pts) : new Float32Array(pts));
+  estradas.receber([
+    ...ultimasVias.map((v) => ({ ...v, pts: naCena(v.pts) })),
+    ...ruas.pontes.map((r) => ({
+      piso: r.lisa ? 1 : 0,
+      trilho: 0,
+      gente: r.gente,
+      anda: r.anda,
+      pts: naCena(r.pts),
     })),
-  );
+  ]);
+}
+let ultimasCidades: RuasNaCena[] = [];
+/** Ruas novas, ou as mesmas em cima de um chão que mudou. */
+function porRuas(terraMudou: boolean): void {
+  const antes = JSON.stringify(ruas.pontes);
+  const areas = ruas.receber(ultimasCidades, terraMudou);
+  if (naTerra) planeta!.calcar(areas, (x, z) => ruas.cobre(x, z));
+  porArvoresDaCidade();
+  if (JSON.stringify(ruas.pontes) !== antes) porEstradas();
+}
+function porArvoresDaCidade(): void {
+  ruas.plantar(ultimasConstrucoes, CAMPOS_CONSTRUCAO, (o) => {
+    const t = ultimasConstrucoes[o];
+    return RAIO_CONSTRUCAO[t === TipoConstrucao.Obra ? ultimasConstrucoes[o + 6] : t] ?? 0;
+  });
 }
 /** Construções só de mostra, para conferir o desenho das peças (ver genesisDebug.vitrine). */
 let naVitrine: number[] = [];
@@ -1005,6 +1056,9 @@ worker.onmessage = (ev: MessageEvent<MsgDaSim>) => {
       rotulos.receber([]);
       definirTrilhas(null);
       ultimasVias = [];
+      ultimasCidades = [];
+      ruas.receber([]);
+      if (planeta) planeta.aberto = false;
       estradas.receber([]);
       ultimasPosicoes = penultimasPosicoes = ultimosDeLonge = new Float32Array(0);
       const escolhendo = !!planeta?.escolha;
@@ -1070,9 +1124,15 @@ worker.onmessage = (ev: MessageEvent<MsgDaSim>) => {
           : msg.construcoes;
         ultimosMontes = msg.montes!;
         porConstrucoes();
+        if (gente.visible) porArvoresDaCidade();
         if (naTerra) planeta!.mato.receberTocos(msg.tocos!);
         else cenario?.receberTocos(msg.tocos!);
       }
+      if (msg.cidades) ultimasCidades = msg.cidades;
+      if (msg.aterros && naTerra && planeta!.mexerNaTerra(msg.aterros)) {
+        porRuas(true);
+        aoMudarAncora(new THREE.Matrix4());
+      } else if (msg.cidades) porRuas(false);
       if (msg.vias) {
         ultimasVias = msg.vias;
         porEstradas();

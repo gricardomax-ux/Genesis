@@ -1,5 +1,5 @@
 import { vagasFixas } from '../../shared/lugares';
-import { raioDaCidade } from '../cidade';
+import { raioDoPovo } from '../mundo/urbe';
 import { inventario } from '../multidao/erguer';
 import { dist, dx, leste } from '../mundo/geo';
 import type { Simulacao } from '../simulacao';
@@ -14,7 +14,7 @@ import { type Grupo, nomeCom, relacaoGrupos } from './grupos';
 import { emGuerra } from './guerras';
 
 /** Até que distância do acampamento uma construção ainda faz parte do lugar. */
-const raioDoLugar = (s: Simulacao, g: number) => Math.max(48, raioDaCidade(s.tamanho(g)));
+const raioDoLugar = (s: Simulacao, g: number) => Math.max(48, raioDoPovo(s, g));
 
 const ehMoradiaFirme = (tipo: number) => tipo === TipoConstrucao.Casa || vagasFixas(tipo) > 0;
 

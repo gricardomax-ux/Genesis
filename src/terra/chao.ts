@@ -36,14 +36,18 @@ export function malhaPedaco(
   cz: number,
   larg: number,
   lado: number,
+  /** Onde há piso por cima, a terra fica um pouco mais baixa e não aparece no meio dele. */
+  coberto: (x: number, z: number) => boolean = () => false,
 ): THREE.BufferGeometry {
   const px = larg / Q;
   const pz = lado / Q;
   const alt = new Float32Array(P * P);
   // Uma volta além do pedaço: as normais da borda batem com as do vizinho.
   for (let j = 0; j < P; j++)
-    for (let i = 0; i < P; i++)
-      alt[j * P + i] = terra.altura(cx + (i - 1) * px - larg / 2, cz + (j - 1) * pz - lado / 2);
+    for (let i = 0; i < P; i++) {
+      const [x, z] = [cx + (i - 1) * px - larg / 2, cz + (j - 1) * pz - lado / 2];
+      alt[j * P + i] = terra.altura(x, z) - (lado < 700 && coberto(x, z) ? 1.1 : 0);
+    }
   const pos = new Float32Array(P * P * 3);
   const nor = new Float32Array(P * P * 3);
   const mapa = new Float32Array(P * P * 2);
@@ -81,6 +85,9 @@ interface Pedaco {
   /** Lugar do pedaço no globo. */
   lugar: THREE.Matrix4;
   usado: number;
+  area: Area;
+  /** O chão mudou desde que ele foi feito. */
+  velho?: boolean;
 }
 
 /** x, z do centro, largura e lado no mapa. */
@@ -123,6 +130,9 @@ export class ChaoTerra {
     private readonly material: THREE.Material,
   ) {}
 
+  /** Ver malhaPedaco. */
+  coberto: (x: number, z: number) => boolean = () => false;
+
   /** Pedaços ainda por fazer. */
   get pendentes(): number {
     return this.fila.length;
@@ -140,11 +150,39 @@ export class ChaoTerra {
       this.visto.copy(c);
       this.repartir(c, r, ms);
     }
+    this.renovar(ms);
     const daqui = alvo.clone().invert();
     for (const p of this.pedacos.values()) {
       if (!p.mesh.visible) continue;
       p.mesh.matrix.multiplyMatrices(daqui, p.lugar);
       p.mesh.matrixWorldNeedsUpdate = true;
+    }
+  }
+
+  /** O chão mudou nestes círculos do mapa [x, z, raio]: os pedaços que os tocam são refeitos no lugar. */
+  refazer(areas: [number, number, number][]): void {
+    const volta = 2 * ALTURA;
+    for (const p of this.pedacos.values()) {
+      const [x, z, larg, lado] = p.area;
+      p.velho ||= areas.some(([ax, az, r]) => {
+        const dx = Math.abs(ax - x - Math.round((ax - x) / volta) * volta);
+        return dx < larg / 2 + r / encolhe(az) && Math.abs(az - z) < lado / 2 + r;
+      });
+      this.velhos ||= !!p.velho;
+    }
+  }
+  private velhos = false;
+
+  /** Refaz os pedaços à vista que ficaram velhos, por no máximo `ms`. */
+  renovar(ms: number): void {
+    if (!this.velhos) return;
+    const fim = performance.now() + ms;
+    for (const p of this.pedacos.values()) {
+      if (!p.velho || !p.mesh.visible) continue;
+      this.soltar(p);
+      p.mesh.geometry = malhaPedaco(this.terra, ...p.area, this.coberto);
+      p.velho = false;
+      if (performance.now() > fim) return;
     }
   }
 
@@ -207,14 +245,14 @@ export class ChaoTerra {
 
   private criar(chave: string, area: Area): void {
     if (this.pedacos.has(chave)) return;
-    const mesh = new THREE.Mesh(malhaPedaco(this.terra, ...area), this.material);
+    const mesh = new THREE.Mesh(malhaPedaco(this.terra, ...area, this.coberto), this.material);
     mesh.visible = false;
     // Depois das casas, plantas e pessoas: o chão que elas tapam nem é pintado.
     mesh.renderOrder = 1;
     mesh.matrixAutoUpdate = false;
     this.grupo.add(mesh);
     const lugar = referencia(area[0], area[1], 0, new THREE.Matrix4());
-    this.pedacos.set(chave, { mesh, lugar, usado: this.quadro });
+    this.pedacos.set(chave, { mesh, lugar, usado: this.quadro, area });
   }
 
   /** Joga fora os pedaços que não aparecem há mais tempo. */

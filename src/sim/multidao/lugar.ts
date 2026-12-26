@@ -1,5 +1,5 @@
 import { dist, dx, leste } from '../mundo/geo';
-import { raioDaCidade } from '../cidade';
+import { raioDoPovo } from '../mundo/urbe';
 import { fertilidade } from '../mundo/terra-lugar';
 import type { Simulacao } from '../simulacao';
 
@@ -52,7 +52,7 @@ export function acharLugar(s: Simulacao, g: number, min: number, max: number): [
     if (
       s
         .gruposPerto(px, pz, 220)
-        .some((o) => o.id !== g && dist(o.x, o.z, px, pz) < Math.max(75, raioDaCidade(s.tamanho(o.id)) + 45))
+        .some((o) => o.id !== g && dist(o.x, o.z, px, pz) < Math.max(75, raioDoPovo(s, o.id) + 45))
     )
       continue;
     const agua = globo ? globo.aguaReta(px, pz) : s.campoAgua.distanciaEm(px, pz);

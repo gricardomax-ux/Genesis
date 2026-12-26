@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ConfigMundo } from '../src/shared/tipos';
 import { SEGUNDOS_POR_DIA } from '../src/shared/calendario';
 import { M } from '../src/shared/materiais';
-import { N_CONHECIMENTOS, PALAVRAS } from '../src/sim/cultura/conhecimentos';
+import { K, N_CONHECIMENTOS, PALAVRAS } from '../src/sim/cultura/conhecimentos';
 import { ACOES } from '../src/sim/ia/acoes';
 import type { Contexto } from '../src/sim/ia/contexto';
 import { pegar, puxando, recolherPuxados, soltar } from '../src/sim/ia/puxar';
@@ -33,11 +33,12 @@ const NOVOS = [
 function avancar(s: Simulacao, dias: number): void {
   for (let k = 0; k < dias * SEGUNDOS_POR_DIA; k++) s.passo(10);
 }
+/** Tudo até o bronze: com fábricas e trator, tear e arado já teriam ficado para trás. */
 function ensinar(s: Simulacao): void {
   const p = s.pessoas;
   for (let i = 0; i < p.usados; i++)
     if (p.vivo[i] && p.idade[i] >= 10)
-      for (let k = 0; k < N_CONHECIMENTOS; k++) if (!p.sabe(i, k)) p.aprender(i, k);
+      for (let k = 0; k <= K.Bronze; k++) if (!p.sabe(i, k)) p.aprender(i, k);
 }
 const quantas = (s: Simulacao, tipos: number[]) => {
   let n = 0;

@@ -29,7 +29,7 @@ export const base = (
   tx = Tx.Pedra,
 ) => caixa([0, -1.3, 0], [larg, alto + 1.3, fundo], cor, tx, q);
 
-export function geoFerraria(): Geo {
+export function geoFerraria(telha = false): Geo {
   const l: Geo[] = [];
   // Telheiro aberto de quatro esteios.
   for (const x of [-2.2, 2.2])
@@ -88,8 +88,8 @@ export function geoFerraria(): Geo {
       y: 2.66,
       alto: 1.15,
       beiral: 0.3,
-      cor: PALHA,
-      tx: Tx.Palha,
+      cor: telha ? TELHA : PALHA,
+      tx: telha ? Tx.Telha : Tx.Palha,
       quando: [2, 3],
     }),
   );
@@ -129,7 +129,7 @@ export function geoFerraria(): Geo {
   return juntar(l);
 }
 
-export function geoEscola(): Geo {
+export function geoEscola(telha = false): Geo {
   const p: Parede = { alto: 2.6, grosso: 0.24, cor: CAL, tx: Tx.Barro, quando: [1, 2] };
   const l: Geo[] = [base(6.4, 4.8, 0.25, PEDRA, [0, 1])];
   l.push(
@@ -152,8 +152,8 @@ export function geoEscola(): Geo {
       y: 2.86,
       alto: 1.35,
       beiral: 0.4,
-      cor: PALHA,
-      tx: Tx.Palha,
+      cor: telha ? TELHA : PALHA,
+      tx: telha ? Tx.Telha : Tx.Palha,
       quando: [3, 4],
       oitao: [CAL, Tx.Barro],
     }),
@@ -493,9 +493,16 @@ export function geoVeleiro(): Geo {
   return juntar(l);
 }
 
-export function geoSobrado(): Geo {
+/** Embaixo, em cima, telhado e madeiramento de cada jeito de sobrado. */
+const SOBRADOS = [
+  [TIJOLO, Tx.Tijolo, CAL, TELHA],
+  ['#c9b48c', Tx.Barro, '#d9cfb8', '#80503f'],
+  [PEDRA, Tx.Cantaria, '#b98363', '#5f5650'],
+] as const;
+export function geoSobrado(n = 0): Geo {
+  const [baixo, txBaixo, alto, telha] = SOBRADOS[n];
   const l: Geo[] = [base(6.9, 5.3, 0.22, PEDRA, [0, 1])];
-  const p: Parede = { alto: 2.5, grosso: 0.26, cor: TIJOLO, tx: Tx.Tijolo, quando: [1, 2] };
+  const p: Parede = { alto: 2.5, grosso: 0.26, cor: baixo, tx: txBaixo, quando: [1, 2] };
   const jan = { largo: 0.72, de: 0.95, ate: 1.95, com: 'folha' } as const;
   l.push(
     sala([6.4, 4.8], 0.22, p, {
@@ -520,7 +527,7 @@ export function geoSobrado(): Geo {
     );
   l.push(caixa([0, 2.9, 0.05], [6.5, 0.1, 5.1], '#8a6846', Tx.Madeira, [2.6, 2.8]));
   // O andar de cima, caiado e um pouco para fora.
-  const cima: Parede = { alto: 2.35, grosso: 0.24, cor: CAL, tx: Tx.Barro, quando: [3, 4] };
+  const cima: Parede = { alto: 2.35, grosso: 0.24, cor: alto, tx: Tx.Barro, quando: [3, 4] };
   l.push(
     sala([6.6, 5], 3, cima, {
       frente: fileira(6.6, 4, jan),
@@ -529,13 +536,17 @@ export function geoSobrado(): Geo {
       fundo: fileira(6.6, 3, jan),
     }),
   );
-  // Madeiramento aparente.
-  for (const s of [-1, 1]) {
-    for (const x of [-3.24, -1.65, 0, 1.65, 3.24])
-      l.push(caixa([x, 3, s * 2.5], [0.13, 2.35, 0.07], ESCURO, Tx.Madeira, [3.5, 3.9]));
-    l.push(caixa([0, 5.25, s * 2.5], [6.66, 0.13, 0.09], ESCURO, Tx.Madeira, [3.9, 3.95]));
-    l.push(caixa([0, 3.0, s * 2.5], [6.66, 0.13, 0.09], ESCURO, Tx.Madeira, [3.4, 3.5]));
-  }
+  // Madeiramento aparente, ou só as faixas entre os andares.
+  if (n) {
+    for (const y of [2.95, 5.22])
+      l.push(caixa([0, y, 0], [6.8, 0.16, 5.2], PEDRA_CLARA, Tx.Cantaria, [3.9, 3.95]));
+  } else
+    for (const s of [-1, 1]) {
+      for (const x of [-3.24, -1.65, 0, 1.65, 3.24])
+        l.push(caixa([x, 3, s * 2.5], [0.13, 2.35, 0.07], ESCURO, Tx.Madeira, [3.5, 3.9]));
+      l.push(caixa([0, 5.25, s * 2.5], [6.66, 0.13, 0.09], ESCURO, Tx.Madeira, [3.9, 3.95]));
+      l.push(caixa([0, 3.0, s * 2.5], [6.66, 0.13, 0.09], ESCURO, Tx.Madeira, [3.4, 3.5]));
+    }
   l.push(
     duasAguas({
       larg: 6.6,
@@ -543,10 +554,10 @@ export function geoSobrado(): Geo {
       y: 5.35,
       alto: 1.9,
       beiral: 0.42,
-      cor: TELHA,
+      cor: telha,
       tx: Tx.Telha,
       quando: [4, 5],
-      oitao: [CAL, Tx.Barro],
+      oitao: [alto, Tx.Barro],
     }),
   );
   l.push(caixa([1.9, 5.4, -1], [0.62, 2.5, 0.55], TIJOLO, Tx.Tijolo, [4.6, 4.9]));
@@ -555,10 +566,11 @@ export function geoSobrado(): Geo {
 }
 
 /** O sobrado visto de longe: os dois andares, as janelas e o telhado. */
-export function geoSobradoLonge(): Geo {
+export function geoSobradoLonge(n = 0): Geo {
+  const [baixo, txBaixo, alto, telha] = SOBRADOS[n];
   const l: Geo[] = [
-    caixa([0, 0, 0], [6.4, 2.85, 4.8], TIJOLO, Tx.Tijolo, [1, 2]),
-    caixa([0, 2.85, 0], [6.65, 2.5, 5.05], CAL, Tx.Barro, [3, 4]),
+    caixa([0, 0, 0], [6.4, 2.85, 4.8], baixo, txBaixo, [1, 2]),
+    caixa([0, 2.85, 0], [6.65, 2.5, 5.05], alto, Tx.Barro, [3, 4]),
     caixa([1.9, 5.4, -1], [0.62, 2.55, 0.55], TIJOLO, Tx.Tijolo, [4.6, 4.9]),
     duasAguas({
       larg: 6.6,
@@ -566,10 +578,10 @@ export function geoSobradoLonge(): Geo {
       y: 5.35,
       alto: 1.9,
       beiral: 0.42,
-      cor: TELHA,
+      cor: telha,
       tx: Tx.Telha,
       quando: [4, 5],
-      oitao: [CAL, Tx.Barro],
+      oitao: [alto, Tx.Barro],
     }),
   ];
   const vao = (x: number, y: number, z: number, lx: number, h: number, lz: number, q: number) =>
@@ -686,7 +698,7 @@ export function geoFonte(): Geo {
   return juntar(l);
 }
 
-export function geoCasaDeCura(): Geo {
+export function geoCasaDeCura(telha = false): Geo {
   const l: Geo[] = [];
   for (const x of [-2.4, 0, 2.4])
     for (const z of [-1.8, 1.8])
@@ -714,8 +726,8 @@ export function geoCasaDeCura(): Geo {
       y: 2.35,
       alto: 1.6,
       beiral: 0.55,
-      cor: PALHA,
-      tx: Tx.Palha,
+      cor: telha ? TELHA : PALHA,
+      tx: telha ? Tx.Telha : Tx.Palha,
       quando: [2, 3],
       oitao: ['#c9b08a', Tx.Barro],
     }),

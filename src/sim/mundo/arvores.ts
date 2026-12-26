@@ -87,7 +87,7 @@ export function temObstaculo(s: Simulacao, x: number, z: number, raio: number): 
       if (ha || (planta === Planta.Arbusto && !daFruta(planta, l[k + 6]))) return;
       const largo = planta === Planta.Pedra ? l[k + 3] * 0.8 : 0.3;
       if (dist2(l[k], l[k + 2], x, z) > (raio + largo) ** 2) return;
-      ha = planta === Planta.Pedra || dePe(s, chave) >= BROTO;
+      ha = dePe(s, chave) >= BROTO;
     });
   else {
     const a = s.cenario.arvores;
@@ -97,12 +97,15 @@ export function temObstaculo(s: Simulacao, x: number, z: number, raio: number): 
   return ha;
 }
 
-/** Limpa o chão da obra: moitas, brotos e raízes dali não voltam a crescer. */
-export function limparLugar(s: Simulacao, x: number, z: number, raio: number): void {
+/** Limpa o chão da obra: moitas, brotos e raízes dali não voltam a crescer (com `pedras`, tira também as grandes). */
+export function limparLugar(s: Simulacao, x: number, z: number, raio: number, pedras = false): void {
   const nunca = s.tempo + 1000 * SEGUNDOS_POR_ANO;
   if (s.natureza)
     s.natureza.cadaPlanta(x, z, raio, (l, k, chave) => {
-      if (l[k + 5] <= Planta.Arbusto && dist2(l[k], l[k + 2], x, z) < raio * raio)
+      if (
+        (l[k + 5] <= Planta.Arbusto || (pedras && l[k + 5] === Planta.Pedra)) &&
+        dist2(l[k], l[k + 2], x, z) < raio * raio
+      )
         s.derrubadas.set(chave, nunca);
     });
   else {
@@ -118,7 +121,9 @@ export function tocosPerto(s: Simulacao, x: number, z: number, raio: number): Fl
   if (!s.derrubadas.size) return new Float64Array(0);
   if (s.natureza)
     s.natureza.cadaPlanta(x, z, raio, (_l, _k, chave) => {
-      if (s.derrubadas.has(chave)) out.push(chave, dePe(s, chave));
+      const corte = s.derrubadas.get(chave);
+      // Onde se construiu nem o toco fica.
+      if (corte !== undefined) out.push(chave, corte > s.tempo ? -1 : dePe(s, chave));
     });
   else for (const k of s.derrubadas.keys()) out.push(k, dePe(s, k));
   return Float64Array.from(out);

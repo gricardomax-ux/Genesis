@@ -65,8 +65,21 @@ export function lugarDaJangada(s: Simulacao, g: number): [number, number] | null
 /** Pronta, a jangada é empurrada para a água e amarrada na margem. Falso se não há água ali. */
 export function lancarNaAgua(s: Simulacao, k: number): boolean {
   const c = s.construcoes;
-  const beira = s.beiraDaAgua(c.x[k], c.z[k]);
-  if (!beira) return false;
+  // Onde já há um barco amarrado não cabe outro: procura mais adiante na margem.
+  const ocupado = ([x, z]: [number, number, number]) => {
+    let sim = false;
+    c.perto(x, z, 14, (q, d2) => {
+      if (q !== k && ehBarco(c.tipo[q]) && Math.sqrt(d2) < c.raioDe(q) + c.raioDe(k) + 1.5) sim = true;
+    });
+    return sim;
+  };
+  let beira = s.beiraDaAgua(c.x[k], c.z[k]);
+  for (let n = 1; n < 25 && (!beira || ocupado(beira)); n++) {
+    const [a, r] = [n * 2.4, 4 + n * 2];
+    const l = s.beiraDaAgua(c.x[k] + Math.sin(a) * r * leste(c.z[k]), c.z[k] + Math.cos(a) * r);
+    if (l && !ocupado(l)) beira = l;
+  }
+  if (!beira || ocupado(beira)) return false;
   // O navio é largo e fundo: fica mais longe da margem.
   const navio = c.tipo[k] === TipoConstrucao.Caravela;
   const [rumo, metros] = aguaAberta(s, ...beira, navio ? LARGO[1] : LARGO[qual(s, k)]);

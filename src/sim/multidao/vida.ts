@@ -4,6 +4,7 @@
  * As chances foram medidas na simulação completa, para o mundo não mudar de rumo por não ser olhado
  * (ver tests/multidao.test.ts).
  */
+import { juntarRuas } from '../mundo/urbe';
 import { SEGUNDOS_POR_ANO, SEGUNDOS_POR_DIA } from '../../shared/calendario';
 import { Co } from '../../shared/costumes';
 import { praticar, quantoSeguem } from '../cultura/costumes';
@@ -596,6 +597,18 @@ function unir(s: Simulacao, grupo: Grupo, r: Resumo, dt: number, vizinhos: Grupo
 /** Uma aldeia pequena ao lado de uma cidade acaba fazendo parte dela. */
 function irParaCidade(s: Simulacao, grupo: Grupo, r: Resumo, dt: number, vizinhos: Grupo[]): void {
   const n = s.tamanho(grupo.id);
+  // As ruas da cidade chegaram à porta: a aldeia vira um bairro dela.
+  for (const o of vizinhos)
+    if (
+      o.tracado &&
+      s.tamanho(o.id) > Math.max(300, n * 1.4) &&
+      s.multidao.resumos.has(o.id) &&
+      dist(o.x, o.z, grupo.x, grupo.z) < o.tracado.raio + 85 &&
+      !emGuerra(s, grupo.id, o.id) &&
+      relacaoGrupos(s, grupo.id, o.id) > -0.35 &&
+      s.rng.chance(1 - Math.exp(-0.35 * dt))
+    )
+      return entrarEm(s, grupo, r, o, true);
   if (!s.rng.chance(1 - Math.exp(-0.05 * dt))) return;
   for (const o of vizinhos) {
     const t = s.tamanho(o.id);
@@ -606,8 +619,21 @@ function irParaCidade(s: Simulacao, grupo: Grupo, r: Resumo, dt: number, vizinho
   }
 }
 
+/** As casas e as ruas do bairro novo passam a ser da cidade. */
+function herdarCidade(s: Simulacao, grupo: Grupo, r: Resumo, o: Grupo, para: Resumo): void {
+  const c = s.construcoes;
+  if (r.obras) para.obras?.push(...r.obras.filter((q) => q.tipo !== TipoConstrucao.Fogueira));
+  else
+    for (let k = 0; k < c.usados; k++)
+      if (c.ativo[k] && c.grupo[k] === grupo.id) {
+        if (c.tipo[k] === TipoConstrucao.Fogueira || c.tipo[k] === TipoConstrucao.Deposito) c.remover(k);
+        else c.grupo[k] = o.id;
+      }
+  juntarRuas(s, grupo, o);
+}
+
 /** O povo inteiro passa a viver com o outro. */
-function entrarEm(s: Simulacao, grupo: Grupo, r: Resumo, melhor: Grupo): void {
+function entrarEm(s: Simulacao, grupo: Grupo, r: Resumo, melhor: Grupo, bairro = false): void {
   const { multidao: m } = s;
   const n = r.gente.length;
   const para = m.resumos.get(melhor.id)!;
@@ -618,12 +644,16 @@ function entrarEm(s: Simulacao, grupo: Grupo, r: Resumo, melhor: Grupo): void {
   misturarCrencas(s, para, r, parte);
   juntarHerancas(grupo, melhor);
   for (const q of [...r.gente]) m.mudarDeGrupo(q, melhor.id);
+  if (bairro) herdarCidade(s, grupo, r, melhor, para);
   m.resumos.delete(grupo.id);
+  const nome = nomeCom(grupo, 'O');
   acabarGrupo(s, grupo.id);
   if (melhor.nome.startsWith('Família') && s.tamanho(melhor.id) >= 14) melhor.lideranca = true;
   s.evento(
     'grupo',
-    `${nomeCom(grupo, 'O')} foi viver com ${nomeCom(melhor, 'o')} (${s.tamanho(melhor.id)} pessoas).`,
+    bairro
+      ? `${nome} virou um bairro ${nomeCom(melhor, 'do')} (${s.tamanho(melhor.id)} pessoas).`
+      : `${nome} foi viver com ${nomeCom(melhor, 'o')} (${s.tamanho(melhor.id)} pessoas).`,
   );
 }
 
@@ -648,6 +678,7 @@ function construir(s: Simulacao, grupo: Grupo, r: Resumo, dt: number): void {
     if (r.obras) r.fazer.push(tipo);
     // Não coube: desta vez fica para trás, sem segurar o resto.
     else if (erguerDoPovo(s, grupo.id, tipo, -1) < 0) {
+      v--;
       tem.tem[tipo] = 255;
       if (lugarDe(tipo)) s.semFonte.set(chaveSemVaga(grupo.id, tipo), s.tempo + ANO / 2);
     }
@@ -655,11 +686,13 @@ function construir(s: Simulacao, grupo: Grupo, r: Resumo, dt: number): void {
   // Casas de barro tomam o lugar dos abrigos de galhos.
   if (r.obras && tem.tem[TipoConstrucao.Casa] * 5.5 >= n)
     r.obras = r.obras.filter((o) => o.tipo !== TipoConstrucao.Abrigo || !s.rng.chance(0.3));
-  const [casas, rocas] = [tem.tem[TipoConstrucao.Casa], tem.tem[TipoConstrucao.Roca]];
+  const casas =
+    tem.tem[TipoConstrucao.Casa] + tem.tem[TipoConstrucao.Sobrado] + tem.tem[TipoConstrucao.Predio];
+  const rocas = tem.tem[TipoConstrucao.Roca];
   if (!grupo.aldeia) {
     if (casas >= 2 && n >= 12 && s.tempo - grupo.fundado > ANO && (rocas || tem.tem[TipoConstrucao.Curral]))
       virarAldeia(s, grupo, casas, rocas > 0);
-  } else if (!casas || n < 6) deixarDeSerAldeia(s, grupo);
+  } else if ((!casas && !grupo.tracado) || n < 6) deixarDeSerAldeia(s, grupo);
 }
 
 /** Quem os outros respeitam: ambição ninguém vê de longe, mas idade e sorte contam. */
@@ -709,7 +742,7 @@ function mudar(s: Simulacao, grupo: Grupo, r: Resumo, dt: number): void {
     return l;
   };
   // Falta comida: o povo inteiro vai atrás de terra melhor, se não tem casas e roças a perder.
-  if (rng.chance(1 - Math.exp(-(grupo.aldeia ? 0.04 : 0.45) * aperto * dt))) {
+  if (!grupo.tracado && rng.chance(1 - Math.exp(-(grupo.aldeia ? 0.04 : 0.45) * aperto * dt))) {
     const lugar = procurar(180, 450 + aperto * 2500);
     if (lugar) {
       if (grupo.aldeia) deixarDeSerAldeia(s, grupo);

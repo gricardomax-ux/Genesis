@@ -3,8 +3,18 @@
  * está em shared/lugares.ts. Quem trabalha busca no monte o que vai gastar, vai até lá e, se fez alguma
  * coisa, leva de volta.
  */
-import { ABRIR_ESTRADA, ASFALTAR, lugarDe, POR_TRILHO, type Trabalho } from '../../../shared/lugares';
-import { peso, raioDaCidade } from '../../cidade';
+import {
+  ABRIR_ESTRADA,
+  ASFALTAR,
+  ASFALTAR_RUA,
+  CALCAR,
+  lugarDe,
+  NIVELAR,
+  POR_TRILHO,
+  type Trabalho,
+} from '../../../shared/lugares';
+import { peso } from '../../cidade';
+import { adiantarChao, chaoPorFazer, frenteNoChao, raioDoPovo } from '../../mundo/urbe';
 import { CONHECIMENTOS, N_CONHECIMENTOS } from '../../cultura/conhecimentos';
 import { C } from '../../cultura/crencas';
 import { podeAprender } from '../../cultura/descobertas';
@@ -22,23 +32,34 @@ import { irGuardar } from './trabalho';
 /** Somado ao número da estrada, quando é nela que se trabalha. */
 const NA_VIA = 1 << 20;
 
+/** Somado ao número do povo, quando se trabalha no chão da cidade dele. */
+const NO_CHAO = 1 << 21;
+const DO_CHAO = { terra: NIVELAR, rua: CALCAR, asfalto: ASFALTAR_RUA };
+
 const trabalhoEm = (s: Simulacao, k: number): Trabalho | undefined =>
-  k >= NA_VIA
-    ? s.vias[k - NA_VIA]?.feito < 1
-      ? ABRIR_ESTRADA
-      : s.vias[k - NA_VIA]?.melhora
-        ? s.vias[k - NA_VIA].melhora === 'trilho'
-          ? POR_TRILHO
-          : ASFALTAR
-        : undefined
-    : k >= 0 && s.construcoes.ativo[k]
-      ? lugarDe(s.construcoes.tipo[k])?.trabalho
-      : undefined;
+  k >= NO_CHAO
+    ? DO_CHAO[chaoPorFazer(s, k - NO_CHAO) ?? ('nada' as 'rua')]
+    : k >= NA_VIA
+      ? s.vias[k - NA_VIA]?.feito < 1
+        ? ABRIR_ESTRADA
+        : s.vias[k - NA_VIA]?.melhora
+          ? s.vias[k - NA_VIA].melhora === 'trilho'
+            ? POR_TRILHO
+            : ASFALTAR
+          : undefined
+      : k >= 0 && s.construcoes.ativo[k]
+        ? lugarDe(s.construcoes.tipo[k])?.trabalho
+        : undefined;
 
 /** O lugar em que a pessoa trabalha: cada uma tem o seu, e às vezes olha outro. */
 function escolher(s: Simulacao, i: number): number {
   const p = s.pessoas;
   const l = s.lugaresDoGrupo[p.bando[i]] ?? [];
+  // Quem ainda não tem outro trabalho vai abrir a cidade.
+  if (s.grupos[p.bando[i]].tracado && (p.uid[i] % 4 === 1 || !l.length)) {
+    const k = NO_CHAO + p.bando[i];
+    if (serve(s, i, k)) return k;
+  }
   if (s.vias.length && p.uid[i] % 3 === 0) {
     const v = viaEmObra(s, p.bando[i]);
     if (v >= 0 && serve(s, i, NA_VIA + v)) return NA_VIA + v;
@@ -75,6 +96,10 @@ function irAoPosto(s: Simulacao, i: number): void {
   const c = s.construcoes;
   const k = p.alvoRecurso[i];
   p.tarefa[i] = Tarefa.Trabalhar;
+  if (k >= NO_CHAO) {
+    const f = frenteNoChao(s, k - NO_CHAO, p.uid[i] % 20);
+    return f ? irPara(s, i, f[0], f[1], 1) : terminar(s, i);
+  }
   if (k >= NA_VIA) {
     // Cada um num lado e num ponto da frente de obra.
     const v = s.vias[k - NA_VIA];
@@ -145,6 +170,9 @@ function render(s: Simulacao, i: number, t: Trabalho): boolean {
     case 'estrada':
       adiantarVia(s, s.vias[p.alvoRecurso[i] - NA_VIA], 1.6);
       return false;
+    case 'chao':
+      adiantarChao(s, p.bando[i], 1.8);
+      return false;
     case 'alegria':
       for (const j of [i, ...perto(s, i, 12)]) {
         p.felicidade[j] = Math.min(1, p.felicidade[j] + 0.02);
@@ -161,9 +189,13 @@ export const trabalharNoLugar: DefAcao = {
   imitavel: true,
   pontuar: (s, i) => {
     const p = s.pessoas;
-    if ((!s.lugaresDoGrupo[p.bando[i]]?.length && !s.vias.length) || p.carga[i] || precisaParar(s, i))
+    if (
+      (!s.lugaresDoGrupo[p.bando[i]]?.length && !s.vias.length && !s.comRuas) ||
+      p.carga[i] ||
+      precisaParar(s, i)
+    )
       return IMPOSSIVEL;
-    if (!noAcampamento(s, i, raioDaCidade(s.tamanho(p.bando[i])) + 40)) return IMPOSSIVEL;
+    if (!noAcampamento(s, i, raioDoPovo(s, p.bando[i]) + 40)) return IMPOSSIVEL;
     const t = trabalhoEm(s, escolher(s, i));
     if (!t) return IMPOSSIVEL;
     if (t.sai.que === 'fe') return t.nota + (1 - p.sentido[i] / 100) * 0.5 * (0.4 + p.traco(i, T.Fe));
@@ -204,6 +236,11 @@ export const trabalharNoLugar: DefAcao = {
       return void ((p.carga[i] && irGuardar(s, i)) || terminar(s, i));
     for (const [m, n] of resto) c.mexer(d, m, -n);
     c.mudouNaTela();
+    if (k >= NO_CHAO) {
+      const f = frenteNoChao(s, k - NO_CHAO, p.uid[i] % 20);
+      if (f) p.rumo[i] = f[2] + (p.uid[i] % 2 ? -1.2 : 1.2);
+      return fazerAqui(s, i, t.segundos);
+    }
     if (k >= NA_VIA) {
       p.rumo[i] = frenteDaVia(s.vias[k - NA_VIA], 0)[2] + (p.uid[i] % 2 ? -1.2 : 1.2);
       return fazerAqui(s, i, t.segundos);

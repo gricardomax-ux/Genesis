@@ -3,6 +3,7 @@
  * presentear, contar histórias, ensinar em roda e ir à feira. Quem ainda não tem o costume só tenta se
  * a situação pedir e se for do jeito dela; o outro lado pode dizer não.
  */
+import { acharLote } from '../../mundo/urbe';
 import { SEGUNDOS_POR_DIA } from '../../../shared/calendario';
 import { Bem, BENS, Co, CONTAS, DE_METAL, N_FEITOS, N_PRONTOS } from '../../../shared/costumes';
 import { M } from '../../../shared/materiais';
@@ -587,6 +588,10 @@ export function esteiraDe(s: Simulacao, i: number, criar = false): number {
   const g = s.grupos[p.bando[i]];
   const k = c.maisProxima(TipoConstrucao.Esteira, g.x, g.z, 30, (q) => c.uid[q] === p.uid[i]);
   if (k >= 0 || !criar) return k;
+  if (g.tracado) {
+    const l = acharLote(s, g.id, TipoConstrucao.Esteira, 1.7);
+    return l ? c.criar(TipoConstrucao.Esteira, l.x, l.z, g.id, 0, l.rot, p.uid[i]) : -1;
+  }
   for (let t = 0; t < 14; t++) {
     const a = s.rng.entre(0, Math.PI * 2);
     const d = 5.5 + t * 0.7;

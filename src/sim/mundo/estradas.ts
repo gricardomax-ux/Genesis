@@ -11,6 +11,9 @@ import type { Campo } from './campo-fluxo';
 import { ALCANCE_MURADO, CampoMurado, ENTRE_CIDADES } from './campo-murado';
 import { dist, dx, leste } from './geo';
 import { Terreno } from './navegacao';
+import { limparLugar } from './arvores';
+import { daMalha, esquina, lugarDaEsquina, naMalha, trechoDe } from '../../shared/tracado';
+import { cidadeEm, tracadoDe, type Tracado } from './urbe';
 
 /** De que ela é feita agora. */
 export const enum Piso {
@@ -229,6 +232,7 @@ export function adiantarVia(s: Simulacao, v: Via, metros: number): void {
   }
   const antes = v.feito;
   v.feito = Math.min(1, v.feito + metros / comprimento(v));
+  abrirFaixa(s, v, antes * comprimento(v), v.feito * comprimento(v));
   bater(s, v, antes * comprimento(v), v.feito * comprimento(v));
   s.versaoVias++;
   if (v.feito >= 1)
@@ -238,8 +242,10 @@ export function adiantarVia(s: Simulacao, v: Via, metros: number): void {
 function melhorarVia(s: Simulacao, v: Via, metros: number): void {
   const ate = Math.min(1, ondeParou(v) + metros / comprimento(v));
   const [a, b] = [s.grupos[v.a].nome, s.grupos[v.b].nome];
-  if (v.melhora === 'trilho') v.trilho = ate;
-  else v.asfalto = ate;
+  if (v.melhora === 'trilho') {
+    abrirFaixa(s, v, v.trilho * comprimento(v), ate * comprimento(v));
+    v.trilho = ate;
+  } else v.asfalto = ate;
   if (ate >= 1) {
     s.evento(
       'descoberta',
@@ -251,6 +257,28 @@ function melhorarVia(s: Simulacao, v: Via, metros: number): void {
     v.melhora = undefined;
   }
   s.versaoVias++;
+}
+
+/** Do meio da estrada ao meio do trilho que corre do lado dela, e o que ele ocupa. */
+const LADO_TRILHO = 6.5;
+const FAIXA = LADO_TRILHO + 1.6;
+
+/** O que cresce ou foi erguido no caminho da estrada (e do trilho) sai antes de ela passar. */
+export function abrirFaixa(s: Simulacao, v: Via, de = 0, ate = comprimento(v)): void {
+  const c = s.construcoes;
+  const largo = v.trilho > 0 || v.melhora === 'trilho' ? FAIXA : 3.6;
+  for (let m = de; m <= ate + 3; m += 3.5) {
+    const [x, z] = pontoDaVia(v, m);
+    if (cidadeEm(s, x, z) >= 0) continue;
+    limparLugar(s, x, z, largo + 1.6, true);
+    c.perto(x, z, largo + 6, (k, d2) => {
+      const t = c.oQueE(k);
+      if (t >= TipoConstrucao.Ferraria && t !== TipoConstrucao.Poste && t !== TipoConstrucao.Sobrado) return;
+      if (t === TipoConstrucao.Pintura || t === TipoConstrucao.Cerca || t === TipoConstrucao.Fogueira) return;
+      if (t === TipoConstrucao.Deposito || t === TipoConstrucao.Celeiro || t === TipoConstrucao.Pilha) return;
+      if (Math.sqrt(d2) < largo + c.raioDe(k) * 0.8) c.remover(k);
+    });
+  }
 }
 
 /** O chão da estrada é firme: quem passa anda melhor, e prefere ir por ela. */
@@ -273,7 +301,7 @@ export function estradasDiarias(s: Simulacao): void {
     for (const o of s.gruposPerto(g.x, g.z, LONGE)) {
       if (o.id === g.id || !o.aldeia || minhas.some((v) => v.a === o.id || v.b === o.id)) continue;
       const d = dist(g.x, g.z, o.x, o.z);
-      if (d < PERTO || emGuerra(s, g.id, o.id)) continue;
+      if (d < PERTO || emGuerra(s, g.id, o.id) || ruasSeTocam(g.tracado, o.tracado)) continue;
       const r = relacaoGrupos(s, g.id, o.id);
       if (minhas.length && porEstrada(s, g.id, o.id) < d * VOLTA) continue;
       if (r < -0.1 || (s.semFonte.get(chaveDe(g.id, o.id)) ?? 0) > s.tempo) continue;
@@ -291,6 +319,8 @@ export function estradasDiarias(s: Simulacao): void {
       ate.push(ate[ate.length - 1] + dist(pts[k - 2], pts[k - 1], pts[k], pts[k + 1]));
     s.vias.push({ a: g.id, b: melhor.id, piso: Piso.Pedra, trilho: 0, pts, ate, feito: 0 });
     s.versaoVias++;
+    cortarNaCidade(s, g.id);
+    cortarNaCidade(s, melhor.id);
   }
   for (let k = s.vias.length - 1; k >= 0; k--) {
     const v = s.vias[k];
@@ -316,12 +346,97 @@ export function estradasDiarias(s: Simulacao): void {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Onde a estrada encontra as ruas
+// ---------------------------------------------------------------------------
+
+/** As ruas das duas cidades já se encontram: não falta estrada entre elas. */
+function ruasSeTocam(a: Tracado | null, b: Tracado | null): boolean {
+  if (!a || !b || a.malha.x !== b.malha.x || a.malha.z !== b.malha.z) return false;
+  const cantos = (t: Tracado) =>
+    new Set(t.ruas.flatMap((r) => [esquina(...trechoDe(r).a), esquina(...trechoDe(r).b)]));
+  const de = cantos(a);
+  for (const e of cantos(b)) if (de.has(e)) return true;
+  return false;
+}
+
+/** A esquina da cidade mais perto deste ponto. */
+function esquinaPerto(t: Tracado, x: number, z: number): [number, number] | null {
+  const [u, v] = naMalha(t.malha, x, z);
+  let melhor: [number, number] | null = null;
+  let d = Infinity;
+  for (const r of [...t.ruas, ...t.fila]) {
+    const m = trechoDe(r);
+    for (const p of [m.a, m.b]) {
+      const q = Math.hypot(p[0] - u, p[1] - v);
+      if (q < d) [d, melhor] = [q, lugarDaEsquina(esquina(...p))];
+    }
+  }
+  return melhor && daMalha(t.malha, ...melhor);
+}
+
+const medir = (pts: number[]): number[] => {
+  const ate = [0];
+  for (let k = 2; k < pts.length; k += 2)
+    ate.push(ate[ate.length - 1] + dist(pts[k - 2], pts[k - 1], pts[k], pts[k + 1]));
+  return ate;
+};
+
+/**
+ * Dentro da cidade quem leva são as ruas: a estrada para na esquina mais próxima. A que só passava por ela
+ * vira duas, uma de cada lado.
+ */
+export function cortarNaCidade(s: Simulacao, g: number): void {
+  const t = tracadoDe(s, g);
+  if (!t) return;
+  const { x: gx, z: gz } = s.grupos[g];
+  for (let n = s.vias.length - 1; n >= 0; n--) {
+    const v = s.vias[n];
+    if (dist(v.pts[0], v.pts[1], gx, gz) > comprimento(v) + t.raio + 20) continue;
+    const pontos: [number, number][] = [];
+    for (let k = 0; k < v.pts.length; k += 2) pontos.push([v.pts[k], v.pts[k + 1]]);
+    const dentro = pontos.map(([x, z]) => dist(x, z, gx, gz) < t.raio + 12 && cidadeEm(s, x, z, 3) === g);
+    if (v.a === g) dentro[0] = true;
+    if (v.b === g) dentro[dentro.length - 1] = true;
+    if (!dentro.includes(true)) continue;
+    // Os trechos que sobram do lado de fora, na ordem em que a estrada ia.
+    const fora: [number, number][][] = [[]];
+    dentro.forEach((d, k) => {
+      if (!d) fora[fora.length - 1].push(pontos[k]);
+      else if (fora[fora.length - 1].length) fora.push([]);
+    });
+    const comeca = !dentro[0];
+    const acaba = !dentro[dentro.length - 1];
+    const pedacos = fora.filter((l) => l.length > 2);
+    const novas: Via[] = [];
+    const por = (a: number, b: number, l: [number, number][], daCidade: boolean, paraCidade: boolean) => {
+      const p = daCidade ? esquinaPerto(t, ...l[0]) : null;
+      const q = paraCidade ? esquinaPerto(t, ...l[l.length - 1]) : null;
+      const pts = [...(p ? [p] : []), ...l, ...(q ? [q] : [])].flat();
+      const ate = medir(pts);
+      if (a === b || ate[ate.length - 1] < 25) return;
+      if (s.vias.some((o) => o !== v && ((o.a === a && o.b === b) || (o.a === b && o.b === a)))) return;
+      novas.push({ ...v, a, b, pts, ate });
+    };
+    if (pedacos.length) {
+      if (v.a === g) por(g, v.b, pedacos[pedacos.length - 1], true, dentro[dentro.length - 1] && v.b === g);
+      else if (v.b === g) por(v.a, g, pedacos[0], false, true);
+      else {
+        if (comeca) por(v.a, g, pedacos[0], false, true);
+        if (acaba) por(g, v.b, pedacos[pedacos.length - 1], true, false);
+      }
+    }
+    s.vias.splice(n, 1, ...novas);
+    s.versaoVias++;
+  }
+}
+
 /** Dois números viram uma chave que não se confunde com as de `semFonte` (que são povo*64 + material). */
 const chaveDe = (a: number, b: number): number => -1 - (Math.min(a, b) * 65536 + Math.max(a, b));
 
 /** Passa uma estrada por aqui? (Para ninguém construir em cima dela.) */
 export function naEstrada(s: Simulacao, x: number, z: number, folga: number): boolean {
-  const perto = folga + 2.2;
+  const perto = folga + FAIXA;
   const casas = casasDasVias(s);
   // O leste encolhe perto dos polos: procura uma casa a mais para os lados.
   const li = Math.ceil(perto / leste(z) / CASA_VIA);
@@ -337,11 +452,13 @@ export function naEstrada(s: Simulacao, x: number, z: number, folga: number): bo
 
 const CASA_VIA = 16;
 /** Os pontos de todas as estradas, por quadrado do mapa. Refeito quando surge estrada nova. */
-const casasDe = new WeakMap<Simulacao, { quantas: number; ultima: unknown; casas: Map<number, number[]> }>();
+const casasDe = new WeakMap<Simulacao, { versao: string; casas: Map<number, number[]> }>();
 function casasDasVias(s: Simulacao): Map<number, number[]> {
   const guardadas = casasDe.get(s);
-  const ultima = s.vias[s.vias.length - 1];
-  if (guardadas && guardadas.quantas === s.vias.length && guardadas.ultima === ultima) return guardadas.casas;
+  let pontos = 0;
+  for (const v of s.vias) pontos += v.pts.length;
+  const versao = `${s.vias.length}:${pontos}`;
+  if (guardadas?.versao === versao) return guardadas.casas;
   const casas = new Map<number, number[]>();
   for (const { pts } of s.vias)
     for (let k = 0; k < pts.length; k += 2) {
@@ -350,7 +467,7 @@ function casasDasVias(s: Simulacao): Map<number, number[]> {
       if (l) l.push(pts[k], pts[k + 1]);
       else casas.set(chave, [pts[k], pts[k + 1]]);
     }
-  casasDe.set(s, { quantas: s.vias.length, ultima, casas });
+  casasDe.set(s, { versao, casas });
   return casas;
 }
 
@@ -530,7 +647,8 @@ export function pelaEstrada(s: Simulacao, i: number, g: number): [number, number
   );
   if (!v) return null;
   let melhor = -1;
-  let d = 60;
+  // Quem sai do meio de uma cidade grande procura a estrada onde as ruas acabam.
+  let d = 60 + Math.max(tracadoDe(s, g)?.raio ?? 0, tracadoDe(s, p.bando[i])?.raio ?? 0);
   for (let k = 0; k < v.ate.length; k++) {
     const e = dist(p.x[i], p.z[i], v.pts[k * 2], v.pts[k * 2 + 1]);
     if (e < d) [d, melhor] = [e, k];

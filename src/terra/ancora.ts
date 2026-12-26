@@ -51,6 +51,11 @@ export class Ancora {
     return primeira ? new THREE.Matrix4() : antes.premultiply(this.daqui);
   }
 
+  /** O chão mudou: mede tudo de novo quando alguém perguntar. */
+  esquecer(): void {
+    for (const g of this.grades) g.alturas.fill(NaN);
+  }
+
   /** Do mapa para a cena, em cima do chão. */
   naCena(x: number, z: number, saida = new THREE.Vector3()): THREE.Vector3 {
     return noGlobo(x, z, this.terra.altura(x, z), saida).applyMatrix4(this.daqui);

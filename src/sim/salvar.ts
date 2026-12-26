@@ -16,6 +16,8 @@ import { TipoConstrucao } from './mundo/construcoes';
 import { temPlano } from '../shared/plano';
 import { CAMA } from './ia/acoes/sobrevivencia';
 import { conferirObra } from './obras';
+import { K } from './cultura/conhecimentos';
+import { abrirFaixa, comprimento } from './mundo/estradas';
 import { planoAntigo } from './planejar';
 import { Fase, N_ACOES } from './pessoas/pessoas';
 import { costumesDeAntes } from './cultura/costumes';
@@ -219,6 +221,18 @@ function acomodar(s: Simulacao): void {
   }
 }
 
+/** Quem já tinha carro ou prédio antes de existirem ruas aprende a fazê-las; e o caminho das estradas é aberto. */
+function ruasDeAntes(s: Simulacao): void {
+  const [p, m] = [s.pessoas, s.multidao];
+  const novos = [K.Rua, K.Terraplenagem];
+  for (let i = 0; i < p.usados; i++)
+    if (p.vivo[i] && (p.sabe(i, K.Carro) || p.sabe(i, K.Predio))) for (const k of novos) p.aprender(i, k);
+  for (const r of m.resumos.values())
+    for (const q of r.gente)
+      if (m.sabeDe(q, K.Carro) || m.sabeDe(q, K.Predio)) for (const k of novos) m.aprender(q, k);
+  for (const v of s.vias) if (v.feito > 0) abrirFaixa(s, v, 0, v.feito * comprimento(v));
+}
+
 /** Aplica o que é guardado por pessoa e tira da foto. */
 function abrirGente(s: Simulacao, foto: Foto): void {
   const gente = foto.pessoas as Obj;
@@ -277,6 +291,7 @@ export function restaurar(config: ConfigMundo, foto: Foto, terra?: Terra): Simul
     const cama = foto.cama as Int32Array;
     for (let i = 0; i < cama.length; i++) if (cama[i] >= 0) cama[i] = (cama[i] >> 5) * CAMA + (cama[i] & 31);
   }
+  const semRuas = foto.comRuas === undefined;
   const semCostumes = !(foto.pessoas as Obj).segue;
   abrirGente(s, foto);
   aplicar(s as unknown as Obj, foto);
@@ -286,6 +301,8 @@ export function restaurar(config: ConfigMundo, foto: Foto, terra?: Terra): Simul
   s.grupos.forEach((g, k) => (s.grupos[k] = { ...GRUPO_NOVO, ...g }));
   if (longe) s.multidao.restaurar(longe, s.pessoas);
   verGruposCheios(s);
+  s.globo?.terra.aterros.por(s.aterros);
+  if (semRuas) ruasDeAntes(s);
   s.versaoGrupos++;
   if (semRelogio) s.atualizarRelogio();
   if (semPlanos) darPlanos(s);

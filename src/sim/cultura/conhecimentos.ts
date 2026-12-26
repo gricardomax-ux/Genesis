@@ -3,7 +3,7 @@ import { K } from './saberes';
 
 export { K };
 
-export const N_CONHECIMENTOS = 82;
+export const N_CONHECIMENTOS = 84;
 /** Quantos números de 32 bits guardam o que uma pessoa sabe. */
 export const PALAVRAS = Math.ceil(N_CONHECIMENTOS / 32);
 

@@ -2,6 +2,7 @@
  * Fazer uma coisa de outra: fio do cipó, pano do fio, metal da pedra, tijolo do barro. Alguém pega o
  * material no monte, leva até onde se trabalha, faz, e guarda o que saiu.
  */
+import { raioDoPovo } from '../../mundo/urbe';
 import { M } from '../../../shared/materiais';
 import { CONHECIMENTOS, K } from '../../cultura/conhecimentos';
 import { experiencia } from '../../cultura/descobertas';
@@ -44,7 +45,9 @@ interface Produto {
 export function doPovo(s: Simulacao, g: number, tipo: TipoConstrucao): number {
   const grupo = s.grupos[g];
   const c = s.construcoes;
-  return grupo ? c.maisProxima(tipo, grupo.x, grupo.z, 60, (k) => c.grupo[k] === g) : -1;
+  return grupo
+    ? c.maisProxima(tipo, grupo.x, grupo.z, Math.max(60, raioDoPovo(s, g)), (k) => c.grupo[k] === g)
+    : -1;
 }
 
 /** Já há alguém trabalhando ali? */

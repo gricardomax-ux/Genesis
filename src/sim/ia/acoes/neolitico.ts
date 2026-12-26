@@ -1,3 +1,4 @@
+import { foraDasRuas } from '../../mundo/urbe';
 import { dist, dx, leste } from '../../mundo/geo';
 import type { Simulacao } from '../../simulacao';
 import { Acao, Fase, Visual } from '../../pessoas/pessoas';
@@ -82,7 +83,8 @@ export const plantar: DefAcao = {
       // Abre uma roça nova num ponto passável perto do acampamento.
       for (let t = 0; t < 8; t++) {
         const ang = s.rng.entre(0, Math.PI * 2);
-        const d = s.rng.entre(24, 46);
+        const alem = foraDasRuas(s, g);
+        const d = alem + s.rng.entre(alem ? 4 : 24, 50);
         const x = grupo.x + Math.cos(ang) * d * leste(grupo.z);
         const z = grupo.z + Math.sin(ang) * d;
         if (!s.nav.passavel(x, z) || !s.chaoSeco(x, z, 4.5) || !s.cabe(TipoConstrucao.Roca, x, z, grupo))

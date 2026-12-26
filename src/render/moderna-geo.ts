@@ -173,9 +173,16 @@ export function geoPosto(): Geo {
   return juntar(l);
 }
 
-export function geoPredio(): Geo {
+/** Andares e cores de cada jeito de prédio: parede, laje e guarda-corpo das sacadas. */
+const PREDIOS = [
+  { andares: 12, cor: '#c9bfae', tx: Tx.Concreto, laje: '#b4b1a8', sacada: '#7f959c' },
+  { andares: 6, cor: '#a4674c', tx: Tx.Tijolo, laje: '#cdc4b2', sacada: '#3a4440' },
+  { andares: 8, cor: '#a9b1ad', tx: Tx.Concreto, laje: '#d3d1c9', sacada: '#6d7f78' },
+];
+export function geoPredio(n = 0): Geo {
+  const jeito = PREDIOS[n];
   const l: Geo[] = [base(11, 9, 0.35, CIMENTO, [0, 1], Tx.Concreto)];
-  const ANDARES = 14;
+  const ANDARES = jeito.andares;
   const H = 2.9;
   const [W, D] = [9.4, 7.4];
   const y0 = 0.35 + 3.6;
@@ -190,7 +197,7 @@ export function geoPredio(): Geo {
   for (let k = 0; k < ANDARES; k++) {
     const y = y0 + k * H;
     const q: Quando = [1.1 + (k / ANDARES) * 0.85, 1.15 + (k / ANDARES) * 0.85];
-    l.push(caixa([0, y - 0.15, 0], [W + 0.3, 0.3, D + 0.3], '#b4b1a8', Tx.Concreto, q));
+    l.push(caixa([0, y - 0.15, 0], [W + 0.3, 0.3, D + 0.3], jeito.laje, Tx.Concreto, q));
     const v: Quando = [3.2 + (k / ANDARES) * 0.7, 3.25 + (k / ANDARES) * 0.7];
     const p: Quando = [2 + (k / ANDARES) * 0.9, 2.05 + (k / ANDARES) * 0.9];
     // Cada janela é um pedaço, para umas acenderem e outras não.
@@ -214,18 +221,18 @@ export function geoPredio(): Geo {
           ]),
         );
       }
-    const cor = '#c9bfae';
+    const { cor } = jeito;
     for (const s of [-1, 1]) {
-      l.push(caixa([0, y + 0.15, s * (D / 2 - 0.06)], [W, 0.9, 0.2], cor, Tx.Concreto, p));
-      l.push(caixa([s * (W / 2 - 0.06), y + 0.15, 0], [0.2, 0.9, D], cor, Tx.Concreto, p));
-      l.push(caixa([0, y + 2.55, s * (D / 2 - 0.06)], [W, 0.25, 0.2], cor, Tx.Concreto, p));
-      l.push(caixa([s * (W / 2 - 0.06), y + 2.55, 0], [0.2, 0.25, D], cor, Tx.Concreto, p));
+      l.push(caixa([0, y + 0.15, s * (D / 2 - 0.06)], [W, 0.9, 0.2], cor, jeito.tx, p));
+      l.push(caixa([s * (W / 2 - 0.06), y + 0.15, 0], [0.2, 0.9, D], cor, jeito.tx, p));
+      l.push(caixa([0, y + 2.55, s * (D / 2 - 0.06)], [W, 0.25, 0.2], cor, jeito.tx, p));
+      l.push(caixa([s * (W / 2 - 0.06), y + 2.55, 0], [0.2, 0.25, D], cor, jeito.tx, p));
     }
     // Sacadas na frente.
 
     for (const x of [-2.8, 1.7]) {
-      l.push(caixa([x, y, D / 2 + 0.6], [2.2, 0.12, 1.1], '#b4b1a8', Tx.Concreto, p));
-      l.push(caixa([x, y + 0.12, D / 2 + 1.12], [2.2, 0.85, 0.05], '#7f959c', Tx.Liso, v));
+      l.push(caixa([x, y, D / 2 + 0.6], [2.2, 0.12, 1.1], jeito.laje, Tx.Concreto, p));
+      l.push(caixa([x, y + 0.12, D / 2 + 1.12], [2.2, 0.85, 0.05], jeito.sacada, Tx.Liso, v));
     }
   }
   for (const s of [-1, 1])
@@ -234,12 +241,12 @@ export function geoPredio(): Geo {
         caixa(
           [-W / 2 + 0.2 + j * 1.5, y0, s * (D / 2 - 0.05)],
           [0.3, ANDARES * H, 0.22],
-          '#c9bfae',
-          Tx.Concreto,
+          jeito.cor,
+          jeito.tx,
           [2, 2.95],
         ),
       );
-  l.push(caixa([0, topo - 0.15, 0], [W + 0.4, 0.35, D + 0.4], '#b4b1a8', Tx.Concreto, [2.95, 3]));
+  l.push(caixa([0, topo - 0.15, 0], [W + 0.4, 0.35, D + 0.4], jeito.laje, Tx.Concreto, [2.95, 3]));
   l.push(caixa([-1.6, topo + 0.2, -0.8], [3.2, 2.3, 2.8], '#a7a49c', Tx.Concreto, [4, 4.5]));
   l.push(torre([2.6, topo + 0.2, 1], 1.7, 0.95, 0.95, '#7f8b8f', Tx.Chapa, [4.5, 4.7], 14));
   l.push(viga([-1.6, topo + 2.5, -0.8], [-1.6, topo + 5.6, -0.8], 0.05, ACO, 4.9, Tx.Metal));
@@ -247,21 +254,26 @@ export function geoPredio(): Geo {
 }
 
 /** O prédio visto de outro bairro: o mesmo corpo de vidro com as faixas dos andares, em poucos pontos. */
-export function geoPredioLonge(): Geo {
+export function geoPredioLonge(n = 0): Geo {
+  const { andares, cor, tx, laje } = PREDIOS[n];
+  const topo = 3.95 + andares * 2.9;
   const l: Geo[] = [caixa([0, 0.35, 0], [9.2, 3.6, 7.2], VIDRO, Tx.Vidraca, [3, 3.2])];
-  for (let k = 0; k < 14; k++) {
+  for (let k = 0; k < andares; k++) {
     const y = 3.95 + k * 2.9;
-    const v = 3.2 + k * 0.05;
+    const v = 3.2 + (k / andares) * 0.7;
     l.push(
-      caixa([0, y - 0.15, 0], [9.6, 1.25, 7.6], '#c4bbab', Tx.Concreto, [1.1 + k * 0.06, 1.15 + k * 0.06]),
+      caixa([0, y - 0.15, 0], [9.6, 1.25, 7.6], cor, tx, [
+        1.1 + (k / andares) * 0.85,
+        1.15 + (k / andares) * 0.85,
+      ]),
     );
     for (let j = 0; j < 3; j++)
       l.push(
         caixa([-3.1 + j * 3.1, y + 1.1, 0], [3.1, 1.65, 7.3], VIDRO, Tx.Vidraca, [v + j * 0.007, v + 0.05]),
       );
   }
-  l.push(caixa([0, 44.4, 0], [9.8, 0.5, 7.8], '#b4b1a8', Tx.Concreto, [2.95, 3]));
-  l.push(caixa([-1.6, 44.8, -0.8], [3.2, 2.3, 2.8], '#a7a49c', Tx.Concreto, [4, 4.5]));
+  l.push(caixa([0, topo - 0.1, 0], [9.8, 0.5, 7.8], laje, Tx.Concreto, [2.95, 3]));
+  l.push(caixa([-1.6, topo + 0.3, -0.8], [3.2, 2.3, 2.8], '#a7a49c', Tx.Concreto, [4, 4.5]));
   return juntar(l);
 }
 

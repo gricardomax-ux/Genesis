@@ -87,7 +87,7 @@ export const larguraQuadro = (j: number, lado = LADO) => lado / encolhe((j + 0.5
 
 /** Quanto o chão sobe em volta do ponto, somando os dois lados, a cada 3 m. */
 const ladeira = (t: Terra, x: number, z: number, h: number) =>
-  Math.abs(t.altura(x + 3 / encolhe(z), z) - h) + Math.abs(t.altura(x, z + 3) - h);
+  Math.abs(t.natural(x + 3 / encolhe(z), z) - h) + Math.abs(t.natural(x, z + 3) - h);
 
 /** As plantas e pedras do quadrado (i, j), em sequência de CAMPOS_PLANTA números. */
 export function sortearPlantas(terra: Terra, i: number, j: number): Float32Array {
@@ -120,7 +120,7 @@ export function sortearPlantas(terra: Terra, i: number, j: number): Float32Array
     let planta = 0;
     while (planta < N_PLANTAS - 1 && (q -= chances[planta]) > 0) planta++;
     if (terra.costa(x, z) < 5 || terra.rio(x, z) > -3) continue;
-    const h = terra.altura(x, z);
+    const h = terra.natural(x, z);
     // Paredão não segura árvore.
     if (ladeira(terra, x, z, h) > 4.2) continue;
     s.push(x, h - 0.25, z, 0.72 + tam * 0.6, giro, planta, tom);
@@ -134,7 +134,7 @@ export function sortearPlantas(terra: Terra, i: number, j: number): Float32Array
     const z = z0 + p() * LADO;
     const [tam, giro, tom] = [0.5 + p() ** 2 * 1.9, p() * Math.PI * 2, p()];
     if (terra.costa(x, z) < 5 || terra.rio(x, z) > -3) continue;
-    s.push(x, terra.altura(x, z), z, tam, giro, Planta.Pedra, tom);
+    s.push(x, terra.natural(x, z), z, tam, giro, Planta.Pedra, tom);
   }
   return Float32Array.from(s);
 }
@@ -152,8 +152,8 @@ export function caverna(terra: Terra, i: number, j: number): [number, number, nu
     if (terra.costa(x, z) < 20) continue;
     const inclina = (): [number, number, number] => {
       const lx = 1 / encolhe(z);
-      const gx = (terra.altura(x + 5 * lx, z) - terra.altura(x - 5 * lx, z)) / 10;
-      const gz = (terra.altura(x, z + 5) - terra.altura(x, z - 5)) / 10;
+      const gx = (terra.natural(x + 5 * lx, z) - terra.natural(x - 5 * lx, z)) / 10;
+      const gz = (terra.natural(x, z + 5) - terra.natural(x, z - 5)) / 10;
       return [gx, gz, Math.hypot(gx, gz)];
     };
     const [gx, gz, g] = inclina();

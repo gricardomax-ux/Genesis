@@ -1,3 +1,5 @@
+import type { Aterro } from './aterros';
+import type { RuasNaCena } from './tracado';
 import type { Plano } from './plano';
 import type { CorpoVisto, MorteNoCorpo, RespostaConversa } from './encarnar';
 import type { OrdemVista } from './ordens';
@@ -336,6 +338,10 @@ export type MsgDaSim =
       trilhasTerra?: { dados: Uint8Array; x: number; z: number; lado: number };
       /** Estradas em volta da câmera, quando mudam ou ela anda. */
       vias?: ViaVista[];
+      /** Ruas das cidades em volta da câmera, quando mudam ou ela anda. */
+      cidades?: RuasNaCena[];
+      /** Toda a terra que os povos mexeram, quando muda. */
+      aterros?: Aterro[];
       /** Aldeias, para os nomes no mapa, de tempos em tempos. */
       aldeias?: AldeiaVista[];
       /** Povos que vivem longe, em resumo: [x, z, quanta gente]. Vem junto com as aldeias. */

@@ -1,4 +1,5 @@
 /** Experimentar misturas com o que o povo juntou. */
+import { raioDoPovo } from '../../mundo/urbe';
 import { M } from '../../../shared/materiais';
 import { CONHECIMENTOS } from '../../cultura/conhecimentos';
 import { entender, experiencia } from '../../cultura/descobertas';
@@ -35,7 +36,15 @@ export const AGUA_PERTO = 160;
 export function fornoDoGrupo(s: Simulacao, g: number): number {
   const grupo = s.grupos[g];
   const c = s.construcoes;
-  return grupo ? c.maisProxima(TipoConstrucao.Forno, grupo.x, grupo.z, 48, (k) => c.grupo[k] === g) : -1;
+  return grupo
+    ? c.maisProxima(
+        TipoConstrucao.Forno,
+        grupo.x,
+        grupo.z,
+        grupo.tracado ? raioDoPovo(s, g) : 48,
+        (k) => c.grupo[k] === g,
+      )
+    : -1;
 }
 
 /** Onde se queima algo: no forno com carvão, se houver; senão, na fogueira. Devolve -1 se não há fogo. */
