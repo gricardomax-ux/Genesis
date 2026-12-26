@@ -8,7 +8,7 @@ import { SEGUNDOS_POR_DIA } from '../../shared/calendario';
 import type { Pedido } from '../../shared/ordens';
 import { CONHECIMENTOS, K, N_CONHECIMENTOS } from '../cultura/conhecimentos';
 import { C } from '../cultura/crencas';
-import { experiencia, mente, TENTATIVA } from '../cultura/descobertas';
+import { entender, mente, TENTATIVA } from '../cultura/descobertas';
 import { ensaioDoInvento, ENSAIOS, NO_CAMPO, OBRA_DE, proximaMeta, type Ensaio } from '../cultura/ensaios';
 import {
   codigoDaProva,
@@ -39,6 +39,8 @@ export const PRAZO_TENTATIVA = 9 * DIA;
 /** Até onde se vai atrás de um material que não há por perto (m). */
 const ALCANCE = 900;
 const PRAZO_CAMPO = 44 * DIA;
+/** Estas só saem no forno. */
+const NO_FORNO = new Set<number>([K.Cobre, K.Tijolo, K.Bronze]);
 
 export interface Tentativa {
   /** Conhecimento em que está agora, ou -1 (mistura ou coisa que o jogo não conhece). */
@@ -91,8 +93,8 @@ function materialQueFalta(s: Simulacao, dep: number, p: Prova, meta: number): nu
   const c = s.construcoes;
   if (c.quantos(dep, p.a) < (p.a === p.b ? 2 : 1)) return p.a;
   if (p.b >= 0 && c.quantos(dep, p.b) < 1) return p.b;
-  // Pedra verde só solta metal com carvão.
-  return meta === K.Cobre && c.quantos(dep, M.Carvao) < 1 ? M.Carvao : -1;
+  // Metal só escorre, e tijolo só endurece, com carvão.
+  return NO_FORNO.has(meta) && c.quantos(dep, M.Carvao) < 1 ? M.Carvao : -1;
 }
 
 /** Um passo da tentativa. Devolve true se começou a fazer algo; senão, a pessoa cuida da vida. */
@@ -123,12 +125,12 @@ export function tentarIdeia(s: Simulacao, i: number, o: Ordem, c: Contexto): boo
     if (t.erros) o.situacao = 'Pensando no que deu errado';
     return false;
   }
-  if (longe && (NO_CAMPO.includes(meta) || meta === K.Cobre) && t.rumo < 0) return voltar();
+  if (longe && (NO_CAMPO.includes(meta) || NO_FORNO.has(meta)) && t.rumo < 0) return voltar();
   if (NO_CAMPO.includes(meta)) return noCampo(s, i, o, c, meta);
   const ensaio = ensaioDe(o);
   const dep = deposito(s, g.id, true);
   if (!ensaio || dep < 0) return false;
-  if (meta === K.Cobre && fornoDoGrupo(s, g.id) < 0) {
+  if (NO_FORNO.has(meta) && fornoDoGrupo(s, g.id) < 0) {
     o.situacao = 'Precisa de um forno antes';
     return querObra(s, i, TipoConstrucao.Forno);
   }
@@ -167,6 +169,12 @@ function buscarPara(s: Simulacao, i: number, o: Ordem, c: Contexto, m: number): 
   if (m === M.Tronco && !s.pessoas.ferramenta[i]) {
     o.situacao = 'Fazendo uma pedra que corte tronco';
     return tentar(s, i, c, Acao.FazerFerramenta);
+  }
+  // O que ninguém acha no chão, alguém tem de fazer.
+  if (m === M.Cobre || m === M.Fio) {
+    o.situacao = m === M.Fio ? 'Fiando para a tentativa' : 'Tirando cobre para a tentativa';
+    if (tentar(s, i, c, m === M.Fio ? Acao.Fiar : Acao.Fundir)) return true;
+    if (m === M.Cobre) return buscarPara(s, i, o, c, M.Malaquita);
   }
   o.passo!.buscar = m;
   if (tentar(s, i, c, Acao.Juntar)) return true;
@@ -241,7 +249,7 @@ function ensinarEmVolta(s: Simulacao, i: number, k: number, quanto: number): voi
   const n = s.gradePessoas.consultar(p.x[i], p.z[i], 10, s.bufTemp);
   for (const j of Array.from(s.bufTemp.subarray(0, n)))
     if (j !== i && p.vivo[j] && p.idade[j] >= 6 && !(p.acao[j] === Acao.Dormir && p.fase[j] === Fase.Fazendo))
-      experiencia(s, j, k, quanto);
+      entender(s, j, k, quanto);
 }
 
 /** O pensamento da pessoa passa a ser sobre a tentativa, e não mais sobre a voz. */

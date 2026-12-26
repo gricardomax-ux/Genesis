@@ -202,6 +202,17 @@ const SABERES: Partial<Record<K, string>> = {
   [K.Jangada]: 'jangada, barco',
   [K.Forno]: 'forno',
   [K.Cobre]: 'cobre, metal, fundir, ferreiro',
+  [K.Moer]: 'moer, farinha',
+  [K.Fiar]: 'fiar, fio, fiandeiro, fiandeira',
+  [K.Tear]: 'tear, tecer, pano, tecelão, tecelã',
+  [K.Leite]: 'leite, ordenhar',
+  [K.Poco]: 'poço, cavar poço',
+  [K.Arado]: 'arado, arar',
+  [K.Rega]: 'regar, irrigar',
+  [K.Tijolo]: 'tijolo, pedreiro, pedreira',
+  [K.Canoa]: 'canoa, canoeiro, canoeira',
+  [K.Roda]: 'roda, carrinho',
+  [K.Bronze]: 'bronze, estanho',
 };
 for (const c of CONHECIMENTOS)
   termo([c.nome, SABERES[c.id]].filter(Boolean).join(','), {

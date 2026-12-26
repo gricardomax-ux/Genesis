@@ -258,6 +258,7 @@ export function corDaPedra(x: number, z: number, tom: number, cor: THREE.Color):
     [Rocha.Silex]: [0.33, 0.33, 0.37],
     [Rocha.Ocre]: [1.0, 0.45, 0.24],
     [Rocha.Malaquita]: [0.2, 1.0, 0.62],
+    [Rocha.Estanho]: [0.3, 0.2, 0.17],
   }[rochaEm(x, z)];
   return cor.setRGB(r * v, g * v, b * v);
 }

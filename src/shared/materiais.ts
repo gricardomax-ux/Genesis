@@ -21,8 +21,14 @@ export const enum M {
   Malaquita,
   Carvao,
   Cobre,
+  Fio,
+  Tecido,
+  Tijolo,
+  Estanho,
+  Bronze,
 }
-export const N_MATERIAIS = 16;
+/** No máximo 26: o quadro e as provas guardam o material em poucos bits. */
+export const N_MATERIAIS = 21;
 
 export interface DefMaterial {
   um: string;
@@ -53,6 +59,18 @@ export const MATERIAIS: DefMaterial[] = [
   { um: 'pedra verde', varios: 'pedras verdes', feminino: true, leva: 3, juntar: 12, noCesto: true },
   { um: 'pedaço de carvão', varios: 'pedaços de carvão', leva: 4, juntar: 6, noCesto: true },
   { um: 'pedaço de cobre', varios: 'pedaços de cobre', leva: 2, juntar: 3 },
+  { um: 'novelo de fio', varios: 'novelos de fio', leva: 4, juntar: 3, noCesto: true },
+  { um: 'pano', varios: 'panos', leva: 2, juntar: 3 },
+  { um: 'tijolo', varios: 'tijolos', leva: 8, juntar: 4 },
+  {
+    um: 'pedra escura pesada',
+    varios: 'pedras escuras pesadas',
+    feminino: true,
+    leva: 3,
+    juntar: 12,
+    noCesto: true,
+  },
+  { um: 'pedaço de bronze', varios: 'pedaços de bronze', leva: 2, juntar: 3 },
 ];
 
 /** Como cada material se comporta, de 0 a 1. É disto que saem os inventos, e não de receitas prontas. */
@@ -93,6 +111,11 @@ export const PROPRIEDADES: Propriedades[] = [
   { duro: 0.6, tinge: 0.7, metal: 1 },
   { queima: 1, boia: 0.6, tinge: 0.8 },
   { duro: 0.7, corta: 0.8, metal: 1 },
+  { boia: 0.6, queima: 0.9, amarra: 0.9 },
+  { boia: 0.4, queima: 0.8, amarra: 0.5 },
+  { duro: 0.8 },
+  { duro: 0.7, metal: 1 },
+  { duro: 0.9, corta: 0.95, metal: 1 },
 ];
 
 /** "3 troncos", "1 pele". */
@@ -107,6 +130,8 @@ export const enum Gesto {
   Cobrir,
   Assentar,
   Entalhar,
+  /** Abrindo buraco no chão. */
+  Cavar,
 }
 
 export interface Etapa {
@@ -144,6 +169,86 @@ export const RECEITAS: Record<number, Etapa[]> = {
     { fazendo: 'subindo as paredes de barro', opcoes: [[M.Barro, 12]], trabalho: 90, gesto: Gesto.Barrear },
     { fazendo: 'alisando a boca e a chaminé', opcoes: [[M.Barro, 3]], trabalho: 30, gesto: Gesto.Barrear },
   ],
+  // Tear
+  20: [
+    { fazendo: 'fincando os dois esteios', opcoes: [[M.Galho, 4]], trabalho: 30, gesto: Gesto.Fincar },
+    { fazendo: 'prendendo as travessas', opcoes: [[M.Galho, 3]], trabalho: 25, gesto: Gesto.Trancar },
+    {
+      fazendo: 'esticando os fios com pesos',
+      opcoes: [
+        [M.Fio, 4],
+        [M.Fibra, 5],
+      ],
+      trabalho: 40,
+      gesto: Gesto.Trancar,
+    },
+  ],
+  // Pedra de moer
+  21: [
+    { fazendo: 'assentando a pedra de baixo', opcoes: [[M.Pedra, 3]], trabalho: 25, gesto: Gesto.Assentar },
+    {
+      fazendo: 'alisando a pedra',
+      opcoes: [
+        [M.Silex, 1],
+        [M.Pedra, 1],
+      ],
+      trabalho: 55,
+      gesto: Gesto.Entalhar,
+    },
+  ],
+  // Poço
+  22: [
+    { fazendo: 'cavando até a água', opcoes: [[M.Galho, 4]], trabalho: 170, gesto: Gesto.Cavar },
+    { fazendo: 'forrando o buraco de pedra', opcoes: [[M.Pedra, 14]], trabalho: 110, gesto: Gesto.Assentar },
+    { fazendo: 'armando a trave da corda', opcoes: [[M.Galho, 5]], trabalho: 30, gesto: Gesto.Fincar },
+    {
+      fazendo: 'torcendo a corda do balde',
+      opcoes: [
+        [M.Fio, 3],
+        [M.Fibra, 4],
+      ],
+      trabalho: 30,
+      gesto: Gesto.Trancar,
+    },
+  ],
+  // Carrinho
+  23: [
+    {
+      fazendo: 'cortando duas rodas do tronco',
+      opcoes: [[M.Tronco, 2]],
+      trabalho: 120,
+      gesto: Gesto.Entalhar,
+    },
+    { fazendo: 'encaixando o eixo', opcoes: [[M.Galho, 2]], trabalho: 45, gesto: Gesto.Fincar },
+    { fazendo: 'armando o caixote', opcoes: [[M.Galho, 6]], trabalho: 40, gesto: Gesto.Trancar },
+  ],
+  // Arado
+  24: [
+    { fazendo: 'talhando a ponta do arado', opcoes: [[M.Tronco, 1]], trabalho: 80, gesto: Gesto.Entalhar },
+    {
+      fazendo: 'amarrando a vara de puxar',
+      opcoes: [
+        [M.Fibra, 3],
+        [M.Pele, 1],
+      ],
+      trabalho: 35,
+      gesto: Gesto.Trancar,
+    },
+  ],
+  // Canoa
+  25: [
+    { fazendo: 'deitando o tronco grosso', opcoes: [[M.Tronco, 3]], trabalho: 40, gesto: Gesto.Assentar },
+    { fazendo: 'queimando o miolo', opcoes: [[M.Galho, 5]], trabalho: 90, gesto: Gesto.Entalhar },
+    {
+      fazendo: 'raspando por dentro',
+      opcoes: [
+        [M.Silex, 2],
+        [M.Pedra, 2],
+      ],
+      trabalho: 110,
+      gesto: Gesto.Entalhar,
+    },
+  ],
 };
 
 /** O que há numa pedra solta. Depende só do lugar: a tela e a simulação veem a mesma. */
@@ -153,18 +258,25 @@ export const enum Rocha {
   Ocre,
   /** Com veios verdes de cobre: só existe em algumas regiões. */
   Malaquita,
+  /** Escura e pesada, com estanho: só onde não há cobre, e em poucos lugares. */
+  Estanho,
 }
-/** Lado (m) das regiões em que há, ou não, cobre no chão. */
-const REGIAO_DE_COBRE = 900;
+/** Lado (m) das regiões em que há, ou não, metal no chão. */
+export const REGIAO_DE_METAL = 900;
+/** O metal da região de (x, z): Malaquita, Estanho ou Comum. */
+export function metalDaRegiao(x: number, z: number): Rocha {
+  const r =
+    Math.imul(Math.floor(x / REGIAO_DE_METAL), 0x1b873593) ^
+    Math.imul(Math.floor(z / REGIAO_DE_METAL), 0x2545f491);
+  const v = ((r ^ (r >>> 13)) >>> 0) % 100;
+  return v < 50 ? Rocha.Malaquita : v < 68 ? Rocha.Estanho : Rocha.Comum;
+}
 export function rochaEm(x: number, z: number): Rocha {
   const h = Math.imul(Math.round(x * 4) | 0, 0x27d4eb2d) ^ Math.imul(Math.round(z * 4) | 0, 0x165667b1);
   const v = ((h ^ (h >>> 15)) >>> 0) % 100;
   if (v < 36) return v < 24 ? Rocha.Silex : Rocha.Ocre;
   if (v >= 56) return Rocha.Comum;
-  const r =
-    Math.imul(Math.floor(x / REGIAO_DE_COBRE), 0x1b873593) ^
-    Math.imul(Math.floor(z / REGIAO_DE_COBRE), 0x2545f491);
-  return ((r ^ (r >>> 13)) >>> 0) % 100 < 50 ? Rocha.Malaquita : Rocha.Comum;
+  return metalDaRegiao(x, z);
 }
 
 /** Tamanho (0 a 1) de uma árvore cortada há tantos anos: toco, broto e, aos poucos, árvore de novo. */

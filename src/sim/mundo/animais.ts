@@ -9,7 +9,10 @@ export const enum TipoAnimal {
   Cervo = 0,
   Javali = 1,
   Mamute = 2,
+  Cabra = 3,
 }
+/** Na tela, o bicho grande das terras quentes tem desenho próprio. */
+const ELEFANTE = 4;
 
 export interface DefAnimal {
   nome: string;
@@ -54,6 +57,16 @@ export const ANIMAIS: DefAnimal[] = [
     dificuldade: 0.85,
     tamanhoManada: [3, 5],
     max: 6,
+  },
+  {
+    nome: 'cabra selvagem',
+    carne: 45,
+    perigo: 0.05,
+    velocidade: 3.1,
+    fuga: 14,
+    dificuldade: 0.5,
+    tamanhoManada: [5, 9],
+    max: 12,
   },
 ];
 
@@ -116,6 +129,7 @@ export class Animais {
       [TipoAnimal.Cervo, Math.round(8 + abundancia * 8)],
       [TipoAnimal.Javali, Math.round(4 + abundancia * 4)],
       [TipoAnimal.Mamute, rng.chance(0.5 + abundancia * 0.4) ? 2 : 1],
+      [TipoAnimal.Cabra, Math.round(3 + abundancia * 4)],
     ];
     for (const [tipo, n] of qtd) for (let k = 0; k < n; k++) this.criarManada(tipo);
   }
@@ -158,7 +172,15 @@ export class Animais {
     });
     const alvo = Math.min(MAX_MANADAS, Math.round(9 + povos.length * (0.5 + this.abundancia * 0.4)));
     for (let n = this.manadas.length; n < alvo; n++)
-      this.criarManada(n % 9 === 4 ? TipoAnimal.Mamute : n % 3 === 1 ? TipoAnimal.Javali : TipoAnimal.Cervo);
+      this.criarManada(
+        n % 9 === 4
+          ? TipoAnimal.Mamute
+          : n % 3 === 2
+            ? TipoAnimal.Cabra
+            : n % 6 === 1
+              ? TipoAnimal.Javali
+              : TipoAnimal.Cervo,
+      );
   }
 
   private pontoDePasto(tipo: TipoAnimal): [number, number] | null {
@@ -319,7 +341,7 @@ export class Animais {
       if (contagem[id] === 0) {
         m.extinta += segundosPorDia;
         // Outra manada chega de "fora" depois de ~6 dias.
-        if (m.extinta > segundosPorDia * 6) this.criarManada(m.tipo, id);
+        if (m.extinta > segundosPorDia * 6) this.criarManada(this.queChega(m.tipo), id);
         return;
       }
       const fertil = estacao === 'Primavera' || estacao === 'Verão';
@@ -333,13 +355,20 @@ export class Animais {
     });
   }
 
+  /** A manada que toma o lugar de outra: em geral igual, mas as cabras aparecem onde ainda são poucas. */
+  private queChega(tipo: TipoAnimal): TipoAnimal {
+    if (tipo === TipoAnimal.Mamute) return tipo;
+    const cabras = this.manadas.filter((m) => m.tipo === TipoAnimal.Cabra).length;
+    return cabras < this.manadas.length * 0.25 ? TipoAnimal.Cabra : tipo;
+  }
+
   /** Nome do bicho: onde não faz frio, o bicho grande é o elefante. */
   nome(i: number): string {
     if (this.tipo[i] === TipoAnimal.Mamute && this.terra?.elefante(this.x[i], this.z[i])) return 'elefante';
     return ANIMAIS[this.tipo[i]]?.nome ?? 'bicho';
   }
 
-  /** [x, z, rumo, tipo (3 = elefante), espaço] dos animais vivos, para a tela. */
+  /** [x, z, rumo, tipo (4 = elefante), espaço] dos animais vivos, para a tela. */
   quadro(): Float32Array {
     const out = new Float32Array(this.contar() * 5);
     let k = 0;
@@ -349,7 +378,9 @@ export class Animais {
       out[k++] = this.z[i];
       out[k++] = this.rumo[i];
       out[k++] =
-        this.tipo[i] === TipoAnimal.Mamute && this.terra?.elefante(this.x[i], this.z[i]) ? 3 : this.tipo[i];
+        this.tipo[i] === TipoAnimal.Mamute && this.terra?.elefante(this.x[i], this.z[i])
+          ? ELEFANTE
+          : this.tipo[i];
       out[k++] = i;
     }
     return out;

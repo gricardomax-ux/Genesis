@@ -1,7 +1,9 @@
 import { inventario } from '../multidao/erguer';
 import { dist, dx, leste } from '../mundo/geo';
 import type { Simulacao } from '../simulacao';
+import { M } from '../../shared/materiais';
 import { K } from '../cultura/conhecimentos';
+import { deposito } from '../obras';
 import type { AldeiaVista } from '../../shared/protocolo';
 import { Bioma } from '../../shared/tipos';
 import { SEGUNDOS_POR_ANO } from '../../shared/calendario';
@@ -125,7 +127,10 @@ export function descreverObras(s: Simulacao, g: number): string[] {
 // ---------------------------------------------------------------------------
 
 /** O que um povo pode levar para trocar. */
-export type Bem = 'comida' | 'pedra' | 'conchas' | 'potes' | 'peles';
+export type Bem = 'comida' | 'pedra' | 'conchas' | 'potes' | 'peles' | 'cobre' | 'estanho';
+/** Pedras de metal que um povo leva a outro, tiradas do monte. */
+export const MINERIO: Partial<Record<Bem, M>> = { cobre: M.Malaquita, estanho: M.Estanho };
+export const CARGA_MINERIO = 3;
 
 export const NOMES_BENS: Record<Bem, string> = {
   comida: 'comida',
@@ -133,6 +138,8 @@ export const NOMES_BENS: Record<Bem, string> = {
   conchas: 'conchas do mar',
   potes: 'potes de barro',
   peles: 'peles',
+  cobre: 'pedra verde de cobre',
+  estanho: 'pedra escura de estanho',
 };
 
 const PERTO_DA_PEDRA = 60;
@@ -178,6 +185,10 @@ function marPerto(s: Simulacao, x: number, z: number): boolean {
 export function bensDoGrupo(s: Simulacao, g: number): Bem[] {
   const { x, z } = s.grupos[g];
   const bens: Bem[] = [];
+  // Pedra de metal só interessa a quem já sabe tirar metal dela.
+  const d = deposito(s, g);
+  for (const b of ['estanho', 'cobre'] as const)
+    if (s.construcoes.quantos(d, MINERIO[b]!) >= CARGA_MINERIO) bens.push(b);
   if (estoqueDoGrupo(s, g) > 60 + s.membros[g].length * 4) bens.push('comida');
   if (s.gradePedras.maisProximo(x, z, PERTO_DA_PEDRA) >= 0) bens.push('pedra');
   if (marPerto(s, x, z)) bens.push('conchas');
@@ -218,8 +229,10 @@ export function procurarNegocios(s: Simulacao): void {
       const d = dist(o.x, o.z, g.x, g.z);
       const rel = relacaoGrupos(s, g.id, o.id);
       if (d > 420 || rel < -0.15 || emGuerra(s, g.id, o.id)) continue;
-      const leva = bens[g.id].find((b) => !bens[o.id].includes(b));
-      const traz = bens[o.id].find((b) => !bens[g.id].includes(b));
+      const serve = (de: number, para: number) =>
+        bens[de].find((b) => !bens[para].includes(b) && (!MINERIO[b] || quantosSabem(s, para, K.Cobre) > 0));
+      const leva = serve(g.id, o.id);
+      const traz = serve(o.id, g.id);
       if (!leva || !traz) continue;
       const v = 1.2 - d / 420 + rel;
       if (v > nota) {

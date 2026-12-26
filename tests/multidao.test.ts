@@ -4,6 +4,7 @@ import { buscarPessoas } from '../src/sim/busca-pessoas';
 import { tirarObras } from '../src/sim/multidao/erguer';
 import { CHEIA, comPessoa, guardarPovo, trazerPovo } from '../src/sim/multidao/trazer';
 import { fotografar, restaurar } from '../src/sim/salvar';
+import { PALAVRAS } from '../src/sim/cultura/conhecimentos';
 import { Simulacao } from '../src/sim/simulacao';
 import type { Terra } from '../src/terra/dados';
 import { carregarTerra } from './carregar-terra';
@@ -89,7 +90,7 @@ describe('multidão', () => {
             p.pai[i],
             p.parceiro[i],
             p.bando[i],
-            p.conheceBits[i],
+            [...p.conheceBits.subarray(i * PALAVRAS, (i + 1) * PALAVRAS)],
             p.gravidez[i].toFixed(1),
             p.aparencias[i],
             [...p.filhos[i]],

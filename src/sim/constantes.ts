@@ -16,4 +16,4 @@ export const TICKS_ENTRE_DECISOES = 20;
  */
 export const CAMPOS_QUADRO = 6;
 /** Campos de aparência por pessoa: pele(3), roupa(3), cabelo(3), escala, sexo, idade. */
-export const CAMPOS_APARENCIA = 12;
+export const CAMPOS_APARENCIA = 13;

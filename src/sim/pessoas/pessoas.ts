@@ -1,7 +1,7 @@
 import { MAX_PESSOAS } from '../constantes';
 import type { Aparencia } from './aparencia';
 import { N_TRACOS } from './tracos';
-import { N_CONHECIMENTOS } from '../cultura/conhecimentos';
+import { N_CONHECIMENTOS, PALAVRAS } from '../cultura/conhecimentos';
 import { N_FEITOS, N_PRONTOS } from '../../shared/costumes';
 
 /** Todas as ações possíveis. A ordem define os índices das tabelas da IA. */
@@ -64,6 +64,12 @@ export const enum Acao {
   Ouvir,
   DarAula,
   IrAFeira,
+  Fiar,
+  Tecer,
+  Vestir,
+  Moer,
+  Ordenhar,
+  Regar,
 }
 
 /** De que é a lâmina da ferramenta, e o quanto ela dura. */
@@ -72,8 +78,9 @@ export const enum Lamina {
   /** Presa também com resina. */
   Colada,
   Cobre,
+  Bronze,
 }
-export const N_ACOES = 57;
+export const N_ACOES = 63;
 
 /** Fase da ação: indo até o lugar, fazendo a ação lá, ou livre para decidir. */
 export const enum Fase {
@@ -211,6 +218,10 @@ export class Pessoas {
   /** Material nas mãos (material + 1; 0 = nada) e quantos. */
   readonly carga = new Uint8Array(this.cap);
   readonly cargaQtd = new Uint8Array(this.cap);
+  /** O que está puxando (construção + 1; 0 = nada). */
+  readonly veiculo = new Uint16Array(this.cap);
+  /** Até quando dura a roupa de pano que veste (0 = veste pele). */
+  readonly tecido = new Float32Array(this.cap);
 
   // Mente.
   readonly tracos = new Float32Array(this.cap * N_TRACOS);
@@ -218,7 +229,7 @@ export class Pessoas {
   readonly crencaForca = new Float32Array(this.cap * MAX_CRENCAS);
   readonly conhece = new Uint8Array(this.cap * N_CONHECIMENTOS);
   /** Os mesmos conhecimentos como bits (comparações rápidas entre pessoas). */
-  readonly conheceBits = new Uint32Array(this.cap);
+  readonly conheceBits = new Uint32Array(this.cap * PALAVRAS);
   /** Ajuste de peso de cada ação (ideias plantadas por Deus mexem aqui). */
   readonly pesoAcao = new Float32Array(this.cap * N_ACOES);
   /** Hábitos copiados dos outros: ações que a pessoa viu muita gente fazer ficam mais prováveis. */
@@ -335,10 +346,11 @@ export class Pessoas {
     this.ferramenta[i] = this.lamina[i] = this.provouEm[i] = 0;
     this.carga[i] = this.cargaQtd[i] = this.tarefa[i] = this.material[i] = 0;
     this.fonte[i] = -1;
+    this.veiculo[i] = this.tecido[i] = 0;
     this.crencaId.fill(-1, i * MAX_CRENCAS, (i + 1) * MAX_CRENCAS);
     this.crencaForca.fill(0, i * MAX_CRENCAS, (i + 1) * MAX_CRENCAS);
     this.conhece.fill(0, i * N_CONHECIMENTOS, (i + 1) * N_CONHECIMENTOS);
-    this.conheceBits[i] = 0;
+    this.conheceBits.fill(0, i * PALAVRAS, (i + 1) * PALAVRAS);
     this.pesoAcao.fill(0, i * N_ACOES, (i + 1) * N_ACOES);
     this.habito.fill(0, i * N_ACOES, (i + 1) * N_ACOES);
     this.dissidencia[i] = 0;
@@ -412,7 +424,7 @@ export class Pessoas {
 
   aprender(i: number, k: number): void {
     this.conhece[i * N_CONHECIMENTOS + k] = 1;
-    this.conheceBits[i] |= 1 << k;
+    this.conheceBits[i * PALAVRAS + (k >> 5)] |= 1 << (k & 31);
   }
 
   // ---------- Crenças ----------

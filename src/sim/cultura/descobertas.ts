@@ -7,6 +7,7 @@ import { CONHECIMENTOS, K, N_CONHECIMENTOS } from './conhecimentos';
 import { ehObra } from '../obras';
 import { TipoConstrucao } from '../mundo/construcoes';
 import { SEGUNDOS_POR_ANO } from '../../shared/calendario';
+import { M } from '../../shared/materiais';
 
 /**
  * Descobertas nascem da experiência, nunca de um sorteio ou de uma meta de era.
@@ -64,6 +65,17 @@ export const MOTIVOS: Record<number, string> = {
   [K.Jangada]: 'amarrou troncos que boiam e subiu em cima',
   [K.Forno]: 'fechou o fogo entre paredes de barro para esquentar mais',
   [K.Cobre]: 'tirou metal de uma pedra verde',
+  [K.Moer]: 'esmagou grão entre duas pedras e viu que enchia mais',
+  [K.Fiar]: 'torceu fibras até virarem um fio sem fim',
+  [K.Tear]: 'esticou fios num pau e trançou outros no meio',
+  [K.Leite]: 'viu o filhote mamar e provou o leite da cabra',
+  [K.Poco]: 'cavou atrás de barro e achou água no fundo',
+  [K.Arado]: 'arrastou um galho pontudo e a terra se abriu',
+  [K.Rega]: 'viu que a planta perto da água cresce mais',
+  [K.Tijolo]: 'pôs um pedaço de parede no forno e ele virou pedra',
+  [K.Canoa]: 'viu um tronco oco boiar como folha',
+  [K.Roda]: 'viu um tronco rolar com o peso em cima e cortou uma fatia dele',
+  [K.Bronze]: 'derreteu a pedra escura junto com o cobre',
 };
 
 /** O que passa pela cabeça de quem tem a ideia (aparece num balão sobre a pessoa). */
@@ -95,13 +107,24 @@ export const FALAS_IDEIA: Record<number, string[]> = {
   [K.Jangada]: ['Um tronco boia. Vários amarrados aguentam a gente em cima!'],
   [K.Forno]: ['Se eu fechar o fogo com barro, o calor não escapa.'],
   [K.Cobre]: ['A pedra verde chorou uma gota que brilha... e ela endureceu!'],
+  [K.Moer]: ['Grão esmagado vira pó... e esse pó na pedra quente é bom!'],
+  [K.Fiar]: ['Se eu torcer e puxar, o fio não acaba nunca!'],
+  [K.Tear]: ['Um fio por cima, outro por baixo... isso cobre o corpo!'],
+  [K.Leite]: ['O filhote vive disso. Por que não a gente?'],
+  [K.Poco]: ['Tem água embaixo da terra! Aqui, pertinho de casa!'],
+  [K.Arado]: ['Arrastando assim eu abro a terra toda antes do sol subir!'],
+  [K.Rega]: ['Se a chuva não vem, eu levo a água.'],
+  [K.Tijolo]: ['Barro queimado não derrete na chuva. E se a parede toda for assim?'],
+  [K.Canoa]: ['Um tronco só, vazio por dentro... e a água não entra!'],
+  [K.Roda]: ['Ela rola! Se eu prender duas numa vara, o peso anda sozinho!'],
+  [K.Bronze]: ['Misturados, eles ficam mais duros que cada um sozinho!'],
 };
 
 /**
  * Uma experiência que ensina um pouco sobre `k`. Retorna true se a pessoa teve a ideia agora.
  * `quanto` é o valor para uma mente média; o requisito precisa ser conhecido.
  */
-export function experiencia(s: Simulacao, i: number, k: number, quanto: number): boolean {
+export function entender(s: Simulacao, i: number, k: number, quanto: number): boolean {
   const p = s.pessoas;
   if (p.sabe(i, k) || !podeAprender(s, i, k)) return false;
   const o = i * N_CONHECIMENTOS + k;
@@ -109,6 +132,36 @@ export function experiencia(s: Simulacao, i: number, k: number, quanto: number):
   if (p.entendimento[o] < 1) return false;
   return s.aprenderConhecimento(i, k, MOTIVOS[k] ?? 'teve uma ideia', true);
 }
+
+/**
+ * O que a pessoa vive no dia a dia. Nas ideias raras, viver a mesma coisa não vai somando até todo
+ * mundo entender: é um estalo que quase ninguém tem, e um povo pode passar a vida inteira sem ele.
+ */
+export function experiencia(s: Simulacao, i: number, k: number, quanto: number): boolean {
+  const raro = CONHECIMENTOS[k].raro;
+  if (!raro) return entender(s, i, k, quanto);
+  if (s.pessoas.sabe(i, k) || !podeAprender(s, i, k)) return false;
+  if (!s.rng.chance((quanto * mente(s, i) * raro) / VIVIDO[k])) return false;
+  return s.aprenderConhecimento(i, k, MOTIVOS[k] ?? 'teve uma ideia', true);
+}
+
+/**
+ * Quanto um adulto que já sabe o que vem antes vive de cada coisa em um ano (medido em mundos de
+ * verdade). Serve para o estalo ter a mesma chance aqui e nos povos distantes.
+ */
+const VIVIDO: Record<number, number> = {
+  [K.Moer]: 0.1,
+  [K.Fiar]: 0.045,
+  [K.Tear]: 0.025,
+  [K.Leite]: 0.023,
+  [K.Poco]: 0.0082,
+  [K.Arado]: 0.0145,
+  [K.Rega]: 0.0006,
+  [K.Tijolo]: 0.028,
+  [K.Canoa]: 0.055,
+  [K.Roda]: 0.0073,
+  [K.Bronze]: 0.008,
+};
 
 /** Já entende o bastante para tentar (mesmo sem saber de verdade)? */
 export function podeTentar(s: Simulacao, i: number, k: number): boolean {
@@ -141,6 +194,14 @@ export function experienciasDiarias(s: Simulacao): void {
     const k = s.pilhaDoGrupo(g.id, false);
     return k >= 0 && s.construcoes.tipo[k] === TipoConstrucao.Pilha && s.construcoes.valor[k] > 40;
   });
+  const criam = s.grupos.map((g) => {
+    const k = g.ativo ? s.curralDoGrupo(g.id, false) : -1;
+    return k >= 0 && s.construcoes.valor[k] >= 3;
+  });
+  // A roça que ninguém molhou murcha em dia de sol forte.
+  const secas = s.grupos.map(
+    (g) => g.ativo && s.rocasDoGrupo(g.id).length > 0 && s.crescimentoEm(g.x, g.z) < 0.9,
+  );
   for (let i = 0; i < p.usados; i++) {
     if (!p.vivo[i] || p.idade[i] < 8) continue;
     const g = s.grupos[p.bando[i]];
@@ -159,6 +220,11 @@ export function experienciasDiarias(s: Simulacao): void {
       // Comida da roça apodrecendo no chão faz pensar num jeito de guardar.
       if (comidaNoChao[g.id]) experiencia(s, i, K.Celeiro, 0.012);
     }
+    if (perto && g) {
+      // A criação dá cria, e quem cuida dela vê o filhote mamar.
+      if (criam[g.id]) experiencia(s, i, K.Leite, 0.0022);
+      if (secas[g.id]) experiencia(s, i, K.Rega, 0.0035);
+    }
     const fogo = s.fogoNaturalPerto(p.x[i], p.z[i], 60);
     if (fogo) experiencia(s, i, K.Fogo, 0.25);
   }
@@ -175,17 +241,30 @@ export function conhecimentoVisivel(s: Simulacao, j: number): number {
     case Acao.FazerFogo:
       return K.Fogo;
     case Acao.FazerFerramenta:
-      return p.lamina[j] === Lamina.Cobre && p.sabe(j, K.Cobre)
-        ? K.Cobre
-        : p.sabe(j, K.Lanca)
-          ? K.Lanca
-          : K.Ferramenta;
+      return p.lamina[j] === Lamina.Bronze && p.sabe(j, K.Bronze)
+        ? K.Bronze
+        : p.lamina[j] === Lamina.Cobre && p.sabe(j, K.Cobre)
+          ? K.Cobre
+          : p.sabe(j, K.Lanca)
+            ? K.Lanca
+            : K.Ferramenta;
     case Acao.Juntar:
       return derrubando(s, j);
     case Acao.Fundir:
-      return K.Cobre;
+      return p.material[j] === M.Barro ? K.Tijolo : p.material[j] === M.Cobre ? K.Bronze : K.Cobre;
+    case Acao.Fiar:
+      return K.Fiar;
+    case Acao.Tecer:
+      return K.Tear;
+    case Acao.Moer:
+      return K.Moer;
+    case Acao.Ordenhar:
+      return K.Leite;
+    case Acao.Regar:
+      return K.Rega;
     case Acao.Pescar:
-      if (p.tarefa[j] === Tarefa.Navegar) return p.sabe(j, K.Jangada) ? K.Jangada : -1;
+      if (p.tarefa[j] === Tarefa.Navegar)
+        return p.sabe(j, K.Canoa) ? K.Canoa : p.sabe(j, K.Jangada) ? K.Jangada : -1;
       return p.sabe(j, K.Pesca) ? K.Pesca : -1;
     case Acao.Construir:
       if (p.tarefa[j] === Tarefa.Derrubar) return derrubando(s, j);
@@ -201,6 +280,18 @@ export function conhecimentoVisivel(s: Simulacao, j: number): number {
           return K.Jangada;
         case TipoConstrucao.Forno:
           return K.Forno;
+        case TipoConstrucao.Canoa:
+          return K.Canoa;
+        case TipoConstrucao.Poco:
+          return K.Poco;
+        case TipoConstrucao.Tear:
+          return K.Tear;
+        case TipoConstrucao.Moenda:
+          return K.Moer;
+        case TipoConstrucao.Carrinho:
+          return K.Roda;
+        case TipoConstrucao.Arado:
+          return K.Arado;
       }
       return K.Abrigo;
     case Acao.Ritual:
@@ -220,7 +311,7 @@ export function conhecimentoVisivel(s: Simulacao, j: number): number {
     case Acao.Coletar:
       return p.sabe(j, K.Cesto) ? K.Cesto : -1;
     case Acao.Plantar:
-      return p.sabe(j, K.Agricultura) ? K.Agricultura : -1;
+      return p.veiculo[j] && p.sabe(j, K.Arado) ? K.Arado : p.sabe(j, K.Agricultura) ? K.Agricultura : -1;
     case Acao.Domesticar:
       return p.sabe(j, K.Domesticacao) ? K.Domesticacao : -1;
     case Acao.GuardarComida:

@@ -12,7 +12,7 @@ import {
 } from '../src/sim/encarnar';
 import { ouvirResposta } from '../src/sim/encarnar-feitos';
 import { codigoDaProva, Jeito } from '../src/sim/cultura/experimentos';
-import { deposito, falta } from '../src/sim/obras';
+import { deposito, falta, receitaDe } from '../src/sim/obras';
 import { K } from '../src/sim/cultura/conhecimentos';
 import { M } from '../src/shared/materiais';
 import { TipoConstrucao } from '../src/sim/mundo/construcoes';
@@ -337,6 +337,15 @@ describe('viver no corpo', () => {
       if (m === M.Folha) p.carga[i] = p.cargaQtd[i] = 0;
       expect(p.carga[i]).toBe(0);
     }
+    // Conforme o desenho do abrigo, pode faltar mais alguma coisa (estacas de osso, por exemplo).
+    receitaDe(s, obra).forEach((e, q) => {
+      while (falta(s, obra, q) > 0) {
+        vida();
+        [p.carga[i], p.cargaQtd[i]] = [e.opcoes[0][0] + 1, falta(s, obra, q)];
+        agir(s, 'entregar');
+        passar(s, 3);
+      }
+    });
     vida();
     agir(s, 'obra');
     expect(avisos(s, 110).join()).toMatch(/ergueram um abrigo/);

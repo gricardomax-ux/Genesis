@@ -32,8 +32,21 @@ export const enum TipoConstrucao {
   Forno = 18,
   /** Onde quem vive de um ofício trabalha e mostra o que fez: `aux` = que bem, `valor` = quantos. */
   Esteira = 19,
+  Tear = 20,
+  /** `aux` = quando moeram pela última vez. */
+  Moenda = 21,
+  Poco = 22,
+  /** `valor` = uid de quem está puxando (também no arado). */
+  Carrinho = 23,
+  Arado = 24,
+  /** Como a jangada. */
+  Canoa = 25,
 }
-export const N_TIPOS_CONSTRUCAO = 20;
+/** No máximo 32 (ver #porTipo). */
+export const N_TIPOS_CONSTRUCAO = 26;
+/** Fica na água e leva um pescador. */
+export const ehBarco = (tipo: number): boolean =>
+  tipo === TipoConstrucao.Jangada || tipo === TipoConstrucao.Canoa;
 
 export const NOMES_CONSTRUCAO = [
   'fogueira',
@@ -56,11 +69,18 @@ export const NOMES_CONSTRUCAO = [
   'jangada',
   'forno de barro',
   'esteira de trabalho',
+  'tear',
+  'pedra de moer',
+  'poço',
+  'carrinho',
+  'arado',
+  'canoa',
 ];
 
 /** Raio (m) do chão que cada tipo ocupa: tudo isso precisa ser terra seca. */
 export const RAIO_CONSTRUCAO = [
-  1.6, 2.6, 3.4, 18.5, 1.4, 1.8, 1.8, 1, 1.3, 4.5, 5, 4.4, 2.4, 2.4, 0, 1, 1, 1.9, 1.3, 1.7,
+  1.6, 2.6, 3.4, 18.5, 1.4, 1.8, 1.8, 1, 1.3, 4.5, 5, 4.4, 2.4, 2.4, 0, 1, 1, 1.9, 1.3, 1.7, 1.2, 0.8, 1.4,
+  1.1, 0.8, 1.9,
 ];
 /** O maior deles, para saber até onde procurar vizinhas. */
 export const MAIOR_RAIO = Math.max(...RAIO_CONSTRUCAO);
@@ -117,7 +137,7 @@ export class Construcoes {
   /** uid relacionado (dono do corpo, autor da pintura...). */
   readonly uid = new Uint32Array(CAP);
   /**
-   * Valor extra: roça = último cuidado (tempo); pilha = 1 se guardada em potes de cerâmica;
+   * Valor extra: roça = último cuidado (tempo; `acabamento` = dias de terra arada + 16 × de terra molhada); pilha = 1 se guardada em potes de cerâmica;
    * obra = o que vai ser; árvore caída = que planta era; carcaça = que bicho.
    */
   readonly aux = new Float32Array(CAP);

@@ -46,6 +46,9 @@ const EM_SI: Partial<Record<M, [string, boolean]>> = {
   [M.Resina]: ['resina', true],
   [M.Carvao]: ['carvão', false],
   [M.Cobre]: ['cobre', false],
+  [M.Fio]: ['fio', false],
+  [M.Tecido]: ['pano', false],
+  [M.Bronze]: ['bronze', false],
 };
 export const emSi = (m: number): string => EM_SI[m as M]?.[0] ?? MATERIAIS[m].um;
 export const ehFeminino = (m: number): boolean => EM_SI[m as M]?.[1] ?? !!MATERIAIS[m].feminino;
@@ -82,7 +85,12 @@ function naAgua(a: number, A: Propriedades): Saida {
     const firme = (A.longo ?? 0) > 0.5;
     return saida(
       a === M.Tronco ? 'O tronco boia, e nem afunda quando a gente se apoia nele.' : `${O(a)} boia.`,
-      firme ? [[K.Jangada, 0.35 * (A.longo ?? 0)]] : [],
+      firme
+        ? [
+            [K.Jangada, 0.35 * (A.longo ?? 0)],
+            [K.Canoa, 0.2 * (A.longo ?? 0)],
+          ]
+        : [],
     );
   }
   if ((A.tinge ?? 0) > 0.7) return saida(`${O(a)} deixa a água tingida.`, [[K.Pintura, 0.15]]);
@@ -91,6 +99,11 @@ function naAgua(a: number, A: Propriedades): Saida {
 }
 
 function noFogo(a: number, A: Propriedades, s: Situacao): Saida {
+  if (a === M.Estanho)
+    return s.muitoQuente
+      ? saida('Da pedra escura pinga um metal branco e mole.', [[K.Bronze, 0.4]], true)
+      : saida('A pedra escura só esquenta. Falta calor.', [[K.Forno, 0.3]]);
+  if (a === M.Bronze) return saida('O bronze brilha no fogo, mas segura a forma.');
   if (A.metal) {
     if (s.muitoQuente)
       return a === M.Cobre
@@ -106,6 +119,7 @@ function noFogo(a: number, A: Propriedades, s: Situacao): Saida {
       [
         [K.Ceramica, 0.3],
         [K.Forno, 0.2],
+        [K.Tijolo, 0.3],
       ],
       true,
     );
@@ -114,6 +128,8 @@ function noFogo(a: number, A: Propriedades, s: Situacao): Saida {
   if (a === M.Carvao)
     return saida('O carvão queima sem chama, muito mais quente que a lenha.', [[K.Forno, 0.3]], true);
   if (a === M.Ocre) return saida('O ocre amarelo sai do fogo vermelho.', [[K.Pintura, 0.25]]);
+  if (a === M.Tronco)
+    return saida('O tronco queima por dentro primeiro, e a casca fica em pé, oca.', [[K.Canoa, 0.35]], true);
   if ((A.queima ?? 0) >= 0.5)
     return saida(`${O(a)} pega fogo e vira cinza.`, a === M.Palha ? [[K.Fogo, 0.1]] : [], true);
   if ((A.corta ?? 0) > 0.9)
@@ -133,6 +149,13 @@ function batendo(a: number, A: Propriedades, b: number, B: Propriedades): Saida 
   const P = PROPRIEDADES[mole];
   if (tem(M.Cobre))
     return saida('O cobre amassa sem quebrar, e dá para afinar a beirada.', [[K.Cobre, 0.25]]);
+  if (tem(M.Tronco) && Math.max(A.corta ?? 0, B.corta ?? 0) >= 0.9)
+    return saida('A fatia que se tira da ponta do tronco sai redonda e rola sozinha.', [
+      [K.Roda, 0.3],
+      [K.Musica, 0.2],
+    ]);
+  if (tem(M.Palha))
+    return saida('Da palha seca caem uns grãos, e a pedra faz deles um pó branco.', [[K.Moer, 0.35]], true);
   if ((P.tinge ?? 0) > 0.6) return saida(`${O(mole)} vira um pó que tinge a mão.`, [[K.Pintura, 0.3]], true);
   if (tem(M.Silex) && Math.min(da, db) >= 0.9)
     return saida(
@@ -184,8 +207,16 @@ function amarrando(a: number, A: Propriedades, b: number, B: Propriedades, s: Si
     return saida('O galho envergado com o cipó joga longe o que se encosta nele.', [
       [K.Cesto, 0.2],
       [K.Arco, 0.25],
+      [K.Fiar, 0.2],
     ]);
   if (tem(M.Galho) && a === b) return saida('Os galhos amarrados ficam em pé sozinhos.', [[K.Abrigo, 0.3]]);
+  if (tem(M.Fio) && tem(M.Galho))
+    return saida('Os fios esticados no galho ficam lado a lado, e outro passa no meio.', [[K.Tear, 0.4]]);
+  if (tem(M.Fibra) && a === b)
+    return saida('Dois cipós torcidos juntos viram um só, bem mais forte.', [
+      [K.Fiar, 0.4],
+      [K.Cesto, 0.3],
+    ]);
   const mole = (m: number) => m === M.Folha || m === M.Palha || m === M.Casca || m === M.Fibra;
   if (mole(a) && mole(b))
     return saida(
@@ -195,8 +226,12 @@ function amarrando(a: number, A: Propriedades, b: number, B: Propriedades, s: Si
   return saida(`${O(a)} amarrad${fim(a)} n${o(b)} não serve para nada.`);
 }
 
-function misturando(a: number, A: Propriedades, b: number, B: Propriedades): Saida {
+function misturando(a: number, A: Propriedades, b: number, B: Propriedades, s: Situacao): Saida {
   const tem = (m: number) => a === m || b === m;
+  if (tem(M.Cobre) && (tem(M.Estanho) || tem(M.Malaquita)) && s.muitoQuente)
+    return tem(M.Estanho)
+      ? saida('Derretidos juntos, saem mais duros que o cobre sozinho.', [[K.Bronze, 0.6]], true)
+      : saida('Derretidos juntos, dá só mais cobre.', [[K.Cobre, 0.2]]);
   const [cola, barro] = [Math.max(A.cola ?? 0, B.cola ?? 0), Math.max(A.molda ?? 0, B.molda ?? 0)];
   const tinta = Math.max(A.tinge ?? 0, B.tinge ?? 0);
   if (cola && tem(M.Carvao))

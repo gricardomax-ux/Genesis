@@ -128,6 +128,7 @@ const PAREDE: Record<number, [THREE.Color, Tx]> = {
   [Parede.Tronco]: [new THREE.Color('#7d5b3e'), Tx.Casca],
   [Parede.Pele]: [new THREE.Color('#9a7350'), Tx.Couro],
   [Parede.Palha]: [new THREE.Color('#c4a060'), Tx.Palha],
+  [Parede.Tijolo]: [new THREE.Color('#a4634a'), Tx.Tijolo],
 };
 const TINTA = TINTAS.map((c) => new THREE.Color(c));
 /** Tons de barro: cada um tira a terra de um lugar. */

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Simulacao } from '../src/sim/simulacao';
 import type { ConfigMundo } from '../src/shared/tipos';
 import { SEGUNDOS_POR_DIA } from '../src/shared/calendario';
-import { K, N_CONHECIMENTOS } from '../src/sim/cultura/conhecimentos';
+import { K, N_CONHECIMENTOS, PALAVRAS } from '../src/sim/cultura/conhecimentos';
 import { C } from '../src/sim/cultura/crencas';
 import { influenciaDiaria } from '../src/sim/cultura/influencia';
 import { experiencia, podeTentar } from '../src/sim/cultura/descobertas';
@@ -31,7 +31,7 @@ describe('conhecimento e influência (marco 4)', () => {
     const p = s.pessoas;
     const i = 0;
     // Agricultura exige ferramenta e cesto.
-    p.conheceBits[i] = 0;
+    p.conheceBits.fill(0, i * PALAVRAS, (i + 1) * PALAVRAS);
     p.conhece.fill(0, i * N_CONHECIMENTOS, (i + 1) * N_CONHECIMENTOS);
     expect(s.aprenderConhecimento(i, K.Agricultura, 'teste')).toBe(false);
     s.aprenderConhecimento(i, K.Ferramenta, 'teste');
@@ -47,7 +47,7 @@ describe('conhecimento e influência (marco 4)', () => {
     const p = s.pessoas;
     const i = 0;
     p.conhece.fill(0, i * N_CONHECIMENTOS, (i + 1) * N_CONHECIMENTOS);
-    p.conheceBits[i] = 0;
+    p.conheceBits.fill(0, i * PALAVRAS, (i + 1) * PALAVRAS);
     p.tracos[i * 32 + T.Curiosidade] = 1;
     p.tracos[i * 32 + T.Inteligencia] = 1;
     p.tracos[i * 32 + T.Criatividade] = 1;
@@ -67,7 +67,7 @@ describe('conhecimento e influência (marco 4)', () => {
     const p = s.pessoas;
     const k = K.Musica;
     for (let i = 0; i < p.usados; i++) if (p.vivo[i]) p.conhece[i * N_CONHECIMENTOS + k] = 0;
-    for (let i = 0; i < p.usados; i++) p.conheceBits[i] &= ~(1 << k);
+    for (let i = 0; i < p.usados; i++) p.conheceBits[i * PALAVRAS] &= ~(1 << k);
     s.aprenderConhecimento(0, k, 'teste', true);
     expect(s.descobertas().some((d) => d.nome === 'Música' && d.tipo !== 'esquecido')).toBe(true);
     s.morrer(0, 'de velhice');
@@ -118,7 +118,7 @@ describe('conhecimento e influência (marco 4)', () => {
     const c = s.construcoes;
     const k = c.criar(TipoConstrucao.Roca, g.x + 10, g.z, g.id, 0);
     c.aux[k] = s.tempo;
-    avancar(s, 1.05);
+    avancar(s, 1.01);
     expect(c.valor[k]).toBeGreaterThan(0);
     avancar(s, 17);
     expect(c.ativo[k] === 0 || c.tipo[k] !== TipoConstrucao.Roca || c.aux[k] > 0).toBe(true);

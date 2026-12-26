@@ -34,9 +34,23 @@ export const enum Anim {
   Entalhar = 22,
   /** Em pé na jangada, empurrando com a vara. */
   Remar = 23,
+  /** Andando inclinado para a frente, com o carrinho ou o arado atrás. */
+  Puxar = 24,
+  /** Ajoelhado, empurrando uma pedra sobre a outra. */
+  Moer = 25,
+  Tecer = 26,
+  /** O fuso girando pendurado no fio. */
+  Fiar = 27,
+  Ordenhar = 28,
+  /** Virando o pote sobre a terra. */
+  Regar = 29,
 }
 
 /** No quadro, o gesto vem somado a LEVANDO × (material nas mãos + 1). */
 export const LEVANDO = 32;
 /** No lugar do material: quem pesca está em cima da jangada. */
 export const NA_JANGADA = 30;
+export const NA_CANOA = 29;
+export const POTE_DE_AGUA = 28;
+/** Somado ainda a PUXANDO × o que vai atrás da pessoa: 0 = nada, 1 = carrinho, 2 = arado. */
+export const PUXANDO = 1024;

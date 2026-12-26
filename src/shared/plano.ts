@@ -25,6 +25,8 @@ export const enum Parede {
   Tronco,
   Pele,
   Palha,
+  /** Barro queimado no forno, em fiadas. */
+  Tijolo,
 }
 export const enum Telhado {
   /** Duas águas; nas redondas, um cone. */
@@ -298,6 +300,8 @@ function paredes(p: Plano): EtapaDoPlano[] {
   switch (p.parede) {
     case Parede.Pedra:
       return [uma('assentando as paredes de pedra', M.Pedra, area * 0.72, 6, Gesto.Assentar)];
+    case Parede.Tijolo:
+      return [uma('subindo as fiadas de tijolo', M.Tijolo, area * 0.75, 5.5, Gesto.Assentar)];
     case Parede.Tronco:
       return [uma('empilhando os troncos da parede', M.Tronco, area * 0.3, 11, Gesto.Assentar)];
     case Parede.Pele:
@@ -509,7 +513,7 @@ export interface Efeitos {
 
 /** Vagas numa casa: cabem nos bits da máscara de quem dorme (ver sobrevivencia.ts). */
 export const MAX_VAGAS = 16;
-const CALOR_PAREDE = [17, 28, 25, 32, 19, 20];
+const CALOR_PAREDE = [17, 28, 25, 32, 19, 20, 33];
 const CALOR_COBRE: Record<number, number> = {
   [M.Palha]: 10,
   [M.Folha]: 7,
@@ -532,7 +536,7 @@ export const esteiosBons = (p: Plano): number =>
 function firmeza(p: Plano): number {
   if (p.forma === Forma.Tenda) return Math.min(1, 0.45 + p.esteios * 0.055);
   if (!casa(p)) return 1;
-  const pesada = p.parede === Parede.Pedra || p.parede === Parede.Tronco;
+  const pesada = p.parede === Parede.Pedra || p.parede === Parede.Tronco || p.parede === Parede.Tijolo;
   let f = 0.24 + 0.55 * Math.min(1.2, p.esteios / esteiosBons(p)) + p.base * 0.035;
   f += pesada ? 0.1 : p.parede === Parede.Barro ? 0.04 : 0;
   f -= Math.max(0, p.alto - 2) * 0.3;
@@ -719,8 +723,8 @@ const PUXADO = 2.2;
 /** Largura de porta e de janela. */
 const PORTA = 0.95;
 const JANELA = 0.66;
-const PECA_DA_PAREDE = [Pc.Tranca, Pc.Barro, Pc.Pedras, Pc.Troncos, Pc.Pele, Pc.Palha];
-const GROSSURA = [0.09, 0.24, 0.4, 0.26, 0.06, 0.16];
+const PECA_DA_PAREDE = [Pc.Tranca, Pc.Barro, Pc.Pedras, Pc.Troncos, Pc.Pele, Pc.Palha, Pc.Liso];
+const GROSSURA = [0.09, 0.24, 0.4, 0.26, 0.06, 0.16, 0.22];
 
 /** Sorteio fixo, igual na simulação e na tela. */
 const sorte = (n: number): number => {
@@ -1694,7 +1698,7 @@ export function pecasDe(p: Plano, tipo: number, longe = false): Peca[] {
 // Em palavras
 // ---------------------------------------------------------------------------
 
-const NOME_PAREDE = ['varas trançadas', 'barro', 'pedra', 'troncos', 'peles', 'palha'];
+const NOME_PAREDE = ['varas trançadas', 'barro', 'pedra', 'troncos', 'peles', 'palha', 'tijolo'];
 const NOME_COBRE: Record<number, string> = {
   [M.Palha]: 'palha',
   [M.Folha]: 'folhas',

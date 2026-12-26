@@ -10,6 +10,16 @@ import {
   PECAS_MONTE,
   TUFOS_COPA,
 } from './montes-geo';
+import {
+  CALADO_CANOA,
+  EIXO_CARRINHO,
+  geoArado,
+  geoCanoa,
+  geoCarrinho,
+  geoMoenda,
+  geoPoco,
+  geoTear,
+} from './cadeia-geo';
 import { CALADO_JANGADA, geoForno, geoJangada, geometriasEsteira } from './obras-geo';
 import { simplificar } from './malha-leve';
 import { peneirar } from './peneira';
@@ -39,11 +49,33 @@ const JANGADA = 17;
 const FORNO = 18;
 /** Onde o artesão mostra o que fez (ver geometriasEsteira). */
 const ESTEIRA = 19;
-const N_TIPOS = 19;
+const TEAR = 20;
+const MOENDA = 21;
+const POCO = 22;
+const CARRINHO = 23;
+const ARADO = 24;
+const CANOA = 25;
+const N_TIPOS = 26;
+const BARCOS = new Set([JANGADA, CANOA]);
+/** Quem está usando leva junto (ver PessoasMesh). */
+const DE_LEVAR = new Set([CARRINHO, ARADO]);
 /** Tipos que sobem aos poucos, peça por peça. */
-const ERGUIDAS = new Set([JANGADA, FORNO]);
+const ERGUIDAS = new Set([JANGADA, FORNO, TEAR, MOENDA, POCO, CARRINHO, ARADO, CANOA]);
+/** Quanto cada uma ocupa em volta, para apoiar no ponto mais baixo (1 = 2,2 m). */
+const PE: Record<number, number> = {
+  [FORNO]: 0.4,
+  [JANGADA]: 0.6,
+  [CANOA]: 0.7,
+  [TEAR]: 0.35,
+  [MOENDA]: 0.15,
+  [POCO]: 0.35,
+  [CARRINHO]: 0,
+  [ARADO]: 0,
+};
 /** Tipos desenhados peça por peça, conforme o plano de quem fez (ver PecasMesh). */
 const DE_PECAS = new Set([1, 2, 4, 11, 12]);
+/** Quanto o carrinho e o arado largados pendem para a frente (rad). */
+const TOMBADO: Record<number, number> = { [CARRINHO]: 0.47, [ARADO]: 0.36 };
 /** Segundos que a árvore leva para vir ao chão. */
 const QUEDA = 2.4;
 /** Construções baixas, que se deitam na inclinação do terreno (pilha, corpo, túmulo, roça, curral). */
@@ -470,6 +502,8 @@ export class ConstrucoesMesh {
   private readonly p = new THREE.Vector3();
   private readonly s = new THREE.Vector3();
   private readonly eixo = new THREE.Vector3(0, 1, 0);
+  private readonly desvio = new THREE.Vector3();
+  private readonly tom = new THREE.Color();
 
   private readonly pecas = new PecasMesh();
   private readonly dedo = new THREE.Raycaster();
@@ -507,6 +541,8 @@ export class ConstrucoesMesh {
     ];
     // Os tipos sem desenho próprio aqui (depósito, obra, árvore caída e carcaça) ficam vazios.
     [geos[JANGADA], geos[FORNO]] = [geoJangada(), geoForno()];
+    [geos[TEAR], geos[MOENDA], geos[POCO]] = [geoTear(), geoMoenda(), geoPoco()];
+    [geos[CARRINHO], geos[ARADO], geos[CANOA]] = [geoCarrinho(), geoArado(), geoCanoa()];
     const matPintura = new THREE.MeshLambertMaterial({
       map: texturaPintura(),
       transparent: true,
@@ -753,7 +789,7 @@ export class ConstrucoesMesh {
       const valor = dados[k + 3];
       // Apoia no ponto mais baixo da base: em encosta a construção entra no barranco em vez de flutuar.
       let y = this.altura(x, z);
-      const larga = tipo === FORNO ? 0.4 : tipo === JANGADA ? 0.6 : 1;
+      const larga = PE[tipo] ?? 1;
       for (const [dx, dz] of BASE) y = Math.min(y, this.altura(x + dx * larga, z + dz * larga));
       let e = 1;
       if (tipo === PILHA) {
@@ -768,13 +804,25 @@ export class ConstrucoesMesh {
         this.cercar(CERCADOS[tipo], plano, x, z, dados[k + 4], dados, emObra ? valor : 9);
         if (emObra) continue;
       }
-      // Quem saiu com a jangada a leva junto (ver PessoasMesh).
-      if (tipo === JANGADA && !emObra) {
-        if (valor > 0) continue;
-        y = this.superficie(x, z) - CALADO_JANGADA;
-      }
+      // Quem saiu com a jangada, ou puxando o carrinho, leva junto (ver PessoasMesh).
+      const barco = BARCOS.has(tipo) && !emObra;
+      if ((barco || (DE_LEVAR.has(tipo) && !emObra)) && valor > 0) continue;
+      if (barco) y = this.superficie(x, z) - (tipo === CANOA ? CALADO_CANOA : CALADO_JANGADA);
       this.q.setFromAxisAngle(this.eixo, dados[k + 4]);
-      if (tipo === JANGADA && !emObra) this.q.premultiply(inclinacao(this.superficie, x, z, 1.4));
+      if (barco) this.q.premultiply(inclinacao(this.superficie, x, z, 1.4));
+      if (DE_LEVAR.has(tipo)) {
+        // Largado: a ponta dos varais encosta no chão.
+        this.q.premultiply(this.inclinacao(x, z));
+        if (!emObra) {
+          this.q.multiply(this.q2.setFromAxisAngle(LADO, TOMBADO[tipo]));
+          if (tipo === CARRINHO) {
+            const t = TOMBADO[CARRINHO];
+            this.p.set(0, EIXO_CARRINHO * (1 - Math.cos(t)), -EIXO_CARRINHO * Math.sin(t));
+            this.p.applyAxisAngle(this.eixo, dados[k + 4]);
+            this.desvio.copy(this.p);
+          }
+        }
+      }
       if (DEITADAS.has(tipo)) {
         // Coisas rasas acompanham a inclinação do chão.
         y = this.altura(x, z);
@@ -786,7 +834,17 @@ export class ConstrucoesMesh {
         if (valor > 3 && nPlantas < CAP) this.moldarNoChao(this.plantas, nPlantas, x, y, z, dados[k + 4]);
       }
       this.p.set(x, y, z);
+      if (tipo === CARRINHO && !emObra) this.p.add(this.desvio);
       this.s.set(e, e, e);
+      if (tipo === ROCA) {
+        // Terra virada pelo arado é mais escura; molhada, mais ainda.
+        const [arada, molhada] = [dados[k + 7] & 15, dados[k + 7] >> 4];
+        const c = (arada ? 0.82 : 1) * (molhada ? 0.56 : 1);
+        inst.setColorAt(
+          contagem[tipo],
+          this.tom.setRGB(c, c * (molhada ? 0.96 : 1), c * (molhada ? 0.92 : 1)),
+        );
+      }
       if (ERGUIDAS.has(tipo)) andamento(inst, contagem[tipo], emObra ? valor : 99, dados[k + 7]);
       inst.setMatrixAt(contagem[tipo]++, this.m.compose(this.p, this.q, this.s));
       if (tipo === ROCA && valor > 3 && nPlantas < CAP) {
@@ -833,6 +891,7 @@ export class ConstrucoesMesh {
       inst.count = contagem[t];
       if (ERGUIDAS.has(t)) enviarAndamento(inst);
       inst.instanceMatrix.needsUpdate = true;
+      if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
     });
     for (const m of [this.troncos, ...this.copas, ...this.esteiras]) enviarAndamento(m);
     for (const m of this.mortos) m.instanceMatrix.needsUpdate = true;
@@ -875,7 +934,7 @@ export class ConstrucoesMesh {
     const temPele = Math.floor(dados[k + 5] / 100) > 0;
     const m = temPele ? this.mortos[bicho] : this.mortos[this.mortos.length - 1];
     if (!m || m.count >= CAP) return;
-    const e = temPele ? 1 : [1, 0.9, 2.6][bicho];
+    const e = temPele ? 1 : [1, 0.9, 2.6, 0.8][bicho];
     this.q.setFromAxisAngle(this.eixo, rot).premultiply(this.inclinacao(x, z));
     this.p.set(x, this.altura(x, z), z);
     m.setMatrixAt(m.count++, this.m.compose(this.p, this.q, this.s.set(e, e, e)));

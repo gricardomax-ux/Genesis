@@ -1,4 +1,5 @@
 import type { Plano } from '../../shared/plano';
+import { CONHECIMENTOS, PALAVRAS } from '../cultura/conhecimentos';
 import type { Pessoas } from '../pessoas/pessoas';
 import { arrumarFichas, type Colunas, colunas, type Ficha } from './ficha';
 
@@ -51,7 +52,7 @@ const COLUNAS = {
   /** Quando o bebê nasce (0 = não está grávida), e de quem é. */
   parto: Float64Array,
   paiBebe: Uint32Array,
-  /** Conhecimentos, um por bit. */
+  /** Conhecimentos, um por bit, em PALAVRAS números por pessoa. */
   sabe: Uint32Array,
   /** Costumes que segue e que recusa, de que vive (bem + 1) e quantas contas tem. */
   segue: Uint32Array,
@@ -61,6 +62,8 @@ const COLUNAS = {
 } as const;
 type Nome = keyof typeof COLUNAS;
 const NOMES = Object.keys(COLUNAS) as Nome[];
+/** Quantos números cada pessoa ocupa na coluna. */
+const largura = (k: Nome) => (k === 'sabe' ? PALAVRAS : 1);
 
 /**
  * A gente que vive longe da câmera. Cada pessoa continua existindo, com idade, família e o que sabe,
@@ -82,7 +85,7 @@ export class Multidao {
   ultimoParto = new Float64Array(this.cap);
   parto = new Float64Array(this.cap);
   paiBebe = new Uint32Array(this.cap);
-  sabe = new Uint32Array(this.cap);
+  sabe = new Uint32Array(this.cap * PALAVRAS);
   segue = new Uint32Array(this.cap);
   recusa = new Uint32Array(this.cap);
   oficio = new Uint8Array(this.cap);
@@ -102,7 +105,8 @@ export class Multidao {
     this.grupo[r] = g;
     this.sexo[r] = sexo;
     this.nasc[r] = nasc;
-    this.mae[r] = this.pai[r] = this.par[r] = this.paiBebe[r] = this.sabe[r] = 0;
+    this.mae[r] = this.pai[r] = this.par[r] = this.paiBebe[r] = 0;
+    this.sabe.fill(0, r * PALAVRAS, (r + 1) * PALAVRAS);
     this.segue[r] = this.recusa[r] = this.oficio[r] = this.contas[r] = 0;
     this.ultimoParto[r] = -1e9;
     this.parto[r] = 0;
@@ -135,6 +139,26 @@ export class Multidao {
     this.resumos.get(g)!.gente.push(r);
   }
 
+  /** Quem está no registro r sabe k? */
+  sabeDe(r: number, k: number): boolean {
+    return (this.sabe[r * PALAVRAS + (k >> 5)] & (1 << (k & 31))) !== 0;
+  }
+
+  aprender(r: number, k: number): void {
+    this.sabe[r * PALAVRAS + (k >> 5)] |= 1 << (k & 31);
+  }
+
+  /** Tudo o que é preciso saber antes de k, o registro r já sabe? */
+  podeAprender(r: number, k: number): boolean {
+    for (const q of CONHECIMENTOS[k].requer) if (!this.sabeDe(r, q)) return false;
+    return true;
+  }
+
+  /** O que a pessoa i sabe passa para o registro r. */
+  guardarSaber(r: number, p: Pessoas, i: number): void {
+    for (let w = 0; w < PALAVRAS; w++) this.sabe[r * PALAVRAS + w] = p.conheceBits[i * PALAVRAS + w];
+  }
+
   /** O registro de quem tem este uid, ou -1. */
   registro(uid: number): number {
     return uid ? (this.#porUid.get(uid) ?? -1) : -1;
@@ -146,8 +170,8 @@ export class Multidao {
 
   private crescer(cap: number): void {
     for (const k of NOMES) {
-      const novo = new COLUNAS[k](cap);
-      novo.set(this[k].subarray(0, this.usados));
+      const novo = new COLUNAS[k](cap * largura(k));
+      novo.set(this[k].subarray(0, this.usados * largura(k)));
       (this as unknown as Record<Nome, unknown>)[k] = novo;
     }
     this.cap = cap;
@@ -163,7 +187,7 @@ export class Multidao {
       resumos: this.resumos,
       colunas: colunas(p),
     };
-    for (const k of NOMES) f[k] = this[k].slice(0, this.usados);
+    for (const k of NOMES) f[k] = this[k].slice(0, this.usados * largura(k));
     return f;
   }
 
@@ -176,8 +200,15 @@ export class Multidao {
     this.resumos.clear();
     for (const [g, r] of f.resumos as Map<number, Resumo>) this.resumos.set(g, r);
     for (const k of NOMES) {
-      const novo = new COLUNAS[k](this.cap);
-      if (f[k]) novo.set(f[k] as Uint8Array);
+      const l = largura(k);
+      const novo = new COLUNAS[k](this.cap * l);
+      const v = f[k] as Uint32Array | undefined;
+      // Um mundo de quando havia menos a saber guardava menos números por pessoa.
+      const antes = v && this.usados ? v.length / this.usados : l;
+      if (v && antes === l) novo.set(v);
+      else if (v)
+        for (let r = 0; r < this.usados; r++)
+          novo.set(v.subarray(r * antes, r * antes + Math.min(antes, l)), r * l);
       (this as unknown as Record<Nome, unknown>)[k] = novo;
     }
     arrumarFichas(p, f.colunas as Colunas, this.fichas);

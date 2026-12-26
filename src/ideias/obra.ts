@@ -29,6 +29,11 @@ const numero = (t: string, muitos: number): number => NUMEROS[t] ?? (/^\d+$/.tes
 
 /** Do que se fala: palavra e tipo de construção. */
 const COISAS: [RegExp, number][] = [
+  [/\b(pocos?|cacimbas?)\b/, 22],
+  [/\b(teares|tear)\b/, 20],
+  [/\b(carrinhos?|carrocas?|carros? de mao)\b/, 23],
+  [/\b(arados?)\b/, 24],
+  [/\b(canoas?)\b/, 25],
   [/\b(celeiros?|armazem|armazens|deposito de comida)\b/, 12],
   [/\b(totens?|totem)\b/, 4],
   [/\b(currais|curral|cercado)\b/, 10],
@@ -43,6 +48,7 @@ const FAZER =
 const NEGA = /\b(nao|nunca|jamais|parem|pare|proibido|destru\w+|queim\w+|derrub\w+)\b/;
 
 const PAREDES: [RegExp, Parede, string][] = [
+  [/\b(tijolos?)\b/, Parede.Tijolo, 'paredes de tijolo'],
   [/\b(pedras?|rochas?)\b/, Parede.Pedra, 'paredes de pedra'],
   [/\b(troncos?|toras?|madeiras?)\b/, Parede.Tronco, 'paredes de tronco'],
   [/\b(barro|argila|lama|adobe)\b/, Parede.Barro, 'paredes de barro'],

@@ -5,9 +5,10 @@ import { Acao, Fase, Visual } from '../src/sim/pessoas/pessoas';
 
 describe('vida no acampamento', () => {
   it('de noite dormem dentro dos abrigos (sem passar da lotação) e no fim do dia sentam no fogo', () => {
+    // Um mundo em que alguém já nasce sabendo fazer fogo.
     const s = new Simulacao({
       nome: 'T',
-      semente: 'acampa',
+      semente: 'c',
       tipoTerreno: 'ilha',
       abundancia: 0.5,
       populacao: 200,

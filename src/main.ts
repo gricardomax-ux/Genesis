@@ -1194,8 +1194,8 @@ function arredores(): Arredores {
   let vozes = 0;
   const p = pessoas.posicoes;
   if (gente.visible) for (let o = 0; o < p.length; o += 3) if (perto(p[o], p[o + 2])) vozes++;
-  const bichos: Arredores['bichos'] = [0, 0, 0];
-  if (gente.visible) animais.cada((x, z, tipo) => void (perto(x, z) && bichos[Math.min(2, tipo)]++));
+  const bichos: Arredores['bichos'] = [0, 0, 0, 0];
+  if (gente.visible) animais.cada((x, z, tipo) => void (perto(x, z) && bichos[tipo > 3 ? 2 : tipo]++));
   return {
     dist: c.dist,
     dia: ceu.luzDia,

@@ -24,7 +24,7 @@ const CABELO = 2;
 const FIXA = 3; // usa corObj
 const POVO = 4; // cor do povo (enfeite do líder)
 
-// Objetos na mão (1 a 9), detalhes que só algumas pessoas têm (10 a 19) e material carregado (20 em diante).
+// Objetos na mão (1 a 9), detalhes que só algumas pessoas têm (10 a 19) e material carregado (20 a 49).
 const VARA = 1;
 const LANCA = 2;
 const PEDRA = 3;
@@ -39,11 +39,17 @@ const CABELO_LONGO = 11;
 const COCAR = 12;
 /** Carga: CARGA + material + 1. O cesto serve a tudo que é miúdo. */
 const CARGA = 20;
-const CESTO = 40;
+const CESTO = 50;
 /** O que se segura enquanto trabalha: vara, feixe ou punhado de barro. */
-const PUNHADO = 41;
+const PUNHADO = 51;
 /** A vara comprida de quem empurra a jangada. */
-const REMO = 44;
+const REMO = 54;
+/** Remo curto, de quem vai na canoa. */
+const PA = 55;
+const FUSO = 56;
+const POTE = 57;
+const MACHADO_BRONZE = 60;
+const LANCA_BRONZE = 61;
 
 interface Tipo {
   cor: number;
@@ -122,6 +128,7 @@ function objetos(lados: number): THREE.BufferGeometry[] {
   for (const [so, ponta, tx] of [
     [LANCA, '#6f6d6a', Tx.Silex],
     [LANCA_COBRE, '#c9713e', Tx.Metal],
+    [LANCA_BRONZE, '#c99a4a', Tx.Metal],
   ] as const) {
     const [a, c] = [-0.15, -1.2];
     const [x, y, z] = mao(a, c);
@@ -275,33 +282,37 @@ function cargas(perto: boolean): THREE.BufferGeometry[] {
       Tx.Pedra,
     );
     m(bola([x - 0.095, y + 0.155, z + 0.445], [0.036, 0.045, 0.045], 6), '#b99c62', Tx.Corda);
-    // O mesmo machado com lâmina de cobre: fina, larga no fio.
-    const mc = (g: THREE.BufferGeometry, cor: string, tx: Tx) =>
-      l.push(naMao(g, a, c, MACHADO_COBRE, cor, tx));
-    mc(
-      tubo(
-        [
-          [x - 0.02, y - 0.1, z - 0.12, 0.018],
-          [x - 0.1, y + 0.2, z + 0.5, 0.021],
-        ],
-        5,
-      ),
-      '#a07a4a',
-      Tx.Madeira,
-    );
-    mc(
-      tubo(
-        [
-          [x - 0.1, y + 0.24, z + 0.4, 0.014, 0.026],
-          [x - 0.095, y + 0.13, z + 0.47, 0.014, 0.04],
-          [x - 0.09, y + 0.0, z + 0.53, 0.004, 0.085],
-        ],
-        6,
-      ),
-      '#c9713e',
-      Tx.Metal,
-    );
-    mc(bola([x - 0.095, y + 0.165, z + 0.445], [0.034, 0.04, 0.042], 6), '#6b4a2c', Tx.Couro);
+    // O mesmo machado com lâmina de cobre ou de bronze: fina, larga no fio.
+    for (const [so, metal] of [
+      [MACHADO_COBRE, '#c9713e'],
+      [MACHADO_BRONZE, '#c99a4a'],
+    ] as const) {
+      const mc = (g: THREE.BufferGeometry, cor: string, tx: Tx) => l.push(naMao(g, a, c, so, cor, tx));
+      mc(
+        tubo(
+          [
+            [x - 0.02, y - 0.1, z - 0.12, 0.018],
+            [x - 0.1, y + 0.2, z + 0.5, 0.021],
+          ],
+          5,
+        ),
+        '#a07a4a',
+        Tx.Madeira,
+      );
+      mc(
+        tubo(
+          [
+            [x - 0.1, y + 0.24, z + 0.4, 0.014, 0.026],
+            [x - 0.095, y + 0.13, z + 0.47, 0.014, 0.04],
+            [x - 0.09, y + 0.0, z + 0.53, 0.004, 0.085],
+          ],
+          6,
+        ),
+        metal,
+        Tx.Metal,
+      );
+      mc(bola([x - 0.095, y + 0.165, z + 0.445], [0.034, 0.04, 0.042], 6), '#6b4a2c', Tx.Couro);
+    }
   }
   {
     // Vara da jangada, quase em pé, com a ponta dentro da água.
@@ -324,6 +335,113 @@ function cargas(perto: boolean): THREE.BufferGeometry[] {
         Tx.Madeira,
       ),
     );
+  }
+  {
+    // Remo da canoa: cabo curto e a pá dentro da água.
+    const [a, c] = [-0.95, -0.75];
+    const [x, y, z] = mao(a, c);
+    const r = (g: THREE.BufferGeometry) => l.push(naMao(g, a, c, PA, '#a88256', Tx.Madeira));
+    r(
+      tubo(
+        [
+          [x - 0.2, y + 0.5, z - 0.05, 0.018],
+          [x + 0.02, y - 0.05, z + 0.02, 0.02],
+          [x + 0.2, y - 0.5, z + 0.08, 0.018],
+        ],
+        5,
+      ),
+    );
+    r(
+      tubo(
+        [
+          [x + 0.19, y - 0.45, z + 0.08, 0.02, 0.014],
+          [x + 0.24, y - 0.62, z + 0.1, 0.085, 0.014],
+          [x + 0.29, y - 0.8, z + 0.12, 0.05, 0.01],
+        ],
+        6,
+      ),
+    );
+  }
+  {
+    // Fuso pendurado no fio que sai da mão de cima.
+    const [a, c] = [-1.75, -0.9];
+    const [x, y, z] = mao(a, c);
+    const f = (g: THREE.BufferGeometry, cor: string, tx: Tx) => l.push(naMao(g, a, c, FUSO, cor, tx));
+    f(
+      tubo(
+        [
+          [x, y, z, 0.005],
+          [x, y - 0.55, z + 0.02, 0.005],
+        ],
+        3,
+      ),
+      '#e0d3b2',
+      Tx.Liso,
+    );
+    f(
+      tubo(
+        [
+          [x, y - 0.5, z + 0.02, 0.009],
+          [x, y - 0.82, z + 0.02, 0.009],
+        ],
+        4,
+      ),
+      '#8a6844',
+      Tx.Madeira,
+    );
+    f(bola([x, y - 0.66, z + 0.02], [0.034, 0.075, 0.034], 7), '#e0d3b2', Tx.Corda);
+    f(bola([x, y - 0.77, z + 0.02], [0.05, 0.014, 0.05], 8), '#9a5f3e', Tx.Barro);
+  }
+  {
+    // Pote de água, seguro pelas duas mãos.
+    const [a, c] = [-0.5, -1.0];
+    const [, y, z] = mao(a, c);
+    const v = (g: THREE.BufferGeometry, cor: string, tx: Tx) => l.push(naMao(g, a, c, POTE, cor, tx));
+    v(
+      tubo(
+        [
+          [0, y - 0.14, z + 0.08, 0.07],
+          [0, y - 0.03, z + 0.08, 0.15],
+          [0, y + 0.08, z + 0.08, 0.145],
+          [0, y + 0.16, z + 0.08, 0.075],
+          [0, y + 0.2, z + 0.08, 0.095],
+        ],
+        perto ? 12 : 7,
+      ),
+      '#a8623e',
+      Tx.Barro,
+    );
+    v(bola([0, y + 0.2, z + 0.08], [0.078, 0.008, 0.078], 8), '#37505a', Tx.Liso);
+  }
+  {
+    // Panos dobrados sobre os braços.
+    const [a, c] = [-0.5, -1.0];
+    const [, y, z] = mao(a, c);
+    for (let k = 0; k < 2; k++)
+      l.push(
+        naMao(
+          bola([0, y + 0.03 + k * 0.05, z + 0.05], [0.27, 0.035, 0.17], 9),
+          a,
+          c,
+          CARGA + M.Tecido + 1,
+          k ? '#b98a4e' : '#dccfae',
+          Tx.Pano,
+        ),
+      );
+    // Tijolos empilhados contra o peito.
+    for (let k = 0; k < 6; k++)
+      l.push(
+        naMao(
+          new THREE.BoxGeometry(0.25, 0.08, 0.12)
+            .toNonIndexed()
+            .translate(((k % 2) - 0.5) * 0.265, y - 0.02 + Math.floor(k / 2) * 0.083, z + 0.07),
+          a,
+          c,
+          CARGA + M.Tijolo + 1,
+          ['#a65738', '#b4643f', '#964b30'][k % 3],
+          Tx.Barro,
+        ),
+      );
   }
   /** Peça presa ao tronco da pessoa (ombro), sem seguir o braço. */
   const ombro = (g: THREE.BufferGeometry, material: M, tinta: string, tx: Tx) =>
@@ -465,6 +583,9 @@ function cargas(perto: boolean): THREE.BufferGeometry[] {
     [M.Malaquita, '#2a8059', Tx.Malaquita, 0.08],
     [M.Carvao, '#1d1b1c', Tx.Carvao, 0.07],
     [M.Cobre, '#c4703f', Tx.Metal, 0.05],
+    [M.Fio, '#dccfae', Tx.Corda, 0.07],
+    [M.Estanho, '#3a2e2a', Tx.Silex, 0.075],
+    [M.Bronze, '#c99a4a', Tx.Metal, 0.05],
   ];
   for (const [m, cor, tx, r] of noCesto)
     for (let k = 0; k < (perto ? 6 : 3); k++) {
@@ -783,7 +904,7 @@ export function materialPessoa(uTempo: { value: number }): THREE.MeshLambertMate
         attribute vec3 iRoupa;
         attribute vec3 iCabelo;
         attribute vec4 iAnim;   // fase, passo (1 anda, 2 corre), pose (1 sentado, 2 ajoelhado) + 4 × carga, ação
-        attribute vec4 iCorpo;  // homem, infância, velhice, variação
+        attribute vec4 iCorpo;  // homem + 2 × veste pano, infância, velhice, variação
         attribute vec3 iPovo;   // cor do povo se for líder; senão negativo
         uniform float uTempo;
         varying vec3 vCorPessoa;
@@ -799,14 +920,17 @@ export function materialPessoa(uTempo: { value: number }): THREE.MeshLambertMate
         }
         float objetoDa(float an, float carga) {
           if (an == 1.0) return 1.0;
-          if (an == 4.0) return carga == 16.0 ? 9.0 : 2.0;
+          if (an == 4.0) return carga == 21.0 ? 61.0 : carga == 16.0 ? 9.0 : 2.0;
           if (an == 2.0 || an == 7.0 || an == 16.0) return 3.0;
           if (an == 3.0) return 4.0;
           if (an == 5.0) return 5.0;
           if (an == 15.0) return 6.0;
           // Sem cabo, derruba com a pedra na mão.
-          if (an == 17.0) return carga == 16.0 ? 8.0 : carga == 8.0 ? 7.0 : 3.0;
+          if (an == 17.0) return carga == 21.0 ? 60.0 : carga == 16.0 ? 8.0 : carga == 8.0 ? 7.0 : 3.0;
           if (an == 22.0) return 3.0;
+          if (an == 23.0) return carga == 29.0 ? 55.0 : 54.0;
+          if (an == 27.0) return 56.0;
+          if (an == 29.0 || carga == 28.0) return 57.0;
           return 0.0;
         }
         // Ombro direito, cotovelo direito, ombro esquerdo, cotovelo esquerdo. x > 50 = sem gesto.
@@ -817,12 +941,23 @@ export function materialPessoa(uTempo: { value: number }): THREE.MeshLambertMate
             float a = mix(-0.95, -2.35, smoothstep(0.08, 0.6, f)) + smoothstep(0.66, 0.78, f) * 1.4;
             return vec4(a, -0.45, a, -0.5);
           }
+          // Puxando: os braços para trás e para baixo, nos varais.
+          if (an == 24.0) return vec4(0.28 + sin(t * 4.0) * 0.03, -0.32, 0.28 - sin(t * 4.0) * 0.03, -0.32);
+          if (an == 25.0) {
+            float v = sin(t * 3.2) * 0.38;
+            return vec4(-0.85 + v, -0.55 - v * 0.7, -0.85 + v, -0.55 - v * 0.7);
+          }
+          if (an == 26.0) return vec4(-1.55 + sin(t * 1.6) * 0.3, -0.55 + cos(t * 1.6) * 0.3, -1.5 - sin(t * 1.6) * 0.3, -0.55 - cos(t * 1.6) * 0.3);
+          if (an == 27.0) return vec4(-1.75 + sin(t * 0.9) * 0.12, -0.9, -1.15 + sin(t * 9.0) * 0.05, -1.25);
+          if (an == 28.0) return vec4(-0.8 + max(0.0, sin(t * 5.0)) * 0.16, -0.7, -0.8 + max(0.0, -sin(t * 5.0)) * 0.16, -0.7);
+          if (an == 29.0) return vec4(-0.95 + sin(t * 0.8) * 0.12, -0.35, -0.95 + sin(t * 0.8) * 0.12, -0.35);
           if (an == 18.0) {
             if (carga < 1.5) return vec4(-2.05, -1.75, 99.0, 0.0);
             if (carga > 5.5 && carga < 6.5) return vec4(99.0, 0.0, 99.0, 0.0);
             if (carga > 9.5 && carga < 10.5) return vec4(-2.0, -1.8, 99.0, 0.0);
             return vec4(-0.5, -1.0, -0.5, -1.0);
           }
+          if (an == 23.0 && carga == 29.0) return vec4(-0.95 + sin(t * 2.2) * 0.4, -0.75 - cos(t * 2.2) * 0.25, -1.35 + sin(t * 2.2) * 0.35, -0.8);
           if (an == 23.0) return vec4(-1.2 + sin(t * 1.1) * 0.3, -0.7, -1.45 + sin(t * 1.1) * 0.35, -0.55);
           if (an == 19.0) return vec4(-1.05 + sin(t * 3.4) * 0.28, -0.75, -1.05 - sin(t * 3.4) * 0.28, -0.75);
           if (an == 20.0) return vec4(-1.45 + sin(t * 2.6) * 0.42, -0.35 - cos(t * 2.6) * 0.25, -1.1 + sin(t * 1.1) * 0.1, -0.8);
@@ -851,6 +986,10 @@ export function materialPessoa(uTempo: { value: number }): THREE.MeshLambertMate
           if (an == 6.0) return 0.55;
           if (an == 17.0) return 0.3 - smoothstep(0.08, 0.6, fract(t * 0.62)) * 0.3 + smoothstep(0.66, 0.78, fract(t * 0.62)) * 0.3;
           if (an == 19.0) return 0.3;
+          if (an == 24.0) return 0.3;
+          if (an == 25.0) return 0.62 + sin(t * 3.2) * 0.14;
+          if (an == 28.0) return 0.35;
+          if (an == 29.0) return 0.3;
           if (an == 23.0) return 0.12 + sin(t * 1.1) * 0.1;
           if (an == 13.0) return 0.6 + sin(t * 5.0) * 0.12;
           if (an == 3.0) return 0.35;
@@ -876,7 +1015,8 @@ export function materialPessoa(uTempo: { value: number }): THREE.MeshLambertMate
           bool sentado = pose > 0.5 && pose < 1.5;
           bool ajoelhado = pose > 1.5;
           float crianca = iCorpo.y, velho = iCorpo.z, varia = iCorpo.w;
-          bool homem = iCorpo.x > 0.5;
+          bool homem = mod(iCorpo.x, 2.0) > 0.5;
+          bool pano = iCorpo.x > 1.5;
           bool perna = eixo > 0.8 && eixo < 1.0;
           bool braco = eixo > 1.3 && eixo < 1.45;
           bool cabeca = eixo > 1.45;
@@ -886,13 +1026,13 @@ export function materialPessoa(uTempo: { value: number }): THREE.MeshLambertMate
           else if (so > 9.5 && so < 10.5) aparece = homem && crianca < 0.15 && varia < 0.7;
           else if (so > 10.5 && so < 11.5) aparece = homem ? varia > 0.7 : varia < 0.85;
           else if (so > 11.5 && so < 12.5) aparece = iPovo.x >= 0.0;
-          else if (so > 43.5) aparece = an == 23.0;
-          else if (so > 40.5) {
-            float junto = carga < 0.5 ? 0.0 : (carga < 2.5 || abs(carga - 6.0) < 0.5) ? 41.0
-              : (carga < 5.5 || abs(carga - 10.0) < 0.5) ? 42.0 : carga == 9.0 || carga == 12.0 ? 43.0 : 0.0;
+          else if (so > 53.5) aparece = abs(so - objetoDa(an, carga)) < 0.5;
+          else if (so > 50.5) {
+            float junto = carga < 0.5 ? 0.0 : (carga < 2.5 || abs(carga - 6.0) < 0.5) ? 51.0
+              : (carga < 5.5 || abs(carga - 10.0) < 0.5) ? 52.0 : carga == 9.0 || carga == 12.0 ? 53.0 : 0.0;
             aparece = an > 18.5 && an < 21.5 && abs(so - junto) < 0.5;
-          } else if (so > 39.5) aparece = an == 18.0 && (abs(carga - 8.0) < 1.5 || carga > 10.5);
-          else if (so > 19.5) aparece = an == 18.0 && abs(so - 20.0 - carga) < 0.5;
+          } else if (so > 49.5) aparece = an == 18.0 && (abs(carga - 8.0) < 1.5 || (carga > 10.5 && carga < 17.5) || carga == 20.0 || carga == 21.0);
+          else if (so > 19.5) aparece = an == 18.0 && carga > 0.5 && abs(so - 20.0 - carga) < 0.5;
 
           // Corpo de mulher: ombros mais estreitos, quadril e busto; crianças não têm.
           float adulta = homem ? 0.0 : 1.0 - smoothstep(0.1, 0.5, crianca);
@@ -962,7 +1102,10 @@ export function materialPessoa(uTempo: { value: number }): THREE.MeshLambertMate
             : parte < 2.5 ? pow(iCabelo, vec3(2.0)) : parte < 3.5 ? corObj : pow(max(iPovo, 0.0), vec3(1.6));
           // Uns vestem couro raspado, outros a pele ainda com o pelo.
           vTex = tex;
-          if (parte > 0.5 && parte < 1.5 && varia < 0.45) vTex.z = ${Tx.Pelo}.0;
+          if (parte > 0.5 && parte < 1.5) {
+            if (pano) vTex = vec3(tex.xy * 7.5, ${Tx.Pano}.0);
+            else if (varia < 0.45) vTex.z = ${Tx.Pelo}.0;
+          }
         }`,
       )
       .replace('#include <begin_vertex>', 'vec3 transformed = corpo;')

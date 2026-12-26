@@ -1,7 +1,7 @@
 /**
- * A jangada: fica amarrada na beira da água e leva um pescador até o meio, onde o peixe é maior.
+ * A jangada e a canoa: ficam amarradas na beira da água e levam um pescador até o meio, onde o peixe é maior.
  */
-import { TipoConstrucao } from '../mundo/construcoes';
+import { ehBarco, TipoConstrucao } from '../mundo/construcoes';
 import { dist, leste, rumoAte } from '../mundo/geo';
 import { Bioma } from '../../shared/tipos';
 import { Acao, Fase, Visual } from '../pessoas/pessoas';
@@ -12,10 +12,12 @@ import { fazerAqui, irPara, terminar } from './util';
 /** Até onde do acampamento se deixa uma jangada. */
 export const RAIO_JANGADA = 180;
 /** O mais longe que alguém se afasta da margem. */
-const LARGO = 24;
+const LARGO = [24, 42];
 /** Menos água que isto não vale uma jangada. */
 const ESTREITO = 6;
-const VELOCIDADE = 1.1;
+const VELOCIDADE = [1.1, 1.9];
+/** 0 = jangada, 1 = canoa. */
+const qual = (s: Simulacao, k: number): 0 | 1 => (s.construcoes.tipo[k] === TipoConstrucao.Canoa ? 1 : 0);
 /** Metros entre a margem e o meio da jangada amarrada. */
 const AMARRADA = 2.3;
 
@@ -26,12 +28,12 @@ const molhado = (s: Simulacao, x: number, z: number): boolean => {
 };
 
 /** Para que lado, a partir da margem, há mais água à frente: [rumo, metros]. */
-function aguaAberta(s: Simulacao, x: number, z: number, rumo: number): [number, number] {
+function aguaAberta(s: Simulacao, x: number, z: number, rumo: number, largo = LARGO[0]): [number, number] {
   let melhor: [number, number] = [rumo, 0];
   for (const d of [0, 0.35, -0.35, 0.7, -0.7, 1, -1]) {
     const r = rumo + d;
     let n = 2;
-    while (n < LARGO && molhado(s, x + Math.sin(r) * n * leste(z), z + Math.cos(r) * n)) n++;
+    while (n < largo && molhado(s, x + Math.sin(r) * n * leste(z), z + Math.cos(r) * n)) n++;
     // Pára antes da outra margem.
     if (n - 2.5 > melhor[1]) melhor = [r, n - 2.5];
   }
@@ -63,7 +65,7 @@ export function lancarNaAgua(s: Simulacao, k: number): boolean {
   const c = s.construcoes;
   const beira = s.beiraDaAgua(c.x[k], c.z[k]);
   if (!beira) return false;
-  const [rumo, metros] = aguaAberta(s, ...beira);
+  const [rumo, metros] = aguaAberta(s, ...beira, LARGO[qual(s, k)]);
   c.x[k] = beira[0] + Math.sin(rumo) * AMARRADA * leste(beira[1]);
   c.z[k] = beira[1] + Math.cos(rumo) * AMARRADA;
   c.rot[k] = rumo;
@@ -72,17 +74,14 @@ export function lancarNaAgua(s: Simulacao, k: number): boolean {
   return true;
 }
 
-/** Uma jangada do povo, amarrada e sem ninguém, ou -1. */
+/** Uma jangada ou canoa do povo, amarrada e sem ninguém, ou -1. */
 export function jangadaLivre(s: Simulacao, i: number, raio = RAIO_JANGADA): number {
   const p = s.pessoas;
   const c = s.construcoes;
-  return c.maisProxima(
-    TipoConstrucao.Jangada,
-    p.x[i],
-    p.z[i],
-    raio,
-    (k) => c.grupo[k] === p.bando[i] && c.valor[k] === 0 && c.aux[k] > 2,
-  );
+  const livre = (k: number) => c.grupo[k] === p.bando[i] && c.valor[k] === 0 && c.aux[k] > 2;
+  // A canoa vai mais longe e mais depressa: quem tem as duas sai com ela.
+  const k = c.maisProxima(TipoConstrucao.Canoa, p.x[i], p.z[i], raio, livre);
+  return k >= 0 ? k : c.maisProxima(TipoConstrucao.Jangada, p.x[i], p.z[i], raio, livre);
 }
 
 /** Vai até a margem, ao lado da jangada. */
@@ -100,7 +99,7 @@ export function embarcar(s: Simulacao, i: number): boolean {
   const p = s.pessoas;
   const c = s.construcoes;
   const k = p.fonte[i];
-  if (k < 0 || !c.ativo[k] || c.tipo[k] !== TipoConstrucao.Jangada || c.valor[k]) return false;
+  if (k < 0 || !c.ativo[k] || !ehBarco(c.tipo[k]) || c.valor[k]) return false;
   p.acao[i] = Acao.Pescar;
   p.tarefa[i] = Tarefa.Navegar;
   c.valor[k] = p.uid[i];
@@ -110,7 +109,7 @@ export function embarcar(s: Simulacao, i: number): boolean {
   const longe = c.aux[k];
   p.alvoX[i] = c.x[k] + Math.sin(c.rot[k]) * longe * leste(c.z[k]);
   p.alvoZ[i] = c.z[k] + Math.cos(c.rot[k]) * longe;
-  p.alvoRecurso[i] = 3;
+  p.alvoRecurso[i] = 3 + qual(s, k);
   fazerAqui(s, i, 0);
   return true;
 }
@@ -137,7 +136,7 @@ function deslizar(s: Simulacao, i: number, dt: number): boolean {
   const d = dist(p.x[i], p.z[i], p.alvoX[i], p.alvoZ[i]);
   if (d < 0.3) return true;
   const r = rumoAte(p.x[i], p.z[i], p.alvoX[i], p.alvoZ[i]);
-  const v = Math.min(d, VELOCIDADE * dt);
+  const v = Math.min(d, VELOCIDADE[qual(s, p.fonte[i])] * dt);
   p.rumo[i] = r;
   p.x[i] += Math.sin(r) * v * leste(p.z[i]);
   p.z[i] += Math.cos(r) * v;
@@ -180,7 +179,7 @@ export function recolherJangadas(s: Simulacao): void {
   const p = s.pessoas;
   const c = s.construcoes;
   for (let k = 0; k < c.usados; k++) {
-    if (!c.ativo[k] || c.tipo[k] !== TipoConstrucao.Jangada || !c.valor[k]) continue;
+    if (!c.ativo[k] || !ehBarco(c.tipo[k]) || !c.valor[k]) continue;
     const i = p.indiceDoUid(c.valor[k]);
     if (i >= 0 && p.vivo[i] && naJangada(s, i) && p.fonte[i] === k) continue;
     // Quem largou a jangada no meio da água nada até a margem.

@@ -16,7 +16,7 @@ export interface Arredores {
   /** Pessoas acordadas perto do centro. */
   pessoas: number;
   /** Bichos perto do centro, por espécie. */
-  bichos: [cervo: number, javali: number, mamute: number];
+  bichos: [cervo: number, javali: number, mamute: number, cabra: number];
   chuva: number;
   /** O tempo do mundo está correndo? */
   correndo: boolean;
@@ -270,7 +270,7 @@ export class Sons {
     }
   }
 
-  /** 0 cervo (bramido), 1 javali (ronco), 2 mamute (trombeta). */
+  /** 0 cervo (bramido), 1 javali (ronco), 2 mamute (trombeta), 3 cabra (balido). */
   bicho(especie: number, perto: number): void {
     const t = this.ctx.currentTime + 0.02;
     const lado = this.lado(entre(-0.7, 0.7));
@@ -283,6 +283,26 @@ export class Sons {
           .connect(this.envelope(tk, 0.22 * perto, 0.015, 0.05, 0.07))
           .connect(lado);
       }
+      return;
+    }
+    if (especie === 3) {
+      // Balido: um tom só, tremido.
+      const dura = entre(0.5, 0.8);
+      const voz = this.tom('sawtooth', t, dura, [entre(330, 390), 350, 300]);
+      const treme = this.ctx.createGain();
+      treme.gain.value = 0.6;
+      const onda = this.ctx.createOscillator();
+      const forca = this.ctx.createGain();
+      onda.frequency.value = entre(9, 12);
+      forca.gain.value = 0.4;
+      onda.connect(forca).connect(treme.gain);
+      onda.start(t);
+      onda.stop(t + dura + 0.1);
+      voz
+        .connect(this.filtro('bandpass', 1100, 1.2))
+        .connect(treme)
+        .connect(this.envelope(t, 0.13 * perto, 0.04, dura - 0.2, 0.16))
+        .connect(lado);
       return;
     }
     const mamute = especie === 2;

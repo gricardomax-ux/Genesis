@@ -34,6 +34,7 @@ const FORA = new Set([
   'falhaX',
   'falhaZ',
   'carga',
+  'veiculo',
   'cargaQtd',
   'habito',
   'acao',

@@ -196,10 +196,83 @@ export const ENSAIOS: Partial<Record<K, Ensaio>> = {
     ],
     certo: 'Com carvão e sopro, a pedra verde solta um metal que brilha.',
   },
+  [K.Moer]: {
+    provas: [com(Jeito.Bater, M.Pedra, M.Palha), com(Jeito.Bater, M.Pedra, M.Pedra)],
+    erros: [
+      ['O grão pulou para fora em cada batida.', 'Vou esfregar em vez de bater.'],
+      ['Saiu pó com casca no meio.', 'Vou alisar bem a pedra de baixo.'],
+    ],
+    certo: 'Esfregando uma pedra lisa na outra, o grão vira farinha.',
+  },
+  [K.Fiar]: {
+    provas: [com(Jeito.Amarrar, M.Galho, M.Fibra), com(Jeito.Amarrar, M.Fibra, M.Fibra)],
+    erros: [
+      ['O fio se desfez assim que soltei.', 'Vou torcer dois juntos, um para cada lado.'],
+      ['Ficou grosso num pedaço e arrebentou no outro.', 'Vou pendurar um peso que gire.'],
+    ],
+    certo: 'Com um peso girando na ponta, a fibra vira um fio que não acaba.',
+  },
+  [K.Tear]: {
+    provas: [com(Jeito.Amarrar, M.Galho, M.Fio), com(Jeito.Amarrar, M.Galho, M.Fibra)],
+    erros: [
+      ['Os fios embolaram todos.', 'Vou pendurar uma pedra em cada um, para esticar.'],
+      ['O pano ficou cheio de buracos.', 'Vou bater cada fio contra o de cima.'],
+    ],
+    certo: 'Com os fios esticados por pesos, o pano desce certinho.',
+  },
+  [K.Poco]: {
+    provas: [com(Jeito.Amarrar, M.Galho, M.Pedra), com(Jeito.Amarrar, M.Galho, M.Osso)],
+    erros: [
+      ['Cavei até o peito e só veio terra seca.', 'Vou cavar onde o mato fica verde na seca.'],
+      ['A parede do buraco desabou.', 'Vou forrar de pedra conforme desço.'],
+    ],
+    certo: 'Cavando onde a terra é mais fresca e forrando de pedra, a água aparece e fica.',
+  },
+  [K.Arado]: {
+    provas: [com(Jeito.Amarrar, M.Tronco, M.Galho), com(Jeito.Amarrar, M.Galho, M.Pedra)],
+    erros: [
+      ['A ponta só arranhou o chão.', 'Vou pôr peso em cima.'],
+      ['A vara quebrou na primeira raiz.', 'Vou usar um tronco com um galho já torto.'],
+    ],
+    certo: 'Um tronco torto, com a ponta afiada e alguém puxando, rasga a terra em linha reta.',
+  },
+  [K.Tijolo]: {
+    provas: [com(Jeito.Fogo, M.Barro), com(Jeito.Misturar, M.Barro, M.Palha)],
+    erros: [
+      ['Um saiu torto, outro inchado. Nada encaixa.', 'Vou apertar o barro sempre na mesma forma.'],
+      ['Racharam no forno.', 'Vou deixar secar no sol muitos dias antes.'],
+    ],
+    certo: 'Iguais, secos no sol e queimados devagar, eles empilham e a chuva não leva.',
+  },
+  [K.Canoa]: {
+    provas: [com(Jeito.Fogo, M.Tronco), com(Jeito.Agua, M.Tronco)],
+    erros: [
+      ['O fogo furou o fundo.', 'Vou pôr barro molhado onde não é para queimar.'],
+      ['Ela virou assim que subi.', 'Vou deixar o fundo mais largo.'],
+    ],
+    certo: 'Queimando o miolo aos poucos e raspando, o tronco vira um barco que não vaza.',
+  },
+  [K.Roda]: {
+    provas: [com(Jeito.Bater, M.Tronco, M.Silex), com(Jeito.Amarrar, M.Tronco, M.Galho)],
+    erros: [
+      ['A fatia rachou no meio.', 'Vou cortar mais grossa.'],
+      ['Uma ficou maior que a outra e só anda em círculo.', 'Vou riscar as duas pela mesma medida.'],
+      ['O eixo agarrou e parou.', 'Vou alisar o furo e passar gordura.'],
+    ],
+    certo: 'Duas fatias iguais, um eixo liso com gordura: o peso anda quase sozinho.',
+  },
+  [K.Bronze]: {
+    provas: [com(Jeito.Misturar, M.Cobre, M.Estanho), com(Jeito.Fogo, M.Estanho)],
+    erros: [
+      ['Quebrou como pedra: pus pedra escura demais.', 'Vou pôr um punhado para muito cobre.'],
+      ['Não se misturaram.', 'Vou esperar o cobre ficar líquido antes.'],
+    ],
+    certo: 'Muito cobre e um pouco da pedra escura: sai um metal duro, que não amassa.',
+  },
 };
 
-/** Ideias do convívio: basta entender, não há o que montar. */
-export const SO_ENTENDER: number[] = [K.Enterro, K.Ritual];
+/** Basta entender: não há o que montar. */
+export const SO_ENTENDER: number[] = [K.Enterro, K.Ritual, K.Leite, K.Rega];
 /** Estas se aprendem no campo, com a planta crescendo ou o bicho preso. */
 export const NO_CAMPO: number[] = [K.Agricultura, K.Domesticacao];
 
@@ -211,6 +284,12 @@ export const OBRA_DE: Partial<Record<K, TipoConstrucao>> = {
   [K.Celeiro]: TipoConstrucao.Celeiro,
   [K.Jangada]: TipoConstrucao.Jangada,
   [K.Forno]: TipoConstrucao.Forno,
+  [K.Moer]: TipoConstrucao.Moenda,
+  [K.Tear]: TipoConstrucao.Tear,
+  [K.Poco]: TipoConstrucao.Poco,
+  [K.Arado]: TipoConstrucao.Arado,
+  [K.Canoa]: TipoConstrucao.Canoa,
+  [K.Roda]: TipoConstrucao.Carrinho,
 };
 
 /** O que precisa aprender primeiro para chegar em `k` (pode ser o próprio `k`), ou -1 se já sabe. */

@@ -54,6 +54,7 @@ export const ACAO: Record<string, number> = {
   Aquecer: Acao.Aquecer,
   Plantar: Acao.Plantar,
   Domesticar: Acao.Domesticar,
+  Juntar: Acao.Juntar,
   Unir: Acao.Unir,
   Trocar: Acao.Trocar,
   Guerrear: Acao.Guerrear,
@@ -66,6 +67,11 @@ export const ACAO: Record<string, number> = {
   ContarHistorias: Acao.Contar,
   EnsinarCriancas: Acao.DarAula,
   IrAFeira: Acao.IrAFeira,
+  Fiar: Acao.Fiar,
+  Tecer: Acao.Tecer,
+  Moer: Acao.Moer,
+  Ordenhar: Acao.Ordenhar,
+  Regar: Acao.Regar,
 };
 
 export const TRACO: Record<string, number> = {
@@ -146,6 +152,17 @@ export const CONHEC: Record<string, number> = {
   Jangada: K.Jangada,
   Forno: K.Forno,
   Cobre: K.Cobre,
+  Moer: K.Moer,
+  Fiar: K.Fiar,
+  Tear: K.Tear,
+  Leite: K.Leite,
+  Poco: K.Poco,
+  Arado: K.Arado,
+  Rega: K.Rega,
+  Tijolo: K.Tijolo,
+  Canoa: K.Canoa,
+  Roda: K.Roda,
+  Bronze: K.Bronze,
 };
 
 export const COSTUME: Record<string, Co> = {
@@ -188,6 +205,11 @@ export const MATERIAL: Record<string, number> = {
   PedraVerde: M.Malaquita,
   Carvao: M.Carvao,
   Cobre: M.Cobre,
+  Fio: M.Fio,
+  Pano: M.Tecido,
+  Tijolo: M.Tijolo,
+  PedraEscura: M.Estanho,
+  Bronze: M.Bronze,
 };
 
 /** Efeito já decodificado (números dos enums). */

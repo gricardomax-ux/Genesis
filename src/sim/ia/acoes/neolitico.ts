@@ -6,7 +6,9 @@ import { K } from '../../cultura/conhecimentos';
 import { TipoConstrucao } from '../../mundo/construcoes';
 import { TipoAnimal } from '../../mundo/animais';
 import { type DefAcao, falta, IMPOSSIVEL } from './tipos';
-import { podeTentar } from '../../cultura/descobertas';
+import { experiencia, podeTentar } from '../../cultura/descobertas';
+import { Tarefa } from '../oficio';
+import { livrePerto, pegar, puxando, soltar } from '../puxar';
 import { querObra } from './trabalho';
 import { irAoAnimal, irPara, Modo, terminar } from '../util';
 
@@ -33,6 +35,24 @@ function rocaParaCuidar(s: Simulacao, g: number): number {
     }
   }
   return melhor;
+}
+
+/** Segundos para virar a terra de uma roça com o arado. */
+const ARAR = 46;
+const SULCOS = 7;
+/** Vai e volta pela roça, um sulco ao lado do outro. `t`: de 0 a 1. */
+function sulco(s: Simulacao, i: number, k: number, t: number): void {
+  const p = s.pessoas;
+  const c = s.construcoes;
+  const n = Math.min(SULCOS - 1, Math.floor(t * SULCOS));
+  const f = t * SULCOS - n;
+  const ida = n % 2 === 0;
+  const lado = (n / (SULCOS - 1) - 0.5) * 5.6;
+  const ao = (ida ? f : 1 - f) * 6.4 - 3.2;
+  const [sen, cos] = [Math.sin(c.rot[k]), Math.cos(c.rot[k])];
+  p.x[i] = c.x[k] + (lado * cos + ao * sen) * leste(c.z[k]);
+  p.z[i] = c.z[k] - lado * sen + ao * cos;
+  p.rumo[i] = c.rot[k] + (ida ? 0 : Math.PI);
 }
 
 export const plantar: DefAcao = {
@@ -78,23 +98,51 @@ export const plantar: DefAcao = {
     }
     if (roca < 0) return false;
     p.alvoRecurso[i] = roca;
+    p.tarefa[i] = Tarefa.Trabalhar;
+    // Terra que ainda não foi virada: antes, passa para pegar o arado.
+    if (!(c.acabamento[roca] & 15) && p.idade[i] >= 14 && p.gravidez[i] <= 0) {
+      const a = livrePerto(s, i, TipoConstrucao.Arado, 60);
+      if (a >= 0) {
+        p.tarefa[i] = Tarefa.PegarCarrinho;
+        p.alvoPessoa[i] = a;
+        irPara(s, i, c.x[a], c.z[a], 1.4);
+        return true;
+      }
+    }
     irPara(s, i, c.x[roca] + s.rng.entre(-2, 2), c.z[roca] + s.rng.entre(-2, 2), 1.5);
     return true;
   },
   chegar: (s, i) => {
-    s.pessoas.fase[i] = Fase.Fazendo;
-    s.pessoas.timer[i] = s.rng.entre(15, 30);
+    const p = s.pessoas;
+    const c = s.construcoes;
+    const k = p.alvoRecurso[i];
+    if (p.tarefa[i] === Tarefa.PegarCarrinho) {
+      pegar(s, i, p.alvoPessoa[i]);
+      p.alvoPessoa[i] = -1;
+      p.tarefa[i] = Tarefa.Trabalhar;
+      return irPara(s, i, c.x[k], c.z[k], 1.5);
+    }
+    p.fase[i] = Fase.Fazendo;
+    p.timer[i] = puxando(s, i) === TipoConstrucao.Arado ? ARAR : s.rng.entre(15, 30);
   },
   fazer: (s, i, dt) => {
     const p = s.pessoas;
     const c = s.construcoes;
     const k = p.alvoRecurso[i];
-    p.visual[i] = Visual.Agachado;
+    const arando = puxando(s, i) === TipoConstrucao.Arado;
+    p.visual[i] = arando ? Visual.Andando : Visual.Agachado;
     if (k < 0 || !c.ativo[k] || c.tipo[k] !== TipoConstrucao.Roca) return terminar(s, i);
     c.aux[k] = s.tempo;
+    if (arando) sulco(s, i, k, 1 - Math.max(0, p.timer[i] - dt) / ARAR);
     p.energia[i] = Math.max(0, p.energia[i] - dt * 0.01);
     p.timer[i] -= dt;
     if (p.timer[i] <= 0) {
+      if (arando) {
+        // Terra virada fica solta por umas duas semanas.
+        c.acabamento[k] = (c.acabamento[k] & 0xf0) | 14;
+        c.mudouNaTela();
+        soltar(s, i);
+      } else if (!(c.acabamento[k] & 15)) experiencia(s, i, K.Arado, 0.003);
       p.sentido[i] = Math.min(100, p.sentido[i] + 4);
       terminar(s, i);
     }
@@ -106,7 +154,9 @@ export const plantar: DefAcao = {
         : 'Vou cuidar disso aqui e ver se brota.'
       : indo
         ? 'A terra precisa de cuidado para dar comida.'
-        : 'Arranco o mato, a planta cresce.',
+        : puxando(s, i) >= 0
+          ? 'O arado abre a terra, e eu só puxo.'
+          : 'Arranco o mato, a planta cresce.',
 };
 
 function contarRocas(s: Simulacao, g: number): number {
@@ -132,10 +182,11 @@ export const domesticar: DefAcao = {
   iniciar: (s, i) => {
     const p = s.pessoas;
     const g = s.grupos[p.bando[i]];
+    // Só a cabra aceita viver presa: cervo foge e javali ataca.
     // Antes do bicho, o cercado: sem ele não há onde prender.
     if (s.curralDoGrupo(p.bando[i], false) < 0 && dist(g.x, g.z, p.x[i], p.z[i]) < 300)
       return querObra(s, i, TipoConstrucao.Curral);
-    const a = s.animais.maisProximo(p.x[i], p.z[i], 300, (k) => s.animais.tipo[k] !== TipoAnimal.Mamute);
+    const a = s.animais.maisProximo(p.x[i], p.z[i], 450, (k) => s.animais.tipo[k] === TipoAnimal.Cabra);
     if (a < 0) return false;
     p.timer[i] = 60;
     irAoAnimal(s, i, a, 3);

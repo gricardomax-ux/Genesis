@@ -243,10 +243,69 @@ export function geometriasMontes(): THREE.BufferGeometry[] {
       g.translate(Math.sin(a) * r, 0.04 + (k ? 0 : 0.045), Math.cos(a) * r);
       return pintar(g, ['#c4703f', '#b35f34', '#d38452'][k % 3], Tx.Metal);
     }),
+    // Novelos de fio.
+    varios(8, (k) => {
+      const [x, z] =
+        k < 5
+          ? [((k % 3) - 1) * 0.17, Math.floor(k / 3) * 0.17 - 0.08]
+          : [((k - 5) % 2) * 0.17 - 0.08, (k - 5) * 0.06];
+      const g = bola([0, 0, 0], [0.085, 0.078, 0.085], 10);
+      return pintar(
+        g.rotateX(k * 1.3).translate(x, k < 5 ? 0.075 : 0.19, z),
+        ['#e0d3b2', '#cdbb93', '#d8c8a2'][k % 3],
+        Tx.Corda,
+      );
+    }),
+    // Panos dobrados e empilhados.
+    varios(6, (k) => {
+      const g = bola([0, 0, 0], [0.33, 0.036, 0.23], 16);
+      moldar(g, (v) => {
+        const canto = 1 + Math.abs(v.x * v.z) * 7;
+        v.x *= canto;
+        v.z *= canto;
+        v.y += Math.sin(v.x * 12 + k * 2) * 0.005;
+      });
+      return pintar(
+        g.rotateY((sorte(k) - 0.5) * 0.35).translate((sorte(k + 3) - 0.5) * 0.05, 0.04 + k * 0.062, 0),
+        ['#dccfae', '#b98a4e', '#c9b68c', '#9a4a2c'][k % 4],
+        Tx.Pano,
+      );
+    }),
+    // Tijolos em pilha, uma fiada para cada lado.
+    varios(24, (k) => {
+      const f = Math.floor(k / 6);
+      const n = k % 6;
+      const [u, v] = [((n % 2) - 0.5) * 0.27, (Math.floor(n / 2) - 1) * 0.145];
+      const g = new THREE.BoxGeometry(0.25, 0.085, 0.125).toNonIndexed();
+      g.rotateY((sorte(k) - 0.5) * 0.08).translate(u, 0.045 + f * 0.088, v);
+      if (f % 2) g.rotateY(Math.PI / 2);
+      return pintar(g, ['#a65738', '#b4643f', '#964b30', '#b87048'][k % 4], Tx.Barro);
+    }),
+    // Pedra de estanho: quase preta, com quinas que brilham.
+    varios(12, (k) => {
+      const a = k * 2.4;
+      const r = Math.sqrt(k / 12) * 0.34;
+      const g = new THREE.DodecahedronGeometry(0.1 + sorte(k) * 0.045, 0);
+      g.scale(1, 0.8, 1.1)
+        .rotateY(k * 1.9)
+        .rotateX(sorte(k + 5));
+      g.translate(Math.sin(a) * r, 0.08 + (1 - r / 0.36) * 0.14, Math.cos(a) * r);
+      g.computeVertexNormals();
+      return pintar(g, ['#3d302b', '#2e2624', '#524039'][k % 3], Tx.Silex);
+    }),
+    // Bronze: barras curtas, da cor do sol baixo.
+    varios(6, (k) => {
+      const g = bola([0, 0, 0], [0.05, 0.028, 0.15], 9);
+      moldar(g, (v) => void (v.y = Math.max(-0.018, v.y)));
+      const f = Math.floor(k / 3);
+      g.translate(((k % 3) - 1) * 0.115, 0.025 + f * 0.045, 0);
+      if (f) g.rotateY(Math.PI / 2);
+      return pintar(g, ['#c99a4a', '#b88538', '#d8ad5c'][k % 3], Tx.Metal);
+    }),
   ];
 }
 /** Quantas peças cada monte sabe mostrar. Além disso, ele engorda. */
-export const PECAS_MONTE = [10, 24, 12, 18, 12, 9, 18, 14, 16, 12, 14, 12, 10, 12, 16, 6];
+export const PECAS_MONTE = [10, 24, 12, 18, 12, 9, 18, 14, 16, 12, 14, 12, 10, 12, 16, 6, 8, 6, 24, 12, 6];
 
 /** Tronco de uma árvore de tamanho 1, em pé, em três toras (fase = qual delas, do pé à ponta). */
 export function geoTroncoCaido(): THREE.BufferGeometry {

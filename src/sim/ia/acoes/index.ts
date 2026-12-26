@@ -9,6 +9,8 @@ import * as ne from './neolitico';
 import * as al from './aldeia';
 import * as tr from './trabalho';
 import * as inv from './inventar';
+import * as of from './oficina';
+import * as cn from './comida-nova';
 import * as co from './costumes';
 
 /** Registro de todas as ações, indexado pelo enum Acao. */
@@ -62,7 +64,13 @@ ACOES[Acao.Atacar] = al.atacar;
 ACOES[Acao.FazerPaz] = al.fazerPaz;
 ACOES[Acao.Juntar] = tr.juntar;
 ACOES[Acao.Experimentar] = inv.experimentar;
-ACOES[Acao.Fundir] = inv.fundir;
+ACOES[Acao.Fiar] = of.fiar;
+ACOES[Acao.Tecer] = of.tecer;
+ACOES[Acao.Vestir] = of.vestir;
+ACOES[Acao.Moer] = cn.moer;
+ACOES[Acao.Ordenhar] = cn.ordenhar;
+ACOES[Acao.Regar] = cn.regar;
+ACOES[Acao.Fundir] = of.fundir;
 ACOES[Acao.Negociar] = co.negociar;
 ACOES[Acao.Presentear] = co.presentear;
 ACOES[Acao.FazerBem] = co.fazerBem;

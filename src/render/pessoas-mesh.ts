@@ -2,7 +2,18 @@ import * as THREE from 'three';
 import { indexar, simplificar } from './malha-leve';
 import { DETALHE } from './peneira';
 import { geometriaPessoa, materialPessoa } from './corpo';
-import { Anim, LEVANDO, NA_JANGADA } from '../shared/anim';
+import { Anim, LEVANDO, NA_CANOA, NA_JANGADA, PUXANDO } from '../shared/anim';
+import {
+  CAIXOTE,
+  CALADO_CANOA,
+  EIXO_CARRINHO,
+  geoArado,
+  geoCanoa,
+  geoCarrinho,
+  geoRodas,
+  VARAL,
+} from './cadeia-geo';
+import { geometriasMontes } from './montes-geo';
 import { CALADO_JANGADA, geoJangada } from './obras-geo';
 import { inclinacao } from './pecas';
 import { materialNatural } from './texturas';
@@ -96,8 +107,11 @@ function texturaSombra(): THREE.CanvasTexture {
 
 /** Jangadas desenhadas ao mesmo tempo, com alguém em cima. */
 const MAX_JANGADAS = 60;
-/** Altura dos troncos em que se pisa, a partir da água (m). */
+/** Altura dos troncos em que se pisa, a partir da água (m); na canoa, o fundo dela. */
 const CONVES = 0.19;
+const FUNDO_CANOA = 0.05;
+/** O fundo do caixote é menor que um monte no chão. */
+const CARGA_NO_CARRINHO = 0.55;
 
 /** Máximo de linhas de relação desenhadas. */
 const MAX_LINHAS = 40;
@@ -147,6 +161,15 @@ export class PessoasMesh {
   private sombras: THREE.InstancedMesh;
   /** Jangadas no meio da água, debaixo de quem rema ou pesca. */
   private jangadas: THREE.InstancedMesh;
+  private canoas: THREE.InstancedMesh;
+  /** Carrinhos e arados sendo puxados, e o que vai em cada carrinho. */
+  private carrinhos: THREE.InstancedMesh;
+  private rodas: THREE.InstancedMesh;
+  private arados: THREE.InstancedMesh;
+  private readonly cargas = new Map<number, THREE.InstancedMesh>();
+  private geosCarga: THREE.BufferGeometry[] | null = null;
+  /** Quanto as rodas de cada um já giraram, e onde ele estava. */
+  private readonly giros = new Map<number, [number, number, number]>();
   /** Linhas de relação da pessoa selecionada. */
   private linhas: THREE.LineSegments;
   private relOrigem = 0;
@@ -225,6 +248,10 @@ export class PessoasMesh {
       materialNatural({ side: THREE.DoubleSide }, 'pedra'),
       MAX_JANGADAS,
     );
+    this.canoas = this.deLevar(geoCanoa());
+    this.carrinhos = this.deLevar(geoCarrinho(false));
+    this.rodas = this.deLevar(geoRodas());
+    this.arados = this.deLevar(geoArado());
     this.jangadas.frustumCulled = false;
     this.jangadas.count = 0;
     const geoLinhas = new THREE.BufferGeometry();
@@ -252,6 +279,58 @@ export class PessoasMesh {
       this.lideres,
       this.linhas,
     );
+  }
+
+  /** Malha de uma coisa que as pessoas levam consigo. */
+  private deLevar(geo: THREE.BufferGeometry): THREE.InstancedMesh {
+    const m = new THREE.InstancedMesh(geo, this.jangadas.material, MAX_JANGADAS);
+    m.frustumCulled = false;
+    m.count = 0;
+    this.grupo.add(m);
+    return m;
+  }
+
+  /** Põe atrás da pessoa o carrinho (com a carga e as rodas girando) ou o arado que ela puxa. */
+  private rebocar(i: number, qual: number, carga: number, x: number, z: number, rumo: number): void {
+    const [sen, cos] = [Math.sin(rumo), Math.cos(rumo)];
+    const longe = qual === 1 ? VARAL : 1.45;
+    const [ex, ez] = [x - sen * longe, z - cos * longe];
+    const [y, na] = [this.altura(ex, ez), this.altura(x, z)];
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rumo);
+    const sobe = new THREE.Quaternion().setFromAxisAngle(
+      new THREE.Vector3(1, 0, 0),
+      -Math.atan2(na - y, longe),
+    );
+    const um = new THREE.Vector3(1, 1, 1);
+    const malha = qual === 1 ? this.carrinhos : this.arados;
+    if (malha.count >= MAX_JANGADAS) return;
+    q.multiply(sobe);
+    const p = new THREE.Vector3(ex, y, ez);
+    malha.setMatrixAt(malha.count++, m.compose(p, q, um));
+    if (qual !== 1) return;
+    const [giro, ax, az] = this.giros.get(this.uids[i]) ?? [0, x, z];
+    const andou = Math.hypot(x - ax, z - az);
+    const novo = (giro + (andou < 5 ? andou : 0) / EIXO_CARRINHO) % (Math.PI * 2);
+    if (this.giros.size > 300) this.giros.clear();
+    this.giros.set(this.uids[i], [novo, x, z]);
+    const eixo = new THREE.Vector3(0, EIXO_CARRINHO, 0).applyQuaternion(q).add(p);
+    const roda = q
+      .clone()
+      .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), novo));
+    this.rodas.setMatrixAt(this.rodas.count++, m.compose(eixo, roda, um));
+    if (!carga) return;
+    let c = this.cargas.get(carga);
+    if (!c) {
+      this.geosCarga ??= geometriasMontes();
+      if (!this.geosCarga[carga - 1]) return;
+      this.cargas.set(carga, (c = this.deLevar(this.geosCarga[carga - 1])));
+    }
+    if (c.count >= MAX_JANGADAS) return;
+    const dentro = new THREE.Vector3(0, CAIXOTE + 0.03, -0.07).applyQuaternion(q).add(p);
+    // Tronco e galho são compridos: passam do caixote.
+    const e = CARGA_NO_CARRINHO * (carga <= 2 ? 1.25 : 1);
+    c.setMatrixAt(c.count++, m.compose(dentro, q, um.set(e, e, e)));
   }
 
   /** Liga (cores por espaço) ou desliga (null) a camada de cores. */
@@ -336,7 +415,15 @@ export class PessoasMesh {
     const um = new THREE.Vector3(1, 1, 1);
     const base = new THREE.Vector3();
     const balanco = new THREE.Quaternion();
-    this.jangadas.count = 0;
+    const levadas = [
+      this.jangadas,
+      this.canoas,
+      this.carrinhos,
+      this.rodas,
+      this.arados,
+      ...this.cargas.values(),
+    ];
+    for (const l of levadas) l.count = 0;
     const pos = new THREE.Vector3();
     const esc = new THREE.Vector3();
     const posPontos = this.pontos.geometry.getAttribute('position') as THREE.BufferAttribute;
@@ -368,11 +455,13 @@ export class PessoasMesh {
       const z = salto ? this.atual[o + 1] : az + (this.atual[o + 1] - az) * t;
       const gesto = this.atual[o + 4] ?? 0;
       const anim = this.debugAnim >= 0 ? this.debugAnim : gesto % LEVANDO;
-      const carga = this.debugCarga >= 0 ? this.debugCarga : Math.floor(gesto / LEVANDO);
-      const boia = anim === Anim.Remar || carga === NA_JANGADA;
+      const carga = this.debugCarga >= 0 ? this.debugCarga : Math.floor((gesto % PUXANDO) / LEVANDO);
+      const reboque = Math.floor(gesto / PUXANDO);
+      const naCanoa = carga === NA_CANOA;
+      const boia = anim === Anim.Remar || carga === NA_JANGADA || naCanoa;
       // Em cima da jangada, sobe e desce devagar com a água.
       const y = boia
-        ? this.superficie(x, z) + CONVES + Math.sin(tempoSeg * 1.3 + i) * 0.03
+        ? this.superficie(x, z) + (naCanoa ? FUNDO_CANOA : CONVES) + Math.sin(tempoSeg * 1.3 + i) * 0.03
         : (x - cx) ** 2 + (z - cz) ** 2 < LONGE_DO_PISO
           ? Math.max(this.altura(x, z), this.pisoEm(x, z))
           : this.altura(x, z);
@@ -414,14 +503,19 @@ export class PessoasMesh {
         q.multiply(qDeitado);
         pos.y += 0.12 * escala;
       }
-      if (boia && this.jangadas.count < MAX_JANGADAS) {
+      const barco = naCanoa ? this.canoas : this.jangadas;
+      if (reboque && d2 < LONGE_DO_PISO)
+        this.rebocar(i, reboque, anim === Anim.Puxar ? carga : 0, x, z, rumo);
+      if (boia && barco.count < MAX_JANGADAS) {
         balanco.setFromAxisAngle(eixoZ, Math.sin(tempoSeg * 0.9 + i * 2) * 0.025);
         m.compose(
-          base.set(x, y - CONVES - CALADO_JANGADA, z),
+          naCanoa
+            ? base.set(x, y - FUNDO_CANOA - CALADO_CANOA, z)
+            : base.set(x, y - CONVES - CALADO_JANGADA, z),
           balanco.premultiply(q).premultiply(inclinacao(this.superficie, x, z, 1.4)),
           um,
         );
-        this.jangadas.setMatrixAt(this.jangadas.count++, m);
+        barco.setMatrixAt(barco.count++, m);
       }
       if (anim === ACENDER_FOGO && d2 < 120 * 120) {
         // A fumaça sai do chão, na frente das mãos.
@@ -449,14 +543,20 @@ export class PessoasMesh {
         k,
         (i * 2.399) % 6.283,
         estado === CORRENDO ? 2 : estado === ANDANDO ? 1 : 0,
-        (this.debugPose >= 0 ? this.debugPose : estado === SENTADO ? 1 : estado === AGACHADO ? 2 : 0) +
+        (this.debugPose >= 0
+          ? this.debugPose
+          : estado === SENTADO || naCanoa
+            ? 1
+            : estado === AGACHADO
+              ? 2
+              : 0) +
           4 * carga,
         anim,
       );
       const idade = ap[a + 11];
       at.iCorpo.setXYZW(
         k,
-        ap[a + 10],
+        ap[a + 10] + 2 * (ap[a + 12] || 0),
         Math.max(0, 1 - idade / 15),
         Math.min(1, Math.max(0, (idade - 45) / 25)),
         (this.uids[i] * 0.6180339) % 1,
@@ -477,7 +577,8 @@ export class PessoasMesh {
     this.perto.enviar();
     this.longe.enviar();
     this.vulto.enviar();
-    this.jangadas.instanceMatrix.needsUpdate = true;
+    for (const l of levadas) l.instanceMatrix.needsUpdate = true;
+    for (const l of this.cargas.values()) l.instanceMatrix.needsUpdate = true;
     this.sombras.count = nMesh;
     this.sombras.instanceMatrix.needsUpdate = true;
     this.pontos.geometry.setDrawRange(0, nPontos);

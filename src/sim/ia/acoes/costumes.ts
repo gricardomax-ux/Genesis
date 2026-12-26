@@ -86,7 +86,7 @@ function quer(s: Simulacao, i: number, b: Bem): number {
     case Bem.Ferramenta:
       return p.ferramenta[i] ? 0 : 0.8;
     case Bem.Cobre:
-      return p.lamina[i] !== Lamina.Cobre && p.idade[i] >= 14 ? 0.6 : 0;
+      return p.lamina[i] < Lamina.Cobre && p.idade[i] >= 14 ? 0.6 : 0;
     case Bem.Roupa:
       return p.posses[i * N_FEITOS + b] > 0 ? 0 : s.estacao === 'Inverno' || p.calor[i] < 50 ? 0.9 : 0.4;
     default:
@@ -101,7 +101,7 @@ function usarBem(s: Simulacao, i: number, b: Bem, pratica: number): void {
   p.posses[i * N_FEITOS + b] = Math.max(p.posses[i * N_FEITOS + b], dura);
   if (b === Bem.Ferramenta || b === Bem.Cobre) {
     p.ferramenta[i] = p.sabe(i, K.Lanca) ? 2 : 1;
-    if (b === Bem.Cobre) p.lamina[i] = Lamina.Cobre;
+    if (b === Bem.Cobre) p.lamina[i] = Math.max(p.lamina[i], Lamina.Cobre);
   }
 }
 

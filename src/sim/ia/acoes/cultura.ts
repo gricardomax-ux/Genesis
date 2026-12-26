@@ -33,7 +33,12 @@ export const ritual: DefAcao = {
     const fe = p.traco(i, T.Fe);
     const espiritos = p.crenca(i, C.Espiritos) + p.crenca(i, C.Deus) * 0.8 + p.crenca(i, C.CeuFala) * 0.4;
     if (espiritos < 0.15 && !p.sabe(i, K.Ritual)) return IMPOSSIVEL;
-    const juntos = c.acoes[Acao.Ritual] * 0.12 * (0.5 + p.traco(i, T.Conformismo));
+    // A roda chama, mas não prende: quem já se sentiu em paz volta para o que tem de fazer.
+    const juntos =
+      Math.min(4, c.acoes[Acao.Ritual]) *
+      0.12 *
+      (0.5 + p.traco(i, T.Conformismo)) *
+      Math.min(1, falta(p.sentido[i]) * 1.8);
     // Medo, tristeza e tempos ruins aproximam as pessoas dos espíritos.
     const aflicao = p.medo[i] * 0.3 + p.tristeza[i] * 0.4 + (s.estacao === 'Inverno' ? 0.1 : 0);
     return (

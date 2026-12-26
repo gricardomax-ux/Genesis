@@ -296,6 +296,146 @@ function javali(): THREE.BufferGeometry {
   return juntar(l);
 }
 
+/** Cabra selvagem: baixa, de chifres curvos para trás, barbicha e rabo curto em pé. */
+function cabra(): THREE.BufferGeometry {
+  const pelo = '#a48a68';
+  const escuro = '#574534';
+  const claro = '#dccbb0';
+  const E: [number, number] = [0.72, 0.32];
+  const l = [
+    peca(
+      moldar(
+        tubo(
+          [
+            [0, 0.68, -0.48, 0.06, 0.08],
+            [0, 0.68, -0.38, 0.14, 0.17],
+            [0, 0.63, -0.12, 0.185, 0.21],
+            [0, 0.64, 0.12, 0.17, 0.2],
+            [0, 0.69, 0.3, 0.13, 0.17],
+            [0, 0.74, 0.4, 0.08, 0.1],
+          ],
+          10,
+        ),
+        // Pelo mais comprido na barriga.
+        (v) => void (v.y -= v.y < 0.5 ? Math.abs(Math.sin(v.z * 21 + v.x * 9)) * 0.03 : 0),
+      ),
+      pelo,
+    ),
+    peca(bola([0, 0.845, -0.05], [0.035, 0.018, 0.36], 7), escuro),
+    peca(bola([0, 0.46, -0.24], [0.075, 0.07, 0.085], 8), '#c9a08c'),
+    peca(
+      tubo(
+        [
+          [0, 0.72, 0.28, 0.09, 0.13],
+          [0, 0.87, 0.42, 0.066, 0.09],
+          [0, 0.98, 0.49, 0.056, 0.066],
+        ],
+        8,
+      ),
+      pelo,
+      CABECA,
+      0,
+      ...E,
+    ),
+    peca(
+      tubo(
+        [
+          [0, 1.05, 0.43, 0.035, 0.035],
+          [0, 1.04, 0.5, 0.064, 0.068],
+          [0, 0.98, 0.61, 0.05, 0.054],
+          [0, 0.93, 0.71, 0.034, 0.036],
+          [0, 0.915, 0.74, 0.022, 0.022],
+        ],
+        8,
+      ),
+      pelo,
+      CABECA,
+      0,
+      ...E,
+    ),
+    peca(bola([0, 0.92, 0.738], [0.021, 0.016, 0.012], 5), '#2a1d17', CABECA, 0, ...E),
+    peca(
+      tubo(
+        [
+          [0, 0.91, 0.66, 0.02, 0.014],
+          [0, 0.83, 0.655, 0.017, 0.012],
+          [0, 0.76, 0.64, 0.003, 0.003],
+        ],
+        5,
+      ),
+      escuro,
+      CABECA,
+      0,
+      ...E,
+    ),
+    peca(
+      tubo(
+        [
+          [0, 0.72, -0.48, 0.028],
+          [0, 0.8, -0.55, 0.026],
+          [0, 0.84, -0.6, 0.006],
+        ],
+        5,
+      ),
+      claro,
+      PENDURADO,
+      0,
+      0.72,
+      -0.48,
+    ),
+    ...olhos(0.054, 1.04, 0.54, 0.012, E),
+    ...patas(
+      0.095,
+      [0.24, -0.32],
+      0.56,
+      (x, z, tras) => [
+        [x * 0.9, 0.62, z, 0.062, tras ? 0.1 : 0.075],
+        [x, 0.42, z + (tras ? 0.03 : 0), 0.04, tras ? 0.06 : 0.045],
+        [x, 0.27, z + (tras ? -0.045 : 0.008), 0.024, 0.028],
+        [x, 0.13, z + (tras ? -0.02 : 0), 0.018, 0.02],
+        [x, 0.04, z, 0.021, 0.023],
+      ],
+      escuro,
+      '#211914',
+      0.027,
+    ),
+  ];
+  for (const s of [-1, 1])
+    l.push(
+      peca(
+        tubo(
+          [
+            [s * 0.045, 1.06, 0.47, 0.016, 0.012],
+            [s * 0.12, 1.04, 0.45, 0.03, 0.012],
+            [s * 0.18, 1.0, 0.45, 0.004, 0.003],
+          ],
+          6,
+        ),
+        pelo,
+        CABECA,
+        0,
+        ...E,
+      ),
+      peca(
+        tubo(
+          [
+            [s * 0.03, 1.08, 0.49, 0.024],
+            [s * 0.05, 1.2, 0.46, 0.021],
+            [s * 0.085, 1.28, 0.36, 0.016],
+            [s * 0.12, 1.27, 0.25, 0.01],
+            [s * 0.14, 1.21, 0.18, 0.002],
+          ],
+          6,
+        ),
+        '#4b4036',
+        CABECA,
+        0,
+        ...E,
+      ),
+    );
+  return juntar(l);
+}
+
 /** Mamute já no tamanho real (~3,3 m na corcova), ou o elefante, sem pelo nem corcova e de orelhas grandes. */
 function mamute(elefante = false): THREE.BufferGeometry {
   const cor = (doMamute: string, doElefante: string) => (elefante ? doElefante : doMamute);
@@ -446,24 +586,20 @@ function mamute(elefante = false): THREE.BufferGeometry {
   return juntar(l);
 }
 
-/** Veado, javali e mamute abatidos, deitados de lado. */
+/** Veado, javali, mamute e cabra abatidos, deitados de lado. */
 export function geometriasMortas(): THREE.BufferGeometry[] {
-  return [cervo(), javali(), mamute()].map((g, k) => {
+  return [cervo(), javali(), mamute(), cabra()].map((g, k) => {
     g.deleteAttribute('membro');
     g.rotateZ(Math.PI / 2);
     g.computeBoundingBox();
     // A pata de cima cai um pouco: o corpo assenta no chão.
-    g.translate(g.boundingBox!.max.x / 2, -g.boundingBox!.min.y - 0.03 * (k + 1), 0);
+    g.translate(g.boundingBox!.max.x / 2, -g.boundingBox!.min.y - 0.03 * (k === 3 ? 1 : k + 1), 0);
     return g;
   });
 }
 
-/** Bicho novo e sem galhada, para o curral. */
-export function geometriaCria(): THREE.BufferGeometry {
-  const g = javali();
-  g.scale(0.85, 0.85, 0.85);
-  return g;
-}
+/** A cabra do curral. */
+export const geometriaCria = cabra;
 
 function material(): THREE.MeshLambertMaterial {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -535,7 +671,7 @@ function material(): THREE.MeshLambertMaterial {
   return mat;
 }
 
-/** Cervos, javalis, mamutes e elefantes (um InstancedMesh por espécie), com passos e pose de pastar. */
+/** Cervos, javalis, mamutes, cabras e elefantes (um InstancedMesh por espécie), com passos e pose de pastar. */
 export class AnimaisMesh {
   readonly grupo = new THREE.Group();
   private readonly malhas: THREE.InstancedMesh[];
@@ -546,14 +682,14 @@ export class AnimaisMesh {
   private readonly s = new THREE.Vector3();
   private readonly eixo = new THREE.Vector3(0, 1, 0);
   /** Metros por ciclo de passada de cada espécie. */
-  private readonly passada = [1.5, 1.0, 3.2, 3.2];
+  private readonly passada = [1.5, 1.0, 3.2, 0.95, 3.2];
   private dados: Float32Array = new Float32Array(0);
   /** Estado na tela, por espaço do animal: x, z, rumo, passada, velocidade, já visto. */
   private readonly tela = new Float32Array(MAX_ANIMAIS * 6);
 
   constructor(private readonly altura: (x: number, z: number) => number) {
     const mat = material();
-    this.malhas = [cervo(), javali(), mamute(), mamute(true)].map((g) => {
+    this.malhas = [cervo(), javali(), mamute(), cabra(), mamute(true)].map((g) => {
       const at = new THREE.InstancedBufferAttribute(new Float32Array(NA_TELA * 4), 4);
       at.setUsage(THREE.DynamicDrawUsage);
       g.setAttribute('iAndar', at);
@@ -579,7 +715,7 @@ export class AnimaisMesh {
 
   /** Leva cada bicho suavemente até onde a simulação diz e anima os passos pela distância andada. */
   desenhar(dt: number): void {
-    const n = [0, 0, 0, 0];
+    const n = [0, 0, 0, 0, 0];
     const puxa = 1 - Math.exp(-dt * 7);
     const t = this.tela;
     for (let k = 0; k < this.dados.length; k += CAMPOS) {

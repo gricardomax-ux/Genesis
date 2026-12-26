@@ -28,7 +28,7 @@ import { Rng } from '../shared/rng';
 import { dataDoTempo, SEGUNDOS_POR_ANO, SEGUNDOS_POR_DIA } from '../shared/calendario';
 import type { ConfigMundo, DadosCenario, DadosTerreno } from '../shared/tipos';
 import type { DescobertaVista, DetalhesPessoa, EventoVisto, RelacaoVista } from '../shared/protocolo';
-import { Anim, LEVANDO } from '../shared/anim';
+import { Anim, LEVANDO, PUXANDO } from '../shared/anim';
 import {
   CAMPOS_APARENCIA,
   CAMPOS_QUADRO,
@@ -46,6 +46,7 @@ import { Recursos } from './mundo/recursos';
 import { Animais } from './mundo/animais';
 import {
   Construcoes,
+  ehBarco,
   RAIO_CERCA,
   MAIOR_RAIO,
   RAIO_CONSTRUCAO,
@@ -63,12 +64,19 @@ import {
   Visual,
 } from './pessoas/pessoas';
 import { GeradorNomes } from './pessoas/nomes';
-import { cabeloPorIdade, escalaPorIdade, gerarAparencia } from './pessoas/aparencia';
+import { cabeloPorIdade, corDoPano, escalaPorIdade, gerarAparencia } from './pessoas/aparencia';
 import { gerarTracos, herdarTracos, N_TRACOS, T, TRACOS_DE_CRIACAO } from './pessoas/tracos';
 import { C, CRENCAS_BASICAS, RegistroCrencas } from './cultura/crencas';
 import { efeitosDiarios, type DefIdeia } from './cultura/ideias';
 import { oQueViram } from './cultura/experimentos';
-import { CHANCE_INICIAL, CONHECIMENTOS, K, N_CONHECIMENTOS } from './cultura/conhecimentos';
+import {
+  CHANCE_INICIAL,
+  CONHECIMENTOS,
+  K,
+  N_CONHECIMENTOS,
+  PALAVRAS,
+  somarSaber,
+} from './cultura/conhecimentos';
 import { Diario, type TipoEvento } from './social/diario';
 import { Estatisticas } from './social/estatisticas';
 import { surgirPovos } from './social/povos';
@@ -107,7 +115,9 @@ import { ACOES } from './ia/acoes';
 import { conduzir, type Encarnado, morrerEncarnado, vivePorSi } from './encarnar';
 import type { MorteNoCorpo } from '../shared/encarnar';
 import { marcarFeita, obraDaOrdem, type Ordem, ordemVista, passoOrdens, seguirOrdem } from './ia/ordens';
-import { animDoTrabalho, materialNasMaos } from './ia/oficio';
+import { gastarPanos } from './ia/acoes/oficina';
+import { animDoTrabalho, materialNasMaos, pegarCarrinho, Tarefa } from './ia/oficio';
+import { oQuePuxa, puxando, recolherPuxados, sePuxa } from './ia/puxar';
 import { Modo, alvoValido, fazerAqui, irAPessoa, terminar } from './ia/util';
 import {
   FALAS_IDEIA,
@@ -225,6 +235,9 @@ const FIRMES = new Set([
   TipoConstrucao.Totem,
   TipoConstrucao.Forno,
   TipoConstrucao.Esteira,
+  TipoConstrucao.Tear,
+  TipoConstrucao.Moenda,
+  TipoConstrucao.Poco,
 ]);
 const SEM_TERRENO: DadosTerreno = {
   n: 2,
@@ -233,6 +246,10 @@ const SEM_TERRENO: DadosTerreno = {
   biomas: new Uint8Array(4),
   aguaDoce: new Float32Array(4).fill(NaN),
 };
+
+/** O quanto a roça cresce: terra virada pelo arado dá mais, e a que alguém regou não sente o sol. */
+const viço = (terra: number, tempo: number): number =>
+  (terra & 15 ? 1.4 : 1) * (terra >> 4 ? Math.max(1, tempo) * 1.15 : tempo);
 
 export class Simulacao {
   readonly rng: Rng;
@@ -850,8 +867,7 @@ export class Simulacao {
   /** Quantas pessoas do povo sabem cada coisa. */
   saberDoGrupo(g: number): Uint16Array {
     const n = new Uint16Array(N_CONHECIMENTOS);
-    for (const i of this.membros[g] ?? [])
-      for (let k = 0; k < N_CONHECIMENTOS; k++) if (this.pessoas.conheceBits[i] & (1 << k)) n[k]++;
+    for (const i of this.membros[g] ?? []) somarSaber(this.pessoas.conheceBits, i, n);
     return n;
   }
 
@@ -934,6 +950,7 @@ export class Simulacao {
       this.dtConstrucoes = 0;
       this.listarRocas();
       recolherJangadas(this);
+      recolherPuxados(this);
       passoAtaques(this);
       passoOrdens(this);
     }
@@ -1016,7 +1033,8 @@ export class Simulacao {
     const idade = p.idade[i];
     let alvo = (CALOR_ESTACAO[this.estacao] ?? 60) - (this.ehNoite ? 25 : 0);
     alvo += this.calorDoLugar;
-    if (p.sabe(i, K.Roupa)) alvo += 20;
+    const vestido = p.sabe(i, K.Roupa) || p.tecido[i] > 0;
+    if (vestido) alvo += p.tecido[i] > 0 ? 25 : 20;
     if (dormindo) {
       const g = this.grupos[p.bando[i]];
       if (g && Math.abs(dx(p.x[i], p.z[i], g.x, g.z)) < 30 && Math.abs(g.z - p.z[i]) < 30) {
@@ -1031,7 +1049,7 @@ export class Simulacao {
     if (fogoPerto) alvo = Math.max(alvo, 95);
     this.calorAlvo[i] = Math.min(100, alvo);
     this.vizinhosPerto[i] = Math.min(255, this.gradePessoas.consultar(p.x[i], p.z[i], 10, this.bufTemp) - 1);
-    const velCalor = (p.sabe(i, K.Roupa) ? 20 : 40) * porDia * 4;
+    const velCalor = (vestido ? 20 : 40) * porDia * 4;
     p.calor[i] += Math.max(-velCalor, Math.min(velCalor * 2, this.calorAlvo[i] - p.calor[i]));
 
     const adulto = idade >= 16;
@@ -1243,6 +1261,7 @@ export class Simulacao {
     if (r === ResultadoPasso.Chegou) {
       const def = ACOES[p.acao[i]];
       p.visual[i] = Visual.Parado;
+      if (p.tarefa[i] === Tarefa.PegarCarrinho && p.acao[i] !== Acao.Plantar) return pegarCarrinho(this, i);
       if (def.chegar) def.chegar(this, i);
       else fazerAqui(this, i, this.rng.entre(8, 20));
       // Já mostra a postura no mesmo tick em que chega.
@@ -1470,6 +1489,21 @@ export class Simulacao {
       return TipoConstrucao.Celeiro;
     if (gente >= 5 && p.sabe(i, K.Jangada) && ha(TipoConstrucao.Jangada, RAIO_JANGADA) < (gente > 40 ? 2 : 1))
       if (lugarDaJangada(this, g)) return TipoConstrucao.Jangada;
+    if (
+      gente >= 5 &&
+      p.sabe(i, K.Canoa) &&
+      !ha(TipoConstrucao.Canoa, RAIO_JANGADA) &&
+      lugarDaJangada(this, g)
+    )
+      return TipoConstrucao.Canoa;
+    const falta = (k: K, t: TipoConstrucao, quantos = 1) => p.sabe(i, k) && ha(t, 60) < quantos;
+    if (fixo && falta(K.Moer, TipoConstrucao.Moenda, gente > 30 ? 2 : 1)) return TipoConstrucao.Moenda;
+    if (falta(K.Poco, TipoConstrucao.Poco) && fixo && this.campoAgua.distanciaEm(grupo.x, grupo.z) > 30)
+      return TipoConstrucao.Poco;
+    if (gente >= 5 && falta(K.Tear, TipoConstrucao.Tear, gente > 40 ? 2 : 1)) return TipoConstrucao.Tear;
+    if (gente >= 5 && falta(K.Roda, TipoConstrucao.Carrinho, gente > 30 ? 2 : 1))
+      return TipoConstrucao.Carrinho;
+    if (fixo && falta(K.Arado, TipoConstrucao.Arado, gente > 40 ? 2 : 1)) return TipoConstrucao.Arado;
     if (gente >= 5 && p.sabe(i, K.Forno) && !ha(TipoConstrucao.Forno, 48)) return TipoConstrucao.Forno;
     // Cerca: porque a terra tem dono, ou porque já vieram atacar.
     const atacado = this.tempo - grupo.ataqueSofrido < 2 * SEGUNDOS_POR_ANO;
@@ -1510,7 +1544,7 @@ export class Simulacao {
     c.perto(x, z, raio + MAIOR_RAIO, (k, d2) => {
       const t = c.tipo[k];
       if (k === menos || t === TipoConstrucao.Corpo || t === TipoConstrucao.Cerca) return;
-      if (t === TipoConstrucao.ArvoreCaida || t === TipoConstrucao.Carcaca) return;
+      if (t === TipoConstrucao.ArvoreCaida || t === TipoConstrucao.Carcaca || sePuxa(t)) return;
       if (t === TipoConstrucao.Obra && c.aux[k] === TipoConstrucao.Cerca) return;
       if (Math.sqrt(d2) < (raio + c.raioDe(k)) * 0.95) livre = false;
     });
@@ -1528,7 +1562,7 @@ export class Simulacao {
     obraDaOrdem(this, c.uid[k], c.tipo[k]);
     if (c.tipo[k] === TipoConstrucao.Totem)
       this.evento('outro', `${nomeCom(grupo, 'O')} ergueu um totem para os espíritos.`, [c.uid[k]]);
-    if (c.tipo[k] === TipoConstrucao.Jangada && !lancarNaAgua(this, k)) return c.remover(k);
+    if (ehBarco(c.tipo[k]) && !lancarNaAgua(this, k)) return c.remover(k);
     if (c.tipo[k] === TipoConstrucao.Celeiro) {
       const pilha = c.maisProxima(TipoConstrucao.Pilha, grupo.x, grupo.z, 48, doGrupo);
       if (pilha >= 0) {
@@ -1908,22 +1942,22 @@ export class Simulacao {
   /** Atualiza o que ainda é conhecido por alguém vivo; o que ninguém mais sabe se perde. */
   private conferirEsquecidos(): void {
     const p = this.pessoas;
-    let bits = 0;
+    const bits = new Uint32Array(PALAVRAS);
     let costumes = 0;
     for (let i = 0; i < p.usados; i++)
       if (p.vivo[i]) {
-        bits |= p.conheceBits[i];
+        for (let w = 0; w < PALAVRAS; w++) bits[w] |= p.conheceBits[i * PALAVRAS + w];
         costumes |= p.segue[i];
       }
     const m = this.multidao;
     for (let q = 0; q < m.usados; q++)
       if (m.uid[q]) {
-        bits |= m.sabe[q];
+        for (let w = 0; w < PALAVRAS; w++) bits[w] |= m.sabe[q * PALAVRAS + w];
         costumes |= m.segue[q];
       }
     for (const k of [...this.descobertos]) {
       const co = k - BASE_COSTUME;
-      if (co >= 0 ? costumes & (1 << co) : bits & (1 << k)) continue;
+      if (co >= 0 ? costumes & (1 << co) : bits[k >> 5] & (1 << (k & 31))) continue;
       this.descobertos.delete(k);
       this.linhaDoTempo.push({ k, tempo: this.tempo, uid: 0, nome: '', grupo: '', tipo: 'esquecido' });
       if (co >= 0) {
@@ -1953,15 +1987,14 @@ export class Simulacao {
       if (!p.vivo[i]) continue;
       vivos++;
       contarCostumes(p.segue[i], p.idade[i] >= 12);
-      const b = p.conheceBits[i];
-      for (let k = 0; k < N_CONHECIMENTOS; k++) if (b & (1 << k)) conta[k]++;
+      somarSaber(p.conheceBits, i, conta);
     }
     const m = this.multidao;
     for (let q = 0; q < m.usados; q++) {
       if (!m.uid[q]) continue;
       vivos++;
       contarCostumes(m.segue[q], this.tempo - m.nasc[q] >= 12 * SEGUNDOS_POR_ANO);
-      for (let k = 0; k < N_CONHECIMENTOS; k++) if (m.sabe[q] & (1 << k)) conta[k]++;
+      somarSaber(m.sabe, q, conta);
     }
     return this.linhaDoTempo.map((d) => ({
       nome: d.k >= BASE_COSTUME ? COSTUMES[d.k - BASE_COSTUME].nome : CONHECIMENTOS[d.k].nome,
@@ -2391,7 +2424,7 @@ export class Simulacao {
       )
         continue;
       const g = this.grupos[c.grupo[k]];
-      const longe = t === TipoConstrucao.Jangada ? RAIO_JANGADA + 20 : 70;
+      const longe = ehBarco(t) ? RAIO_JANGADA + 20 : 70;
       const emUso =
         g?.ativo && Math.abs(dx(g.x, g.z, c.x[k], c.z[k])) < longe && Math.abs(c.z[k] - g.z) < longe;
       if (!emUso && this.rng.chance(1 / 45)) c.remover(k);
@@ -2400,6 +2433,7 @@ export class Simulacao {
 
   /** Uma vez por dia: roças crescem, currais dão carne, armadilhas pegam bichos, potes guardam comida. */
   private rotinaNeolitica(): void {
+    gastarPanos(this);
     const c = this.construcoes;
     const p = this.pessoas;
     const fator: Record<string, number> = { Primavera: 1.2, Verão: 1, Outono: 0.8, Inverno: 0 };
@@ -2428,8 +2462,13 @@ export class Simulacao {
         c.valor[k] = Math.min(
           ROCA_CHEIA,
           c.valor[k] +
-            (semCuidado < 2 ? 40 : 10) * (fator[this.estacao] ?? 1) * this.crescimentoEm(c.x[k], c.z[k]),
+            (semCuidado < 2 ? 40 : 10) *
+              (fator[this.estacao] ?? 1) *
+              viço(c.acabamento[k], this.crescimentoEm(c.x[k], c.z[k])),
         );
+        // Um dia a menos de terra virada e de terra molhada.
+        const [arada, molhada] = [c.acabamento[k] & 15, c.acabamento[k] >> 4];
+        c.acabamento[k] = Math.max(0, arada - 1) | (Math.max(0, molhada - 1) << 4);
         // Deu certo! Quem plantou de tentativa vê a comida brotar e entende de verdade.
         if (c.valor[k] >= 120) {
           const autor = p.indiceDoUid(c.uid[k]);
@@ -2525,7 +2564,10 @@ export class Simulacao {
       if (p.vivo[i]) {
         // O gesto e, junto, o material nas mãos (ver shared/anim.ts).
         const a = this.animDe(i);
-        out[o + 4] = a + LEVANDO * materialNasMaos(this, i, a);
+        out[o + 4] =
+          a +
+          LEVANDO * materialNasMaos(this, i, a) +
+          (p.veiculo[i] ? PUXANDO * oQuePuxa(puxando(this, i)) : 0);
       }
     }
     // Líderes levam a cor do povo, para serem achados de longe.
@@ -2562,6 +2604,9 @@ export class Simulacao {
       case Acao.Juntar:
       case Acao.Experimentar:
       case Acao.Fundir:
+      case Acao.Fiar:
+      case Acao.Tecer:
+      case Acao.Moer:
       case Acao.FazerBem:
         return animDoTrabalho(this, i);
       case Acao.Cacar:
@@ -2599,7 +2644,16 @@ export class Simulacao {
         return fazendo ? Anim.Beber : Anim.Nada;
       case Acao.PintarCaverna:
         return fazendo ? Anim.Pintar : Anim.Nada;
+      case Acao.Ordenhar:
+        return fazendo ? Anim.Ordenhar : Anim.Nada;
+      case Acao.Vestir:
+        return fazendo ? Anim.Cobrir : Anim.Nada;
+      case Acao.Regar:
+        if (p.tarefa[i] === Tarefa.Entregar) return fazendo ? Anim.Regar : Anim.Levar;
+        return fazendo ? Anim.Beber : Anim.Nada;
       case Acao.Plantar:
+        if (puxando(this, i) >= 0) return Anim.Puxar;
+        return fazendo ? Anim.Cavar : Anim.Nada;
       case Acao.Enterrar:
         return fazendo ? Anim.Cavar : Anim.Nada;
       case Acao.Brigar:
@@ -2627,11 +2681,12 @@ export class Simulacao {
       const o = i * CAMPOS_APARENCIA;
       const cabelo = cabeloPorIdade(a.cabelo, p.idade[i]);
       out.set(a.pele, o);
-      out.set(a.roupa, o + 3);
+      out.set(p.tecido[i] > 0 ? corDoPano(p.uid[i], p.sabe(i, K.Pintura)) : a.roupa, o + 3);
       out.set(cabelo, o + 6);
       out[o + 9] = escalaPorIdade(p.idade[i], a.altura);
       out[o + 10] = p.sexo[i];
       out[o + 11] = p.idade[i];
+      out[o + 12] = p.tecido[i] > 0 ? 1 : 0;
       uids[i] = p.uid[i];
     }
     return { dados: out, uids };

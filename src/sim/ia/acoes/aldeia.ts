@@ -3,12 +3,20 @@ import type { Simulacao } from '../../simulacao';
 import { Acao, Fase, Visual } from '../../pessoas/pessoas';
 import { T } from '../../pessoas/tracos';
 import { C } from '../../cultura/crencas';
-import { K, N_CONHECIMENTOS } from '../../cultura/conhecimentos';
+import { K, N_CONHECIMENTOS, passaFacil } from '../../cultura/conhecimentos';
 import { podeAprender } from '../../cultura/descobertas';
 import { TipoConstrucao } from '../../mundo/construcoes';
 import { SEGUNDOS_POR_ANO, SEGUNDOS_POR_DIA } from '../../../shared/calendario';
 import { ajustarRelacaoGrupos, nomeCom, relacaoGrupos, saoAliados } from '../../social/grupos';
-import { type Bem, chaveGrupos, estoqueDoGrupo, NOMES_BENS } from '../../social/aldeias';
+import {
+  type Bem,
+  CARGA_MINERIO,
+  chaveGrupos,
+  estoqueDoGrupo,
+  MINERIO,
+  NOMES_BENS,
+} from '../../social/aldeias';
+import { deposito, guardarNoMonte } from '../../obras';
 import {
   acabarGuerra,
   type Ataque,
@@ -52,6 +60,16 @@ function voltar(s: Simulacao, i: number): void {
 /** Mãos cheias para uma troca. */
 const CARGA = 60;
 
+/** Pedra de metal sai mesmo do monte de quem a leva. Falso se já não há. */
+function tirarMinerio(s: Simulacao, g: number, bem: Bem): boolean {
+  const m = MINERIO[bem];
+  if (!m) return true;
+  const d = deposito(s, g);
+  if (s.construcoes.quantos(d, m) < CARGA_MINERIO) return false;
+  s.construcoes.mexer(d, m, -CARGA_MINERIO);
+  return true;
+}
+
 /** O que chega a um povo muda a vida dele de verdade. */
 function receberBem(s: Simulacao, g: number, bem: Bem, viajante: number, quanto = CARGA): void {
   const p = s.pessoas;
@@ -59,7 +77,8 @@ function receberBem(s: Simulacao, g: number, bem: Bem, viajante: number, quanto 
   if (bem === 'comida') {
     const pilha = s.pilhaDoGrupo(g, true);
     if (pilha >= 0) s.construcoes.valor[pilha] += quanto;
-  } else if (bem === 'pedra') {
+  } else if (MINERIO[bem]) guardarNoMonte(s, g, MINERIO[bem], CARGA_MINERIO);
+  else if (bem === 'pedra') {
     let n = 3;
     for (const j of s.membros[g]) {
       if (n <= 0) break;
@@ -92,7 +111,8 @@ function trocarSaber(s: Simulacao, i: number, g: number): void {
     if (!s.rng.chance(0.3 + p.traco(aluno, T.Abertura) * 0.3)) continue;
     const novos: number[] = [];
     for (let k = 0; k < N_CONHECIMENTOS; k++)
-      if (p.sabe(mestre, k) && !p.sabe(aluno, k) && podeAprender(s, aluno, k)) novos.push(k);
+      if (p.sabe(mestre, k) && !p.sabe(aluno, k) && podeAprender(s, aluno, k))
+        if (passaFacil(k) === 1 || s.rng.chance(passaFacil(k))) novos.push(k);
     if (novos.length)
       s.aprenderConhecimento(
         aluno,
@@ -144,6 +164,7 @@ export const trocar: DefAcao = {
       s.construcoes.valor[pilha] -= CARGA;
       p.carregando[i] += CARGA;
     }
+    if (!tirarMinerio(s, g, negocio.leva)) return false;
     const chave = chaveGrupos(g, negocio.com);
     s.trocas.set(chave, { n: s.trocas.get(chave)?.n ?? 0, ultima: s.tempo });
     s.viagens.set(p.uid[i], negocio);
@@ -170,7 +191,7 @@ export const trocar: DefAcao = {
       const v = pilha >= 0 ? Math.min(CARGA, s.construcoes.valor[pilha]) : 0;
       if (pilha >= 0) s.construcoes.valor[pilha] -= v;
       p.carregando[i] += v;
-    } else receberBem(s, g, negocio.traz, i);
+    } else if (tirarMinerio(s, outro.id, negocio.traz)) receberBem(s, g, negocio.traz, i);
     const chave = chaveGrupos(g, outro.id);
     const n = (s.trocas.get(chave)?.n ?? 0) + 1;
     s.trocas.set(chave, { n, ultima: s.tempo });

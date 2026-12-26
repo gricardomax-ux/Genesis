@@ -1,7 +1,7 @@
 /**
  * As texturas de tudo o que existe no mundo, todas feitas por código e guardadas numa pilha só: uma
  * camada por material. Cada ponto da tela lê a pilha uma única vez e recebe claro-escuro, variação
- * de tom e relevo, então ter vinte e dois materiais custa o mesmo que ter um.
+ * de tom e relevo, então ter muitos materiais custa o mesmo que ter um.
  */
 import * as THREE from 'three';
 import { Rng } from '../shared/rng';
@@ -30,12 +30,14 @@ export const enum Tx {
   Malaquita,
   Carvao,
   Metal,
+  Pano,
+  Tijolo,
 }
-export const N_TX = 22;
+export const N_TX = 24;
 /** Metros que uma volta da imagem cobre em cada material. */
 const TAMANHO = [
   2, 1.1, 1.3, 0.8, 0.5, 0.9, 1.1, 1.9, 1.4, 1.2, 0.7, 1.6, 0.7, 0.7, 1.5, 0.35, 2.2, 1.6, 0.4, 0.5, 0.35,
-  0.5,
+  0.5, 0.16, 0.92,
 ];
 
 const N = 256;
@@ -486,6 +488,47 @@ const RECEITAS: ((r: Rng) => Camada)[] = [
       luz: (k) => 0.2 + passa(0.1, 0.9, borda[k]) * 0.4 + (mancha[k] - 0.5) * 0.3 + risco[k] * 0.1,
       tom: (k) => 0.3 + passa(0.35, 0.6, mancha[k]) * 0.65,
       forca: 3,
+    };
+  },
+  // Pano: um fio por cima, outro por baixo, com a grossura irregular de quem fia à mão.
+  (r) => {
+    const grosso = nuvem(r, 16, 16, 2);
+    const F = 16;
+    const alto = mapa((k) => {
+      const x = ((k % N) / N) * F;
+      const y = (Math.floor(k / N) / N) * F;
+      const cruza = (Math.floor(x) + Math.floor(y)) % 2 ? 1 : -1;
+      const [u, v] = [(x % 1) * 2 - 1, (y % 1) * 2 - 1];
+      const urdume =
+        Math.sqrt(Math.max(0, 1 - (u * 1.12) ** 2)) * (0.7 + 0.3 * cruza * Math.cos((v * Math.PI) / 2));
+      const trama =
+        Math.sqrt(Math.max(0, 1 - (v * 1.12) ** 2)) * (0.7 - 0.3 * cruza * Math.cos((u * Math.PI) / 2));
+      return Math.max(urdume, trama) * (0.8 + grosso[k] * 0.3);
+    });
+    return { alto, luz: (k) => 0.2 + alto[k] * 0.3, tom: (k) => 0.35 + grosso[k] * 0.35, forca: 3.4 };
+  },
+  // Tijolo: fiadas de barro queimado, cada uma de um tom, com a massa clara entre elas.
+  (r) => {
+    const { qual } = celulas(r, 8, 8);
+    const grao = nuvem(r, 22, 22, 4);
+    const [L, C] = [10, 4];
+    const alto = mapa((k) => {
+      const y = (Math.floor(k / N) / N) * L;
+      const x = ((k % N) / N) * C + (Math.floor(y) % 2) * 0.5;
+      const [u, v] = [Math.min(x % 1, 1 - (x % 1)) * 0.23, Math.min(y % 1, 1 - (y % 1)) * 0.092];
+      return passa(0.003, 0.0085, Math.min(u, v) + (grao[k] - 0.5) * 0.004) * (0.8 + grao[k] * 0.2);
+    });
+    const tijolo = (k: number) => {
+      const y = Math.floor((Math.floor(k / N) / N) * L);
+      const x = Math.floor(((k % N) / N) * C + (y % 2) * 0.5) % C;
+      const h = Math.sin((y * 7 + x) * 127.1) * 43758.5;
+      return h - Math.floor(h);
+    };
+    return {
+      alto,
+      luz: (k) => (alto[k] < 0.4 ? 0.62 : 0.26 + tijolo(k) * 0.16 + (grao[k] - 0.5) * 0.16),
+      tom: (k) => (alto[k] < 0.4 ? 0.1 : 0.45 + tijolo(k) * 0.5 + qual[k] * 0.05),
+      forca: 4,
     };
   },
 ];

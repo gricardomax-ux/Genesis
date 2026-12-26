@@ -8,7 +8,8 @@ import { C, CRENCAS_BASICAS } from '../cultura/crencas';
 import { TipoConstrucao } from '../mundo/construcoes';
 import { dist, leste } from '../mundo/geo';
 import { gerarAparencia } from '../pessoas/aparencia';
-import { MAX_CRENCAS } from '../pessoas/pessoas';
+import { usarPano } from '../ia/acoes/oficina';
+import { Lamina, MAX_CRENCAS } from '../pessoas/pessoas';
 import { herdarTracos, N_TRACOS, T } from '../pessoas/tracos';
 import type { Simulacao } from '../simulacao';
 import { recontarMembros } from '../social/grupos';
@@ -88,7 +89,7 @@ export function guardarPovo(s: Simulacao, g: number): Resumo {
     m.ultimoParto[q] = s.ultimoParto[i];
     m.parto[q] = p.gravidez[i] > 0 ? s.tempo + p.gravidez[i] * SEGUNDOS_POR_DIA : 0;
     m.paiBebe[q] = p.paiBebe[i];
-    m.sabe[q] = p.conheceBits[i];
+    m.guardarSaber(q, p, i);
     guardarCostumes(s, i, q);
     m.fichas[q] = fazerFicha(p, i);
     s.cama[i] = -1;
@@ -104,6 +105,8 @@ export function guardarPovo(s: Simulacao, g: number): Resumo {
 // ---------------------------------------------------------------------------
 // Trazer de volta
 // ---------------------------------------------------------------------------
+
+const temTear = (s: Simulacao, r: Resumo): boolean => r.gente.some((q) => s.multidao.sabeDe(q, K.Tear));
 
 /** Alguém da multidão ganha nome, rosto e jeito, e de agora em diante é essa pessoa. */
 function nascerDoResumo(s: Simulacao, r: Resumo, q: number, i: number): void {
@@ -132,9 +135,13 @@ function nascerDoResumo(s: Simulacao, r: Resumo, q: number, i: number): void {
     const f = (v + rng.normal() * (+id < CRENCAS_BASICAS.length && +id !== C.Deus ? 0.22 : 0.12)) * forca;
     if (Math.abs(f) > 0.12) p.definirCrenca(i, +id, f);
   }
-  for (let k = 0; k < N_CONHECIMENTOS; k++) if (m.sabe[q] & (1 << k)) p.aprender(i, k);
+  for (let k = 0; k < N_CONHECIMENTOS; k++) if (m.sabeDe(q, k)) p.aprender(i, k);
   if (idade >= 12 && p.sabe(i, K.Ferramenta) && rng.chance(0.7))
     p.ferramenta[i] = p.sabe(i, K.Lanca) && rng.chance(0.6) ? 2 : 1;
+  if (idade >= 14 && rng.chance(0.4))
+    p.lamina[i] = p.sabe(i, K.Bronze) ? Lamina.Bronze : p.sabe(i, K.Cobre) ? Lamina.Cobre : p.lamina[i];
+  // Num povo que tece, boa parte já se veste de pano.
+  if (idade >= 5 && temTear(s, r) && rng.chance(0.65)) usarPano(s, i, rng.real() * 0.9);
   p.mae[i] = m.mae[q];
   p.pai[i] = m.pai[q];
   const ano = Math.floor(m.nasc[q] / ANO) + 1;
@@ -167,7 +174,7 @@ function porNoMundo(s: Simulacao, r: Resumo, q: number, x: number, z: number): n
   if (f) {
     abrirFicha(p, i, f);
     // O que aprendeu enquanto ninguém via.
-    for (let k = 0; k < N_CONHECIMENTOS; k++) if (m.sabe[q] & (1 << k) && !p.sabe(i, k)) p.aprender(i, k);
+    for (let k = 0; k < N_CONHECIMENTOS; k++) if (m.sabeDe(q, k) && !p.sabe(i, k)) p.aprender(i, k);
   } else nascerDoResumo(s, r, q, i);
   trazerCostumes(s, m, q, i);
   p.parceiro[i] = m.par[q];
@@ -311,7 +318,7 @@ export function comPessoa<R>(s: Simulacao, q: number, f: (i: number) => R): R | 
   const i = porNoMundo(s, r, q, s.grupos[g].x, s.grupos[g].z);
   if (i < 0) return undefined;
   const v = f(i);
-  m.sabe[q] = p.conheceBits[i];
+  m.guardarSaber(q, p, i);
   guardarCostumes(s, i, q);
   m.fichas[q] = fazerFicha(p, i);
   p.sair(i);

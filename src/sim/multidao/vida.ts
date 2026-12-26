@@ -7,11 +7,13 @@
 import { SEGUNDOS_POR_ANO, SEGUNDOS_POR_DIA } from '../../shared/calendario';
 import { Co } from '../../shared/costumes';
 import { praticar } from '../cultura/costumes';
-import { CONHECIMENTOS, K, N_CONHECIMENTOS } from '../cultura/conhecimentos';
+import { CONHECIMENTOS, K, N_CONHECIMENTOS, passaFacil, somarSaber } from '../cultura/conhecimentos';
 import { MOTIVOS } from '../cultura/descobertas';
 import { TipoConstrucao } from '../mundo/construcoes';
 import { fertilidade } from '../mundo/terra-lugar';
-import { dist } from '../mundo/geo';
+import { dist, leste } from '../mundo/geo';
+import { metalDaRegiao, Rocha } from '../../shared/materiais';
+import { chaveDoPrimeiro } from '../ia/acoes/oficina';
 import { T } from '../pessoas/tracos';
 import type { Simulacao } from '../simulacao';
 import { chaveGrupos, deixarDeSerAldeia, virarAldeia } from '../social/aldeias';
@@ -94,17 +96,10 @@ const idadeDe = (s: Simulacao, q: number) => (s.tempo - s.multidao.nasc[q]) / AN
 function contarSaber(s: Simulacao, r: Resumo): Uint16Array {
   const n = new Uint16Array(N_CONHECIMENTOS);
   for (const q of r.gente) {
-    const b = s.multidao.sabe[q];
-    for (let k = 0; k < N_CONHECIMENTOS; k++) if (b & (1 << k)) n[k]++;
+    somarSaber(s.multidao.sabe, q, n);
   }
   return n;
 }
-
-const bits = (n: Uint16Array, minimo: number) => {
-  let b = 0;
-  for (let k = 0; k < N_CONHECIMENTOS; k++) if (n[k] >= minimo) b |= 1 << k;
-  return b;
-};
 
 // ---------------------------------------------------------------------------
 // Comida
@@ -114,8 +109,17 @@ const bits = (n: Uint16Array, minimo: number) => {
 function sustento(s: Simulacao, grupo: Grupo, saber: Uint16Array, n: number): number {
   const c = s.globo!.terra.clima(grupo.x, grupo.z);
   const sabem = (k: K) => Math.min(1, (saber[k] / Math.max(1, n)) * 1.5);
-  const caca = 300 + 60 * sabem(K.Lanca) + 60 * sabem(K.Arco) + 50 * sabem(K.Armadilha) + 40 * sabem(K.Pesca);
-  const roca = 520 * sabem(K.Agricultura) + 180 * sabem(K.Domesticacao) + 120 * sabem(K.Celeiro);
+  const caca =
+    300 +
+    60 * sabem(K.Lanca) +
+    60 * sabem(K.Arco) +
+    50 * sabem(K.Armadilha) +
+    40 * sabem(K.Pesca) +
+    15 * sabem(K.Canoa);
+  const roca =
+    520 * sabem(K.Agricultura) * (1 + 0.25 * sabem(K.Arado) + 0.15 * sabem(K.Rega) + 0.2 * sabem(K.Moer)) +
+    180 * sabem(K.Domesticacao) * (1 + 0.5 * sabem(K.Leite)) +
+    120 * sabem(K.Celeiro);
   return (caca + roca) * (0.25 + 0.75 * Math.min(1.2, fertilidade(c))) * (0.6 + 0.8 * s.config.abundancia);
 }
 
@@ -153,7 +157,7 @@ export function morrerNoResumo(s: Simulacao, q: number, causa: string): void {
     s.evento('morte', `${f.nome} (${Math.floor(idadeDe(s, q))} anos) morreu ${causa}.`, [uid]);
   }
   const r = m.resumos.get(grupo.id)!;
-  if (m.sabe[q] & (1 << K.Enterro) && r.obras && s.rng.chance(0.5)) {
+  if (m.sabeDe(q, K.Enterro) && r.obras && s.rng.chance(0.5)) {
     // Os túmulos mais velhos o mato cobre.
     if (r.obras.filter((o) => o.tipo === TipoConstrucao.Tumulo).length + r.fazer.length < 14)
       r.fazer.push(TipoConstrucao.Tumulo);
@@ -303,8 +307,6 @@ function levarFamilia(s: Simulacao, q: number, para: number): void {
 // Saber
 // ---------------------------------------------------------------------------
 
-const podeSaber = (b: number, k: number) => CONHECIMENTOS[k].requer.every((q) => b & (1 << q));
-
 /** Quem não sabe aprende vendo e sendo ensinado; quanto mais gente sabe, mais rápido. */
 function aprender(s: Simulacao, r: Resumo, dt: number): void {
   const { multidao: m, rng } = s;
@@ -315,12 +317,24 @@ function aprender(s: Simulacao, r: Resumo, dt: number): void {
     const ritmo = (0.5 + (2.6 * n[k]) / total) / (0.6 + CONHECIMENTOS[k].dificuldade);
     const chance = 1 - Math.exp(-ritmo * dt);
     for (const q of r.gente)
-      if (!(m.sabe[q] & (1 << k)) && idadeDe(s, q) >= 2 && podeSaber(m.sabe[q], k) && rng.chance(chance))
-        m.sabe[q] |= 1 << k;
+      if (!m.sabeDe(q, k) && idadeDe(s, q) >= 2 && m.podeAprender(q, k) && rng.chance(chance))
+        m.aprender(q, k);
   }
 }
 
 /** Uma cabeça boa, no momento certo, entende algo que ninguém do povo sabia. */
+/** O quanto o lugar ajuda a ter esta ideia: sem a pedra certa por perto, só quem ganha de fora chega lá. */
+function daqui({ x, z }: Grupo, k: K): number {
+  const pedra = k === K.Cobre ? Rocha.Malaquita : k === K.Bronze ? Rocha.Estanho : -1;
+  if (pedra < 0) return 1;
+  for (const d of [0, 450, 900])
+    for (let a = 0; a < (d ? 8 : 1); a++) {
+      const t = (a / 8) * Math.PI * 2;
+      if (metalDaRegiao(x + Math.sin(t) * d * leste(z), z + Math.cos(t) * d) === pedra) return 1;
+    }
+  return 0.1;
+}
+
 function descobrir(s: Simulacao, grupo: Grupo, r: Resumo, dt: number): void {
   const { multidao: m, rng } = s;
   const cabeca =
@@ -329,14 +343,18 @@ function descobrir(s: Simulacao, grupo: Grupo, r: Resumo, dt: number): void {
   const todos = contarSaber(s, r);
   for (let k = 0; k < N_CONHECIMENTOS; k++) {
     if (todos[k]) continue;
-    const podem = r.gente.filter((q) => idadeDe(s, q) >= 10 && podeSaber(m.sabe[q], k));
+    const podem = r.gente.filter((q) => idadeDe(s, q) >= 10 && m.podeAprender(q, k));
     if (!podem.length) continue;
-    const chance = 0.028 * Math.exp(-4 * CONHECIMENTOS[k].dificuldade) * podem.length * cabeca;
+    const chance =
+      (CONHECIMENTOS[k].raro ?? 0.028 * Math.exp(-4 * CONHECIMENTOS[k].dificuldade)) *
+      podem.length *
+      cabeca *
+      daqui(grupo, k);
     if (!rng.chance(1 - Math.exp(-chance * dt))) continue;
     const q = podem[rng.inteiro(0, podem.length - 1)];
     // Fez algo grande: ganha nome e história na mesma hora.
     comPessoa(s, q, (i) => s.aprenderConhecimento(i, k, MOTIVOS[k] ?? 'teve uma ideia', true));
-    if (k === K.Cobre) s.primeiroCobre.add(grupo.id);
+    s.primeiroCobre.add(chaveDoPrimeiro(grupo.id, k));
   }
 }
 
@@ -361,11 +379,9 @@ function conviver(s: Simulacao, grupo: Grupo, r: Resumo, dt: number, vizinhos: G
       const chance = 1 - Math.exp(-0.75 * perto * (1 + rel) * dt);
       const dele = !falta.length ? meu : outro ? contarSaber(s, outro) : s.saberDoGrupo(o.id);
       for (const k of falta) {
-        if (dele[k] < 2 || !rng.chance(chance)) continue;
-        const l = r.gente.filter(
-          (q) => idadeDe(s, q) >= 8 && !(m.sabe[q] & (1 << k)) && podeSaber(m.sabe[q], k),
-        );
-        if (l.length) m.sabe[l[rng.inteiro(0, l.length - 1)]] |= 1 << k;
+        if (dele[k] < 2 || !rng.chance(chance * passaFacil(k))) continue;
+        const l = r.gente.filter((q) => idadeDe(s, q) >= 8 && !m.sabeDe(q, k) && m.podeAprender(q, k));
+        if (l.length) m.aprender(l[rng.inteiro(0, l.length - 1)], k);
       }
       // Só troca com o vizinho o povo em que alguém gosta de trocar.
       const trocam = Math.min(1, ((grupo.seguem[Co.Troca] ?? 0) + (o.seguem[Co.Troca] ?? 0)) * 1.2);
@@ -549,7 +565,7 @@ function unir(s: Simulacao, grupo: Grupo, r: Resumo, dt: number, vizinhos: Grupo
 
 function construir(s: Simulacao, grupo: Grupo, r: Resumo, dt: number): void {
   const n = r.gente.length;
-  const sabe = bits(contarSaber(s, r), 1);
+  const sabe = contarSaber(s, r);
   const tem = inventario(s, grupo.id, r);
   const vezes = Math.min(4, Math.ceil(dt * 8 * (1 + n / 30)));
   for (let v = 0; v < vezes; v++) {

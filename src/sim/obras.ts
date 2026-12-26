@@ -18,9 +18,10 @@ import {
   Enfeite,
 } from '../shared/plano';
 import { limparLugar } from './mundo/arvores';
-import { NOMES_CONSTRUCAO, RAIO_CONSTRUCAO, TipoConstrucao } from './mundo/construcoes';
+import { ehBarco, NOMES_CONSTRUCAO, RAIO_CONSTRUCAO, TipoConstrucao } from './mundo/construcoes';
 import { dist, leste } from './mundo/geo';
 import { RAIO_JANGADA } from './ia/jangada';
+import { CARRINHO_LEVA, puxando } from './ia/puxar';
 import { caber, type Desejo, planejar, reforcar } from './planejar';
 import type { Simulacao } from './simulacao';
 
@@ -97,7 +98,7 @@ export function obrasDoGrupo(s: Simulacao, g: number): number[] {
   const c = s.construcoes;
   const l: number[] = [];
   c.doTipo(TipoConstrucao.Obra, grupo.x, grupo.z, RAIO_JANGADA, (k, d2) => {
-    if (c.grupo[k] === g && (d2 < RAIO_OBRA ** 2 || c.aux[k] === TipoConstrucao.Jangada)) l.push(k);
+    if (c.grupo[k] === g && (d2 < RAIO_OBRA ** 2 || ehBarco(c.aux[k]))) l.push(k);
   });
   return l.sort((a, b) => c.valor[b] - c.valor[a] || a - b);
 }
@@ -167,7 +168,7 @@ export function conferirObra(s: Simulacao, k: number): void {
 
 const SEM_ISSO: Partial<Record<number, RegExp>> = {
   [Parte.Base]: /pedra no pé|fiada de pedra/,
-  [Parte.Parede]: /^fez de (pedra|troncos|palha)/,
+  [Parte.Parede]: /^fez de (pedra|troncos|palha|tijolo)/,
   [Parte.Puxado]: /cômodo|varanda/,
   [Parte.Fogo]: /fogo dentro|chaminé/,
   [Parte.Chamine]: /chaminé/,
@@ -187,7 +188,7 @@ export function seguirSem(s: Simulacao, k: number, e: number): void {
         ? { base: 0 }
         : (parte === Parte.Parede && p.parede !== Parede.Tranca && p.parede !== Parede.Barro) ||
             parte === Parte.Barro
-          ? { parede: Parede.Tranca }
+          ? { parede: p.parede === Parede.Tijolo ? Parede.Barro : Parede.Tranca }
           : parte === Parte.Puxado
             ? { anexos: 0, varanda: 0 }
             : parte === Parte.Fogo
@@ -433,6 +434,13 @@ const ARTIGO = [
   '',
   'a jangada',
   'o forno',
+  '',
+  'o tear',
+  'a pedra de moer',
+  'o poço',
+  'o carrinho',
+  'o arado',
+  'a canoa',
 ];
 /** "uma cabana", "um abrigo". */
 export const umaObra = (tipo: number): string => aObra(tipo).replace(/^a /, 'uma ').replace(/^o /, 'um ');
@@ -553,6 +561,9 @@ export function noAcampamento(s: Simulacao, i: number, raio: number): boolean {
 /** Quanto a pessoa leva de um material por viagem. */
 export function cabeNaMao(s: Simulacao, i: number, m: number, cesto: boolean): number {
   const d = MATERIAIS[m];
-  const v = d.leva * (cesto && d.noCesto ? 1.6 : 1) * (s.pessoas.idade[i] < 14 ? 0.5 : 1);
+  const v =
+    d.leva *
+    (puxando(s, i) === TipoConstrucao.Carrinho ? CARRINHO_LEVA : cesto && d.noCesto ? 1.6 : 1) *
+    (s.pessoas.idade[i] < 14 ? 0.5 : 1);
   return Math.max(1, Math.round(v));
 }

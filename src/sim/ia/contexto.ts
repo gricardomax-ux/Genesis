@@ -1,5 +1,6 @@
 import type { Simulacao } from '../simulacao';
 import { Acao, Fase, N_ACOES } from '../pessoas/pessoas';
+import { saberAMais } from '../cultura/conhecimentos';
 import { C } from '../cultura/crencas';
 
 /** Raio da percepção de cada pessoa, em metros. */
@@ -52,7 +53,6 @@ export class Contexto {
     let piorFome = 101;
     let maisComida = 15;
     let medoMax = 0.5;
-    const meus = p.conheceBits[i];
     for (let k = 0; k < this.n; k++) {
       const j = this.viz[k];
       if (j === i) continue;
@@ -122,18 +122,12 @@ export class Contexto {
       }
       // Ensinar e aprender: compara o que cada um sabe (bits).
       if (this.aprendiz < 0 && (familia || afeto > 0.1)) {
-        const ensinavel = meus & ~p.conheceBits[j];
-        if (ensinavel) {
-          this.aprendiz = j;
-          this.conhecimentoParaEnsinar = 31 - Math.clz32(ensinavel & -ensinavel);
-        }
+        const k = saberAMais(p.conheceBits, i, j);
+        if (k >= 0) [this.aprendiz, this.conhecimentoParaEnsinar] = [j, k];
       }
       if (this.mestre < 0) {
-        const novo = p.conheceBits[j] & ~meus;
-        if (novo) {
-          this.mestre = j;
-          this.conhecimentoParaAprender = 31 - Math.clz32(novo & -novo);
-        }
+        const k = saberAMais(p.conheceBits, j, i);
+        if (k >= 0) [this.mestre, this.conhecimentoParaAprender] = [j, k];
       }
     }
   }

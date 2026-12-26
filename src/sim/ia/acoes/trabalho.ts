@@ -10,7 +10,7 @@ import { type Desejo, nomeDaNovidade, planoAmpliado } from '../../planejar';
 import { casaDaCama, lugarDaPorta } from './sobrevivencia';
 import { K } from '../../cultura/conhecimentos';
 import { experiencia } from '../../cultura/descobertas';
-import { TipoConstrucao } from '../../mundo/construcoes';
+import { ehBarco, TipoConstrucao } from '../../mundo/construcoes';
 import { dist, leste, rumoAte } from '../../mundo/geo';
 import {
   abrirObra,
@@ -207,7 +207,7 @@ function irMarcar(s: Simulacao, i: number, tipo: TipoConstrucao): boolean {
   const g = s.grupos[p.bando[i]];
   p.alvoRecurso[i] = -100 - tipo;
   p.tarefa[i] = Tarefa.Marcar;
-  if (tipo === TipoConstrucao.Jangada) {
+  if (ehBarco(tipo)) {
     const l = lugarDaJangada(s, g.id);
     if (l) irPara(s, i, l[0], l[1], 1);
     return !!l;
@@ -466,7 +466,7 @@ function marcar(s: Simulacao, i: number, tipo: TipoConstrucao): number {
   const naCerca = tipo === TipoConstrucao.Cerca;
   const [x, z] = naCerca ? [g.x, g.z] : [p.x[i], p.z[i]];
   // De frente para o meio do acampamento, onde fica o fogo.
-  const agua = tipo === TipoConstrucao.Jangada ? s.beiraDaAgua(x, z) : null;
+  const agua = ehBarco(tipo) ? s.beiraDaAgua(x, z) : null;
   const rot = agua
     ? agua[2]
     : naCerca
@@ -519,12 +519,13 @@ function desejos(s: Simulacao, i: number): [number, number, number][] {
     [M.Galho, p.sabe(i, K.Fogo) ? (8 + gente * 0.6) * frio : 4, 0.3],
     [M.Pele, 8, 0.3],
     [M.Osso, 8, 0.2],
-    [M.Fibra, 5, 0.14],
+    [M.Fibra, p.sabe(i, K.Fiar) ? 9 : 5, p.sabe(i, K.Fiar) ? 0.2 : 0.14],
     // Um pouco do que é diferente: pode servir para alguma coisa.
     [M.Malaquita, p.sabe(i, K.Cobre) ? 6 : 2, p.sabe(i, K.Cobre) ? 0.26 : 0.09],
+    [M.Estanho, p.sabe(i, K.Bronze) ? 6 : p.sabe(i, K.Cobre) ? 4 : 2, p.sabe(i, K.Bronze) ? 0.24 : 0.08],
     [M.Resina, 3, p.sabe(i, K.Cola) ? 0.14 : 0.08],
     [M.Carvao, p.sabe(i, K.Forno) ? 8 : 2, p.sabe(i, K.Forno) ? 0.24 : 0.07],
-    [M.Barro, 2, 0.06],
+    [M.Barro, p.sabe(i, K.Tijolo) ? 9 : 2, p.sabe(i, K.Tijolo) ? 0.2 : 0.06],
     [M.Palha, 2, 0.05],
   ];
   if (p.sabe(i, K.Ferramenta)) l.push([M.Silex, 4, 0.16], [M.Tronco, 1, 0.07]);
@@ -713,20 +714,24 @@ export const fazerFogo: DefAcao = {
           : 'Mais lenha no fogo.',
 };
 
-/** Há cobre guardado, e a pessoa sabe o que fazer com ele? */
-function querCobre(s: Simulacao, i: number): boolean {
+/** O metal guardado com que a pessoa sabe fazer uma lâmina melhor que a dela, ou -1. */
+function metalPara(s: Simulacao, i: number): M | -1 {
   const p = s.pessoas;
-  return (
-    p.sabe(i, K.Cobre) &&
-    p.lamina[i] !== Lamina.Cobre &&
-    (p.carga[i] === M.Cobre + 1 || s.construcoes.quantos(deposito(s, p.bando[i]), M.Cobre) >= 1)
-  );
+  const d = deposito(s, p.bando[i]);
+  for (const [k, m, l] of [
+    [K.Bronze, M.Bronze, Lamina.Bronze],
+    [K.Cobre, M.Cobre, Lamina.Cobre],
+  ] as const)
+    if (p.sabe(i, k) && p.lamina[i] < l && (p.carga[i] === m + 1 || s.construcoes.quantos(d, m) >= 1))
+      return m;
+  return -1;
 }
 
 /** O que falta para a próxima ferramenta: primeiro a lasca; para a lança, um cabo. */
 function irAtrasDaFerramenta(s: Simulacao, i: number): void {
   const p = s.pessoas;
-  const quer = querCobre(s, i) ? [M.Cobre] : p.ferramenta[i] ? [M.Galho] : [M.Silex, M.Pedra];
+  const metal = metalPara(s, i);
+  const quer: M[] = metal >= 0 ? [metal as M] : p.ferramenta[i] ? [M.Galho] : [M.Silex, M.Pedra];
   if (p.carga[i] && !quer.includes(p.carga[i] - 1)) guardarCarga(s, i);
   if (!p.carga[i])
     for (const m of quer) {
@@ -760,7 +765,7 @@ export const fazerFerramenta: DefAcao = {
     const p = s.pessoas;
     if (!p.sabe(i, K.Ferramenta) || s.ehNoite) return IMPOSSIVEL;
     const meta = p.sabe(i, K.Lanca) ? 2 : 1;
-    if (p.ferramenta[i] >= meta && !(noAcampamento(s, i, 80) && querCobre(s, i))) return IMPOSSIVEL;
+    if (p.ferramenta[i] >= meta && !(noAcampamento(s, i, 80) && metalPara(s, i) >= 0)) return IMPOSSIVEL;
     return 0.3 + p.traco(i, T.Conscienciosidade) * 0.2 + p.traco(i, T.Coragem) * 0.1;
   },
   iniciar: (s, i) => {
@@ -786,14 +791,15 @@ export const fazerFerramenta: DefAcao = {
     p.visual[i] = Visual.Agachado;
     p.timer[i] -= dt;
     if (p.timer[i] > 0) return;
-    const cobre = p.carga[i] === M.Cobre + 1;
+    const bronze = p.carga[i] === M.Bronze + 1;
+    const cobre = bronze || p.carga[i] === M.Cobre + 1;
     // Gasta uma peça; o que sobra fica com ela.
     if (p.carga[i] && --p.cargaQtd[i] <= 0) p.carga[i] = p.cargaQtd[i] = 0;
     if (cobre) {
-      p.lamina[i] = Lamina.Cobre;
+      p.lamina[i] = bronze ? Lamina.Bronze : Lamina.Cobre;
       p.ferramenta[i] = p.sabe(i, K.Lanca) ? 2 : 1;
       p.status[i] = Math.min(100, p.status[i] + 5);
-      p.registrar(i, `${s.dataCurta()}: fez uma lâmina de cobre.`);
+      p.registrar(i, `${s.dataCurta()}: fez uma lâmina de ${bronze ? 'bronze' : 'cobre'}.`);
       return void (irGuardar(s, i) || terminar(s, i));
     }
     p.ferramenta[i] = Math.min(p.sabe(i, K.Lanca) ? 2 : 1, p.ferramenta[i] + 1);
@@ -806,6 +812,8 @@ export const fazerFerramenta: DefAcao = {
   },
   pensar: (s, i, indo) => {
     const p = s.pessoas;
+    if (p.carga[i] === M.Bronze + 1 || (p.material[i] === M.Bronze && p.tarefa[i] === Tarefa.Pegar))
+      return indo ? 'Bronze. Essa lâmina vai durar a vida toda.' : 'Bato, afio, e ele nem entorta.';
     if (p.carga[i] === M.Cobre + 1 || (p.material[i] === M.Cobre && p.tarefa[i] === Tarefa.Pegar))
       return indo ? 'Com esse cobre eu faço uma lâmina.' : 'O cobre não quebra: amassa e afia.';
     if (p.ferramenta[i])

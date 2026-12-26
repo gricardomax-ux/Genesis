@@ -7,7 +7,7 @@ import { M, MATERIAIS, quantos } from '../shared/materiais';
 import { Bioma } from '../shared/tipos';
 import { C } from './cultura/crencas';
 import { CONHECIMENTOS, K, N_CONHECIMENTOS } from './cultura/conhecimentos';
-import { experiencia, podeAprender, podeTentar } from './cultura/descobertas';
+import { entender, podeAprender, podeTentar } from './cultura/descobertas';
 import {
   codigoDaProva,
   emSi,
@@ -19,6 +19,7 @@ import {
 } from './cultura/experimentos';
 import type { Encarnado } from './encarnar';
 import { ACOES } from './ia/acoes';
+import { IMPOSSIVEL } from './ia/acoes/tipos';
 import { corpoParaEnterrar } from './ia/acoes/cultura';
 import { motivosDeUniao } from './ia/acoes/grupo';
 import { verNoQueDeu } from './ia/acoes/inventar';
@@ -26,7 +27,7 @@ import { terminouObra } from './ia/acoes/trabalho';
 import { irAJangada, jangadaLivre } from './ia/jangada';
 import { chegarNaFonte, colher, materialNoLugar, olharParaObra, Tarefa } from './ia/oficio';
 import { alvoValido, envolver, fazerAqui, irAoAnimal, irAPessoa, terminar } from './ia/util';
-import { RAIO_CONSTRUCAO, TipoConstrucao } from './mundo/construcoes';
+import { ehBarco, RAIO_CONSTRUCAO, TipoConstrucao } from './mundo/construcoes';
 import { dist, leste, rumoAte } from './mundo/geo';
 import {
   abrirObra,
@@ -65,6 +66,9 @@ const PRATICAS: { texto: string; ks: K[]; onde?: 'mato' }[] = [
   { texto: 'Empilhar galhos', ks: [K.Abrigo, K.Cabana], onde: 'mato' },
   { texto: 'Enterrar sementes', ks: [K.Agricultura], onde: 'mato' },
   { texto: 'Bater um ritmo', ks: [K.Musica] },
+  { texto: 'Cavar bem fundo', ks: [K.Poco] },
+  { texto: 'Riscar a terra com um galho torto', ks: [K.Arado], onde: 'mato' },
+  { texto: 'Molhar as plantas', ks: [K.Rega], onde: 'mato' },
 ];
 /** Quantos jeitos de testar um material cabem no menu. */
 const MAX_JEITOS = 14;
@@ -76,6 +80,23 @@ const OBRAS: [TipoConstrucao, K, string][] = [
   [TipoConstrucao.Celeiro, K.Celeiro, 'Celeiro'],
   [TipoConstrucao.Forno, K.Forno, 'Forno de barro'],
   [TipoConstrucao.Jangada, K.Jangada, 'Jangada'],
+  [TipoConstrucao.Canoa, K.Canoa, 'Canoa'],
+  [TipoConstrucao.Poco, K.Poco, 'Poço'],
+  [TipoConstrucao.Tear, K.Tear, 'Tear'],
+  [TipoConstrucao.Moenda, K.Moer, 'Pedra de moer'],
+  [TipoConstrucao.Carrinho, K.Roda, 'Carrinho'],
+  [TipoConstrucao.Arado, K.Arado, 'Arado'],
+];
+
+/** Trabalhos do jogo que o corpo assumido também faz, quando há com que e onde. */
+const OFICIOS: [Acao, string, number][] = [
+  [Acao.Vestir, 'Vestir roupa de pano', 50],
+  [Acao.Fundir, 'Trabalhar no forno', 47],
+  [Acao.Tecer, 'Tecer', 46],
+  [Acao.Moer, 'Moer grão', 45],
+  [Acao.Ordenhar, 'Tirar leite', 45],
+  [Acao.Regar, 'Regar a roça', 43],
+  [Acao.Fiar, 'Fiar', 41],
 ];
 
 const ERGUIDAS = new Set<number>(OBRAS.map(([t]) => t).concat(TipoConstrucao.Cerca, TipoConstrucao.Totem));
@@ -259,7 +280,7 @@ export function oficios(
   const pode = (a: Acao) => p.idade[i] >= ACOES[a].idadeMin;
   const bicho = pode(Acao.Cacar) ? bichoPerto(s, i) : -1;
   if (bicho >= 0) por('cacar', `Caçar ${s.animais.nome(bicho)}`, 58 + (p.comida[i] < 60 ? 15 : 0));
-  if (pode(Acao.Pescar) && jangadaLivre(s, i, JANGADA_PERTO) >= 0) por('jangada', 'Pescar de jangada', 63);
+  if (pode(Acao.Pescar) && jangadaLivre(s, i, JANGADA_PERTO) >= 0) por('jangada', 'Pescar com o barco', 63);
   if (beira && pode(Acao.Pescar)) por('pescar', 'Pescar', 52 + (p.comida[i] < 60 ? 10 : 0));
   if (pode(Acao.FazerFogo)) {
     const f = fogueiraAoLado(s, i);
@@ -280,6 +301,8 @@ export function oficios(
     dist(g.x, g.z, p.x[i], p.z[i]) < 60
   )
     por('plantar', 'Cuidar da roça', 48);
+  for (const [a, texto, nota] of OFICIOS)
+    if (pode(a) && ACOES[a].pontuar(s, i, s.contexto) > IMPOSSIVEL) por(`oficio:${a}`, texto, nota);
   if (bicho >= 0 && pode(Acao.Domesticar) && podeTentar(s, i, K.Domesticacao))
     por('domar', 'Domar bicho', 44);
   if (p.idade[i] >= ACOES[Acao.Juntar].idadeMin) comMateriais(s, i, beira, por);
@@ -299,8 +322,8 @@ function naFrente(s: Simulacao, i: number, tipo: TipoConstrucao): [number, numbe
   if (tipo !== TipoConstrucao.Fogueira && !s.planoEm(x, z, 2.5)) return null;
   const g = s.grupos[p.bando[i]];
   const noAcampamento = g && dist(g.x, g.z, x, z) < 40;
-  // Jangada longe da água não serve para nada.
-  if (tipo === TipoConstrucao.Jangada && !(s.campoAgua.distanciaEm(x, z) < 14)) return null;
+  // Barco longe da água não serve para nada.
+  if (ehBarco(tipo) && !(s.campoAgua.distanciaEm(x, z) < 14)) return null;
   return s.cabe(tipo, x, z, noAcampamento ? g : undefined) ? [x, z] : null;
 }
 
@@ -358,6 +381,9 @@ export function comecarOficio(s: Simulacao, i: number, e: Encarnado, id: string)
     case 'plantar':
       doJogo(Acao.Plantar);
       return true;
+    case 'oficio':
+      doJogo(numero(id));
+      return true;
     case 'domar':
       doJogo(Acao.Domesticar);
       return true;
@@ -366,7 +392,7 @@ export function comecarOficio(s: Simulacao, i: number, e: Encarnado, id: string)
       if (naFrente(s, i, tipo)) {
         tarefa(Acao.Construir, 6);
         p.tarefa[i] = Tarefa.Marcar;
-      } else if (tipo === TipoConstrucao.Jangada) e.aviso = 'Jangada se faz em chão seco, na beira da água.';
+      } else if (ehBarco(tipo)) e.aviso = 'Isso se faz em chão seco, na beira da água.';
       else e.aviso = 'Aqui não dá: o chão é torto, molhado ou já tem algo.';
       return true;
     }
@@ -527,7 +553,7 @@ function terminarTarefa(s: Simulacao, i: number, e: Encarnado): void {
       if (qual === 'p') return terminarProva(s, i, e, numero(e.tarefa));
       const k = inventoDe(s, i, Number(qual));
       if (k < 0) return;
-      if (experiencia(s, i, k, PRATICA)) {
+      if (entender(s, i, k, PRATICA)) {
         e.aviso = `Você entendeu! Agora sabe: ${nomeK(k)}.`;
         return;
       }

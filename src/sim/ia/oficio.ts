@@ -2,11 +2,12 @@
  * O trabalho com as mãos, passo a passo: pensar no que falta, achar onde tem, ir buscar, trazer nos
  * braços e só então usar. As ações de construir, juntar, fazer fogo e lascar pedra usam os mesmos passos.
  */
-import { Anim, NA_JANGADA } from '../../shared/anim';
+import { Anim, NA_CANOA, NA_JANGADA, POTE_DE_AGUA } from '../../shared/anim';
 import { Gesto, M, MATERIAIS, rochaEm } from '../../shared/materiais';
 import { Bioma } from '../../shared/tipos';
 import { Bem, N_FEITOS } from '../../shared/costumes';
 import { K } from '../cultura/conhecimentos';
+import { experiencia } from '../cultura/descobertas';
 import { provaDoCodigo } from '../cultura/experimentos';
 import {
   ehArvore,
@@ -23,6 +24,7 @@ import { cabeNaMao, deposito, ehObra, etapaAtual, etapaDe, materialDaEtapa } fro
 import { Acao, Fase, Lamina, Visual } from '../pessoas/pessoas';
 import type { Simulacao } from '../simulacao';
 import { naJangada } from './jangada';
+import { passarNoCarrinho, pegar, puxando } from './puxar';
 import { fazerAqui, irPara, irParaAgua, Modo } from './util';
 
 export const enum Tarefa {
@@ -40,13 +42,15 @@ export const enum Tarefa {
   /** Indo até a jangada, e depois em cima dela. */
   Embarcar,
   Navegar,
+  /** Indo pegar o carrinho antes de buscar algo pesado. */
+  PegarCarrinho,
 }
 
 /** Até onde se vai atrás de material (m). */
 const LONGE = 260;
 const LONGE_AGUA = 420;
-/** Segundos para derrubar uma árvore comum: com a pedra na mão, com um machado de cabo e com um de cobre. */
-const DERRUBAR = [38, 24, 14];
+/** Segundos para derrubar uma árvore comum: com a pedra na mão, com um machado de cabo, com um de cobre e com um de bronze. */
+const DERRUBAR = [38, 24, 14, 11];
 
 export interface Achado {
   tarefa: Tarefa;
@@ -61,12 +65,12 @@ export interface Achado {
 const serve = (m: number) =>
   m === M.Folha ? temFolhaLarga : m === M.Resina ? daResina : m === M.Casca ? () => false : ehMata;
 
-/** 0 = lasca na mão, 1 = machado com cabo, 2 = machado de cobre. */
+/** 0 = lasca na mão, 1 = machado com cabo, 2 = de cobre, 3 = de bronze. */
 const machado = (s: Simulacao, i: number): number =>
-  s.pessoas.lamina[i] === Lamina.Cobre ? 2 : s.pessoas.sabe(i, K.Machado) ? 1 : 0;
+  s.pessoas.lamina[i] >= Lamina.Cobre ? s.pessoas.lamina[i] : s.pessoas.sabe(i, K.Machado) ? 1 : 0;
 
 /** Quanto cada tipo de lâmina quebra, em relação à pedra solta. */
-const QUEBRA = [1, 0.35, 0.08];
+const QUEBRA = [1, 0.35, 0.08, 0.035];
 /** A ferramenta pode quebrar com este golpe. */
 export function gastarFerramenta(s: Simulacao, i: number, chance: number): void {
   const p = s.pessoas;
@@ -153,6 +157,7 @@ function natureza(
     case M.Pedra:
     case M.Silex:
     case M.Malaquita:
+    case M.Estanho:
     case M.Ocre: {
       const quer = m === M.Pedra ? -1 : DENTRO.indexOf(m);
       const r = s.gradePedras.maisProximo(x, z, LONGE + 90, (k) => {
@@ -171,7 +176,7 @@ function natureza(
 }
 
 /** O material que sai de cada tipo de rocha (na ordem de Rocha). */
-const DENTRO: number[] = [M.Pedra, M.Silex, M.Ocre, M.Malaquita];
+const DENTRO: number[] = [M.Pedra, M.Silex, M.Ocre, M.Malaquita, M.Estanho];
 
 /** Ninguém derruba árvore que dá comida. */
 function arvoreParaCortar(s: Simulacao, x: number, z: number): Arvore | null {
@@ -213,6 +218,7 @@ export function materialNoLugar(s: Simulacao, i: number, m: number, beira: boole
     case M.Pedra:
     case M.Silex:
     case M.Malaquita:
+    case M.Estanho:
     case M.Ocre: {
       const r = s.gradePedras.maisProximo(x, z, 4);
       if (r < 0) return null;
@@ -231,17 +237,29 @@ export function irBuscar(s: Simulacao, i: number, m: number, a: Achado): void {
   p.fonte[i] = a.k;
   p.fonteX[i] = a.x;
   p.fonteZ[i] = a.z;
+  // Longe e pesado: melhor ir com o carrinho.
+  const doMonte = a.k >= 0 && s.construcoes.tipo[a.k] === TipoConstrucao.Deposito;
+  if (!doMonte && passarNoCarrinho(s, i, m, a.custo)) return;
+  irAteAFonte(s, i, m, a);
+}
+
+/** Já com o carrinho na mão, segue para onde ia. */
+export function pegarCarrinho(s: Simulacao, i: number): void {
+  const p = s.pessoas;
+  pegar(s, i, p.alvoPessoa[i]);
+  p.alvoPessoa[i] = -1;
+  const [k, m] = [p.fonte[i], p.material[i]];
+  p.tarefa[i] = k >= 0 ? Tarefa.Pegar : m === M.Tronco ? Tarefa.Derrubar : Tarefa.Colher;
+  irAteAFonte(s, i, m, { tarefa: p.tarefa[i], x: p.fonteX[i], z: p.fonteZ[i], k, custo: 0 });
+}
+
+function irAteAFonte(s: Simulacao, i: number, m: number, a: Achado): void {
+  const p = s.pessoas;
   if (m === M.Barro && a.k < 0) return irParaAgua(s, i);
   // Para ao lado do tronco ou da pedra, do lado de quem vem.
   const r = rumoAte(a.x, a.z, p.x[i], p.z[i]);
   const d =
-    a.tarefa === Tarefa.Pegar
-      ? 1.6
-      : m === M.Palha
-        ? 0
-        : m === M.Pedra || m === M.Silex || m === M.Malaquita
-          ? 1.9
-          : 1.1;
+    a.tarefa === Tarefa.Pegar ? 1.6 : m === M.Palha ? 0 : DENTRO.includes(m) && m !== M.Ocre ? 1.9 : 1.1;
   irPara(s, i, a.x + Math.sin(r) * d * leste(a.z), a.z + Math.cos(r) * d, 0.7);
 }
 
@@ -303,6 +321,12 @@ export function colher(s: Simulacao, i: number, dt: number): 'fazendo' | 'pronto
   }
   p.carga[i] = m + 1;
   p.cargaQtd[i] = n;
+  if (m === M.Tronco && !p.veiculo[i]) {
+    // Pesa nos ombros, e rola sozinho quando cai.
+    experiencia(s, i, K.Roda, 0.0016);
+    experiencia(s, i, K.Canoa, 0.0008);
+  } else if (m === M.Fibra) experiencia(s, i, K.Fiar, 0.005);
+  else if (m === M.Barro) experiencia(s, i, K.Poco, 0.0008);
   return 'pronto';
 }
 
@@ -397,6 +421,7 @@ const GESTOS: Record<number, Anim> = {
   [Gesto.Cobrir]: Anim.Cobrir,
   [Gesto.Assentar]: Anim.Colher,
   [Gesto.Entalhar]: Anim.Entalhar,
+  [Gesto.Cavar]: Anim.Cavar,
 };
 
 /** O gesto de cada jeito de testar, na ordem de Jeito. */
@@ -415,12 +440,17 @@ const GESTO_DO_BEM: Anim[] = [
 /** O que as mãos de quem trabalha estão fazendo, para a tela animar. */
 export function animDoTrabalho(s: Simulacao, i: number): Anim {
   const p = s.pessoas;
-  if (p.fase[i] === Fase.Indo) return p.carga[i] ? Anim.Levar : Anim.Nada;
+  if (p.fase[i] === Fase.Indo) return puxando(s, i) >= 0 ? Anim.Puxar : p.carga[i] ? Anim.Levar : Anim.Nada;
   if (p.fase[i] === Fase.Livre) return Anim.Nada;
   const a = p.acao[i];
   if (a === Acao.Experimentar && p.tarefa[i] === Tarefa.Trabalhar)
     return GESTO_DA_PROVA[provaDoCodigo(p.alvoRecurso[i]).jeito];
-  if (a === Acao.Fundir && p.tarefa[i] === Tarefa.Trabalhar) return Anim.AcenderFogo;
+  if (p.tarefa[i] === Tarefa.Trabalhar) {
+    if (a === Acao.Fundir) return Anim.AcenderFogo;
+    if (a === Acao.Fiar) return Anim.Fiar;
+    if (a === Acao.Tecer) return Anim.Tecer;
+    if (a === Acao.Moer) return Anim.Moer;
+  }
   switch (p.tarefa[i]) {
     case Tarefa.Derrubar:
       return Anim.Derrubar;
@@ -446,14 +476,19 @@ export function animDoTrabalho(s: Simulacao, i: number): Anim {
   return Anim.Colher;
 }
 
+const barcoDe = (s: Simulacao, i: number): number =>
+  s.construcoes.tipo[s.pessoas.fonte[i]] === TipoConstrucao.Canoa ? NA_CANOA : NA_JANGADA;
+
 /** O material que aparece nas mãos (material + 1; 0 = nenhum). */
 export function materialNasMaos(s: Simulacao, i: number, a: Anim): number {
   const p = s.pessoas;
-  if (a === Anim.Levar) return p.carga[i];
-  if (a === Anim.Pescar) return naJangada(s, i) ? NA_JANGADA : 0;
+  if (p.acao[i] === Acao.Regar && p.tarefa[i] === Tarefa.Entregar) return POTE_DE_AGUA;
+  if (a === Anim.Levar || a === Anim.Puxar) return p.carga[i];
+  if (a === Anim.Pescar || a === Anim.Remar) return naJangada(s, i) ? barcoDe(s, i) : 0;
   // A lâmina: de cobre, de pedra com cabo, ou só a pedra na mão.
-  if (a === Anim.Derrubar) return [0, M.Silex + 1, M.Cobre + 1][machado(s, i)];
-  if (a === Anim.Lanca) return p.lamina[i] === Lamina.Cobre ? M.Cobre + 1 : 0;
+  if (a === Anim.Derrubar) return [0, M.Silex + 1, M.Cobre + 1, M.Bronze + 1][machado(s, i)];
+  if (a === Anim.Lanca)
+    return p.lamina[i] < Lamina.Cobre ? 0 : (p.lamina[i] === Lamina.Bronze ? M.Bronze : M.Cobre) + 1;
   if (p.acao[i] === Acao.Experimentar && p.tarefa[i] === Tarefa.Trabalhar) return p.carga[i];
   if (p.tarefa[i] !== Tarefa.Trabalhar || p.acao[i] !== Acao.Construir) return 0;
   const obra = p.alvoRecurso[i];

@@ -23,6 +23,7 @@ import { K } from './cultura/conhecimentos';
 import { C } from './cultura/crencas';
 import { acharFonte } from './ia/oficio';
 import { TipoConstrucao } from './mundo/construcoes';
+import { deposito } from './obras';
 import { T } from './pessoas/tracos';
 import type { Simulacao } from './simulacao';
 
@@ -136,6 +137,10 @@ interface Novidade {
   por: (p: Plano, s: Simulacao) => Partial<Plano>;
 }
 
+/** Há tijolo queimado no monte para começar uma casa. */
+const TIJOLOS = 20;
+const temTijolo = (s: Simulacao, i: number) =>
+  s.construcoes.quantos(deposito(s, s.pessoas.bando[i]), M.Tijolo) >= TIJOLOS;
 const ha = (s: Simulacao, i: number, m: M) => acharFonte(s, i, m) !== null;
 const moradia = (tipo: number) => tipo === TipoConstrucao.Cabana || tipo === TipoConstrucao.Casa;
 
@@ -184,6 +189,13 @@ const NOVIDADES: Novidade[] = [
     tem: (p) => p.parede === Parede.Tronco,
     vale: (s, i, p) => casa(p) && s.pessoas.ferramenta[i] > 0 && ha(s, i, M.Tronco),
     por: () => ({ parede: Parede.Tronco }),
+  },
+  {
+    id: 'tijolo',
+    nome: 'de tijolo',
+    tem: (p) => p.parede === Parede.Tijolo,
+    vale: (s, i, p) => casa(p) && p.piso < 0.5 && temTijolo(s, i),
+    por: (p) => ({ parede: Parede.Tijolo, base: Math.max(1, p.base) }),
   },
   {
     id: 'palha',
@@ -552,6 +564,11 @@ export function planejar(s: Simulacao, i: number, tipo: number, desejo?: Desejo)
     novidade: '',
     quedas: 0,
   };
+  // Sem tijolo guardado, copia o resto e faz a parede do jeito de sempre; com ele, para que barro cru?
+  const tijolo = temTijolo(s, i);
+  if (plano.parede === Parede.Tijolo && !tijolo) plano.parede = Parede.Barro;
+  else if (casa(plano) && plano.parede === Parede.Barro && tijolo && s.rng.chance(0.75))
+    plano = { ...plano, parede: Parede.Tijolo, toques: ['fez de tijolo'] };
   const presos = new Set<string>();
   if (desejo) {
     for (const [k, v] of Object.entries(desejo.muda)) {

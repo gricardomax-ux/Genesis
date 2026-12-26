@@ -24,7 +24,7 @@ No Android, abra o link no Chrome e use **⋮ → Adicionar à tela inicial** (o
   - IA por utilidade com 40 ações: coletar, caçar (sozinho ou em grupo, até mamutes), pescar, fazer fogo, ferramentas e abrigos, guardar, dividir e roubar comida, conversar, ensinar e imitar, cortejar, ter filhos, cuidar e abandonar filhos, proteger, ameaçar, brigar, matar, fugir, se vingar, rezar e erguer totens, pintar cavernas, enterrar os mortos, liderar, seguir o líder, sair do grupo, fundar outro, migrar, expulsar, fazer e trair alianças.
   - Nascimentos (gravidez de 24 dias), morte por velhice, doença, frio, fome, sede, parto e violência. Corpos, túmulos, luto e órfãos acolhidos.
   - Grupos com acampamentos, divisões, exílios e alianças (a liderança passou a nascer das pessoas: veja "Vida mais real").
-  - Animais (cervos, javalis, mamutes), cavernas, fogueiras com brilho à noite, abrigos, cabanas, cercas, totens, pinturas, pilhas de comida.
+  - Animais (cervos, javalis, cabras, mamutes), cavernas, fogueiras com brilho à noite, abrigos, cabanas, cercas, totens, pinturas, pilhas de comida.
   - Painel da pessoa com as abas Resumo, Mente, Relações (toque para ir até a pessoa), Memórias e Histórico.
 - **Marco 4:**
   - Influência social diária: crenças fluem pelas relações, pesando afeto, respeito e prestígio (líderes pesam mais). Conformistas seguem a maioria; os "do contra" rejeitam justamente o que todos pensam. Abertura acelera; teimosia e tradição freiam; crenças compatíveis entram mais fácil; o que não é reforçado se apaga.
@@ -129,6 +129,11 @@ No Android, abra o link no Chrome e use **⋮ → Adicionar à tela inicial** (o
   - As coisas são feitas, trocadas, gastas e deixadas de verdade: machados, potes, cestos, roupas, lâminas de cobre e contas de concha, osso ou pedra verde. Quem vive de um ofício trabalha numa esteira com o que tem pronto.
   - Pela 💡 o jogador inspira um costume. A pessoa sai com vontade de tentar, começando pelo que vem antes dele.
   - Longe da câmera valem as mesmas contas (`sim/multidao/costumes.ts`).
+- **Atualização: a cadeia, da roda ao bronze.** Onze invenções novas: moer o grão, fiar, tear, tirar leite, poço, arado, regar a roça, tijolo, canoa, roda e bronze.
+  - Cada uma pede o que vem antes, mas nenhuma tem data: é um estalo raro de quem está fazendo algo parecido (a roda vem de tanto carregar tronco). A ordem muda de mundo para mundo, a ideia demora a passar de um povo a outro, e um povo pode nunca chegar lá. O ritmo é o mesmo perto e longe da câmera (`raro` em `sim/cultura/conhecimentos.ts`).
+  - Tudo é feito e usado de verdade: o fio vira pano no tear e o pano vira roupa, que gasta; o carrinho leva quatro vezes mais e fica onde foi largado; o arado rasga a terra antes de semear; a roça molhada cresce na seca; o bronze pede cobre e a pedra de estanho, que só existe em algumas regiões e viaja de troca em troca.
+  - A cabra selvagem é o único bicho que aceita viver no curral, e dá leite.
+  - O código fica em `sim/ia/puxar.ts`, `sim/ia/acoes/oficina.ts`, `sim/ia/acoes/comida-nova.ts` e `render/cadeia-geo.ts`.
 - **Desempenho.** Só vai para a placa de vídeo o que a câmera vê (`render/peneira.ts`), com uma forma simples para o que está longe, e cada ponto das malhas é calculado uma vez só (`render/malha-leve.ts`). Se o fps cai de 50, o jogo corta sozinho um pouco de detalhe e de nitidez, e devolve quando há folga.
 
 ## Como rodar

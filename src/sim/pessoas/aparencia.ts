@@ -66,3 +66,17 @@ export function cabeloPorIdade(c: [number, number, number], idade: number): [num
   const g = Math.min(1, Math.max(0, (idade - 40) / 20));
   return [c[0] + (0.75 - c[0]) * g, c[1] + (0.73 - c[1]) * g, c[2] + (0.7 - c[2]) * g];
 }
+
+/** Lã e fibra cruas; quem conhece as tintas da terra veste também ocre, ferrugem e carvão. */
+const PANOS: [number, number, number][] = [
+  [0.82, 0.76, 0.64],
+  [0.72, 0.65, 0.52],
+  [0.6, 0.53, 0.42],
+  [0.72, 0.42, 0.2],
+  [0.6, 0.26, 0.18],
+  [0.78, 0.6, 0.28],
+  [0.33, 0.33, 0.32],
+];
+/** A cor da roupa de pano: sempre a mesma para a mesma pessoa. */
+export const corDoPano = (uid: number, tinge: boolean): [number, number, number] =>
+  PANOS[(Math.imul(uid, 0x9e3779b1) >>> 8) % (tinge ? PANOS.length : 3)];

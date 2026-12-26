@@ -187,12 +187,12 @@ function oficios(s: Simulacao, grupo: Grupo, r: Resumo, adultos: number[], dt: n
       }
     } else if (b & (1 << Co.Oficio) && vivem < cabem && rng.chance(1 - Math.exp(-0.35 * dt))) {
       const l: Bem[] = [];
-      for (let k = 0; k < N_PRONTOS; k++) if (m.sabe[q] & (1 << SABER_DO_BEM[k])) l.push(k);
+      for (let k = 0; k < N_PRONTOS; k++) if (m.sabeDe(q, SABER_DO_BEM[k])) l.push(k);
       if (!l.length) continue;
       m.oficio[q] = l[rng.inteiro(0, l.length - 1)] + 1;
       vivem++;
     }
-    if (b & (1 << Co.Dinheiro) && m.sabe[q] & (1 << K.Ferramenta) && rng.chance(1 - Math.exp(-2 * dt)))
+    if (b & (1 << Co.Dinheiro) && m.sabeDe(q, K.Ferramenta) && rng.chance(1 - Math.exp(-2 * dt)))
       m.contas[q] = Math.max(0, Math.min(60, m.contas[q] + rng.inteiro(-3, m.oficio[q] ? 6 : 4)));
   }
 }

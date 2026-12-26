@@ -345,7 +345,7 @@ export const forragear: DefAcao = {
  * Chegou na margem pelo campo de fluxo: dá os últimos passos até a beira da água
  * (o campo para alguns metros antes) e fica de frente para ela. Retorna true se ainda vai andar.
  */
-function ateABeira(s: Simulacao, i: number): boolean {
+export function ateABeira(s: Simulacao, i: number): boolean {
   const p = s.pessoas;
   const beira = s.beiraDaAgua(p.x[i], p.z[i]);
   if (!beira) return false;
@@ -355,6 +355,14 @@ function ateABeira(s: Simulacao, i: number): boolean {
   }
   p.rumo[i] = beira[2];
   return false;
+}
+
+/** Dá para ir em linha reta de quem está em (x, z) até (tx, tz), sem rio nem paredão no meio? */
+function caminhoAberto(s: Simulacao, x: number, z: number, tx: number, tz: number): boolean {
+  const n = Math.ceil(dist(x, z, tx, tz) / 5);
+  for (let k = 1; k < n; k++)
+    if (!s.nav.passavel(x + ((tx - x) * k) / n, z + ((tz - z) * k) / n)) return false;
+  return true;
 }
 
 export const beber: DefAcao = {
@@ -367,11 +375,32 @@ export const beber: DefAcao = {
   },
   iniciar: (s, i) => {
     const p = s.pessoas;
-    if (s.campoAgua.distanciaEm(p.x[i], p.z[i]) === Infinity) return false;
+    const c = s.construcoes;
+    const rio = s.campoAgua.distanciaEm(p.x[i], p.z[i]);
+    // Quem já está com muita sede não arrisca: vai pelo caminho certo, até o rio.
+    const poco =
+      p.agua[i] > 25 || rio === Infinity
+        ? c.maisProxima(TipoConstrucao.Poco, p.x[i], p.z[i], Math.min(110, rio))
+        : -1;
+    p.alvoRecurso[i] = -1;
+    if (poco >= 0 && caminhoAberto(s, p.x[i], p.z[i], c.x[poco], c.z[poco])) {
+      p.alvoRecurso[i] = -10 - poco;
+      irPara(s, i, c.x[poco], c.z[poco], 1.75);
+      return true;
+    }
+    if (rio === Infinity) return false;
+    // Todo dia o mesmo caminho atrás de água faz pensar.
+    if (rio > 45) experiencia(s, i, K.Poco, 0.0006);
     irParaAgua(s, i);
     return true;
   },
   chegar: (s, i) => {
+    const p = s.pessoas;
+    const poco = -10 - p.alvoRecurso[i];
+    if (poco >= 0) {
+      olharPara(s, i, s.construcoes.x[poco], s.construcoes.z[poco]);
+      return fazerAqui(s, i, 0);
+    }
     if (!ateABeira(s, i)) fazerAqui(s, i, 0);
   },
   fazer: (s, i, dt) => {
@@ -386,7 +415,9 @@ export const beber: DefAcao = {
   },
   pensar: (s, i, indo) =>
     indo
-      ? frase(s, i, ['Estou com sede, vou até a água.', 'Minha boca está seca. Preciso beber.'])
+      ? s.pessoas.alvoRecurso[i] <= -10
+        ? 'Vou tirar água do poço.'
+        : frase(s, i, ['Estou com sede, vou até a água.', 'Minha boca está seca. Preciso beber.'])
       : 'Água fresca...',
 };
 
@@ -699,6 +730,7 @@ const RESTOS = [
   [2, 2],
   [2, 3],
   [8, 14],
+  [2, 2],
 ];
 
 /** O bicho abatido fica no chão. Quem o derrubou já tira uma pele, se tiver as mãos livres. */
@@ -777,7 +809,7 @@ export const cacar: DefAcao = {
     }
     const arma =
       (p.ferramenta[i] === 2 ? 0.55 : p.ferramenta[i] === 1 ? 0.3 : 0.12) +
-      (p.lamina[i] === Lamina.Cobre ? 0.15 : 0) +
+      (p.lamina[i] === Lamina.Bronze ? 0.2 : p.lamina[i] === Lamina.Cobre ? 0.15 : 0) +
       (p.sabe(i, K.Arco) ? 0.3 : 0) +
       (p.sabe(i, K.Armadilha) ? 0.08 : 0);
     const chance = (1 - def.dificuldade) * (0.25 + arma) * (1 + ajudantes.length * 0.6);
@@ -829,7 +861,7 @@ export const pescar: DefAcao = {
   pontuar: (s, i) => {
     const p = s.pessoas;
     if (s.ehNoite || p.carregando[i] > 60) return IMPOSSIVEL;
-    const barco = p.sabe(i, K.Jangada) && jangadaLivre(s, i) >= 0 ? 0.14 : 0;
+    const barco = (p.sabe(i, K.Jangada) || p.sabe(i, K.Canoa)) && jangadaLivre(s, i) >= 0 ? 0.14 : 0;
     return (
       falta(p.comida[i]) * 0.45 * (p.sabe(i, K.Pesca) ? 1.2 : 0.3) + (p.sabe(i, K.Pesca) ? 0.08 : 0) + barco
     );
@@ -837,7 +869,7 @@ export const pescar: DefAcao = {
   iniciar: (s, i) => {
     const p = s.pessoas;
     p.tarefa[i] = Tarefa.Nada;
-    const k = p.sabe(i, K.Jangada) ? jangadaLivre(s, i) : -1;
+    const k = p.sabe(i, K.Jangada) || p.sabe(i, K.Canoa) ? jangadaLivre(s, i) : -1;
     if (k >= 0) {
       irAJangada(s, i, k);
       return true;
@@ -862,6 +894,8 @@ export const pescar: DefAcao = {
         if (!s.rng.chance(p.sabe(i, K.Pesca) ? 0.7 : 0.35)) return false;
         p.carregando[i] = Math.min(160, p.carregando[i] + 45);
         experiencia(s, i, K.Pesca, 0.3);
+        // A jangada é lenta e molha: um tronco só, cavado, deslizaria melhor.
+        experiencia(s, i, K.Canoa, 0.004);
         return true;
       });
     p.visual[i] = Visual.Agachado;
@@ -882,7 +916,9 @@ export const pescar: DefAcao = {
         ? 'Aqui no meio o peixe é maior.'
         : 'Devagar, para não virar.'
       : s.pessoas.tarefa[i] === Tarefa.Embarcar
-        ? 'Vou sair com a jangada.'
+        ? s.construcoes.tipo[s.pessoas.fonte[i]] === TipoConstrucao.Canoa
+          ? 'Vou sair com a canoa.'
+          : 'Vou sair com a jangada.'
         : indo
           ? 'Vou tentar pegar uns peixes.'
           : 'Paciência... o peixe vem.',
